@@ -16,7 +16,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "resources": "tsx scripts/copy-cot-resources.ts",
+    "resources": "tsx scripts/copy-cot-resources.ts && npm run resources:legacy",
     "resources:legacy": "tsx scripts/fetch-legacy-syntaxes.ts && tsx scripts/convert-legacy-yaml.ts",
     "validate:syntaxes": "tsx scripts/validate-syntax-regexes.ts",
     "package": "electron-vite build && electron-builder --win"
