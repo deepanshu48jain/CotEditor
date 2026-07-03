@@ -1,0 +1,230 @@
+import { Invoke, Push } from '@shared/ipc/channels'
+import type { DocumentMeta, DocumentOpenResult, DocumentSaveResult, LineEnding } from '@shared/documents/types'
+import { BASIC_LINE_ENDINGS, LINE_ENDING_DESCRIPTIONS } from '@shared/documents/types'
+import { Cmd } from '@renderer/commands/commandIds'
+import { registerCommands } from '@renderer/commands/registry'
+import { registerDynamicMenu } from '@renderer/commands/resolveMenu'
+import { cotInvoke } from '@renderer/app/useWindowState'
+import { activeMeta, activeSession, getSession, isDocDirty, useDocStore } from '@renderer/app/stores/docStore'
+import type { ResolvedMenuEntry } from '@renderer/ui/Menu/model'
+
+/** Phase 2: document lifecycle commands, line-ending menu, recents, safe close. */
+
+type CloseChoice = 'save' | 'cancel' | 'discard'
+
+export async function newUntitledDocument(): Promise<void> {
+  const meta = (await cotInvoke(Invoke.docNew)) as DocumentMeta
+  useDocStore.getState().addDocument(meta, '')
+}
+
+async function openViaDialog(): Promise<void> {
+  const results = (await cotInvoke(Invoke.docOpenDialog)) as DocumentOpenResult[]
+  for (const result of results) {
+    useDocStore.getState().addDocument(result.meta, result.text)
+  }
+}
+
+export async function openPath(path: string): Promise<void> {
+  const result = (await cotInvoke(Invoke.docOpenPath, { path })) as DocumentOpenResult | null
+  if (result) useDocStore.getState().addDocument(result.meta, result.text)
+}
+
+/** @returns false when the user canceled (Save As dialog) or saving failed */
+async function saveDocument(docId: string, pickNewPath = false): Promise<boolean> {
+  const session = getSession(docId)
+  if (!session) return false
+  const result = (await cotInvoke(Invoke.docSave, {
+    docId,
+    text: session.getText(),
+    pickNewPath,
+  })) as DocumentSaveResult
+  if (!result.ok || !result.meta) return false
+  session.markSaved()
+  useDocStore.getState().updateMeta(result.meta)
+  useDocStore.getState().markMetaDirty(docId, false)
+  return true
+}
+
+/** @returns false when closing was canceled */
+export async function closeDocument(docId: string): Promise<boolean> {
+  const store = useDocStore.getState()
+  const meta = store.metas[docId]
+  if (!meta) return true
+  if (isDocDirty(docId)) {
+    const choice = (await cotInvoke(Invoke.docConfirmClose, {
+      docId,
+      displayName: meta.displayName,
+    })) as CloseChoice
+    if (choice === 'cancel') return false
+    if (choice === 'save' && !(await saveDocument(docId))) return false
+  }
+  void cotInvoke(Invoke.docClose, { docId })
+  store.removeDocument(docId)
+  return true
+}
+
+async function closeActiveOrWindow(): Promise<void> {
+  const { activeDocId, docIds } = useDocStore.getState()
+  if (activeDocId === null) {
+    void cotInvoke(Invoke.winClose)
+    return
+  }
+  const closed = await closeDocument(activeDocId)
+  if (closed && docIds.length <= 1) void cotInvoke(Invoke.winDestroy)
+}
+
+async function revertActive(): Promise<void> {
+  const meta = activeMeta()
+  const session = activeSession()
+  if (!meta || !session || meta.path === null) return
+  if (isDocDirty(meta.docId)) {
+    const choice = (await cotInvoke(Invoke.docConfirmClose, {
+      docId: meta.docId,
+      displayName: meta.displayName,
+    })) as CloseChoice
+    if (choice !== 'discard') return
+  }
+  const result = (await cotInvoke(Invoke.docRevert, { docId: meta.docId })) as DocumentOpenResult
+  session.replaceAll(result.text)
+  session.markSaved()
+  useDocStore.getState().updateMeta(result.meta)
+  useDocStore.getState().markMetaDirty(meta.docId, false)
+}
+
+/** window close (traffic light, Alt+F4): resolve every dirty document first */
+async function handleWindowCloseRequest(): Promise<void> {
+  const { docIds } = useDocStore.getState()
+  for (const docId of [...docIds]) {
+    useDocStore.getState().setActive(docId)
+    if (!(await closeDocument(docId))) return
+  }
+  void cotInvoke(Invoke.winDestroy)
+}
+
+function setLineEnding(lineEnding: LineEnding): void {
+  const meta = activeMeta()
+  if (!meta || meta.lineEnding === lineEnding) return
+  void cotInvoke(Invoke.docSetLineEnding, { docId: meta.docId, lineEnding })
+  useDocStore.getState().updateMeta({ ...meta, lineEnding })
+  useDocStore.getState().markMetaDirty(meta.docId, true)
+}
+
+export function registerDocumentCommands(): () => void {
+  const bridge = (window as unknown as {
+    cot: { on: (ch: string, cb: (p: unknown) => void) => () => void }
+  }).cot
+
+  const disposeCommands = registerCommands({
+    [Cmd.file.new]: { run: () => void newUntitledDocument() },
+    [Cmd.file.newTab]: { run: () => void newUntitledDocument() },
+    [Cmd.file.open]: { run: () => void openViaDialog() },
+    [Cmd.file.save]: {
+      run: () => {
+        const meta = activeMeta()
+        if (meta) void saveDocument(meta.docId)
+      },
+      isEnabled: () => activeMeta() !== null,
+    },
+    [Cmd.file.saveAs]: {
+      run: () => {
+        const meta = activeMeta()
+        if (meta) void saveDocument(meta.docId, true)
+      },
+      isEnabled: () => activeMeta() !== null,
+    },
+    [Cmd.file.close]: { run: () => void closeActiveOrWindow() },
+    [Cmd.file.revert]: {
+      run: () => void revertActive(),
+      isEnabled: () => activeMeta()?.path != null,
+    },
+    [Cmd.file.showInExplorer]: {
+      run: () => {
+        const meta = activeMeta()
+        if (meta) void cotInvoke(Invoke.docShowInExplorer, { docId: meta.docId })
+      },
+      isEnabled: () => activeMeta()?.path != null,
+    },
+    [Cmd.file.copyPath]: {
+      run: () => {
+        const meta = activeMeta()
+        if (meta) void cotInvoke(Invoke.docCopyPath, { docId: meta.docId })
+      },
+      isEnabled: () => activeMeta()?.path != null,
+    },
+    [Cmd.edit.undo]: {
+      run: () => activeSession()?.undo(),
+      isEnabled: () => activeSession()?.canUndo ?? false,
+    },
+    [Cmd.edit.redo]: {
+      run: () => activeSession()?.redo(),
+      isEnabled: () => activeSession()?.canRedo ?? false,
+    },
+  })
+
+  const disposeLineEndings = registerDynamicMenu('lineEndings', (): ResolvedMenuEntry[] => {
+    const current = activeMeta()?.lineEnding
+    return BASIC_LINE_ENDINGS.map((le) => ({
+      kind: 'item',
+      id: `lineEnding:${le}`,
+      title: LINE_ENDING_DESCRIPTIONS[le],
+      enabled: activeMeta() !== null,
+      state: current === le ? 'on' : 'off',
+      onSelect: () => setLineEnding(le),
+    }))
+  })
+
+  const disposeRecents = registerDynamicMenu('recentDocuments', (): ResolvedMenuEntry[] => [
+    // resolved synchronously from the last fetch; refreshed on every menu open
+    ...recentPathsCache.map(
+      (path): ResolvedMenuEntry => ({
+        kind: 'item',
+        id: `recent:${path}`,
+        title: path.split(/[\\/]/).pop() ?? path,
+        enabled: true,
+        onSelect: () => void openPath(path),
+      }),
+    ),
+    ...(recentPathsCache.length > 0 ? [{ kind: 'separator' } as const] : []),
+    {
+      kind: 'item',
+      id: 'recent:clear',
+      title: 'Clear Menu',
+      enabled: recentPathsCache.length > 0,
+      onSelect: () => {
+        recentPathsCache = []
+        void cotInvoke(Invoke.docClearRecents)
+      },
+    },
+  ])
+
+  // keep the recents cache warm; menus resolve synchronously
+  let recentPathsCache: string[] = []
+  const refreshRecents = () => {
+    void cotInvoke(Invoke.docRecents).then((paths) => {
+      recentPathsCache = paths as string[]
+    })
+  }
+  refreshRecents()
+  const recentsTimer = window.setInterval(refreshRecents, 5000)
+
+  const unsubMeta = bridge.on(Push.docMetaChanged, (payload) => {
+    useDocStore.getState().updateMeta(payload as DocumentMeta)
+  })
+  const unsubOpen = bridge.on(Push.docOpenInWindow, (payload) => {
+    const result = payload as DocumentOpenResult
+    useDocStore.getState().addDocument(result.meta, result.text)
+  })
+  const unsubClose = bridge.on(Push.winCloseRequested, () => {
+    void handleWindowCloseRequest()
+  })
+
+  return () => {
+    disposeCommands()
+    disposeLineEndings()
+    disposeRecents()
+    window.clearInterval(recentsTimer)
+    unsubMeta()
+    unsubOpen()
+    unsubClose()
+  }
+}

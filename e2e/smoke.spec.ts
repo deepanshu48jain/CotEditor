@@ -49,6 +49,9 @@ test('menu bar opens menus and toggles the status bar', async () => {
 test('keyboard accelerator toggles the tab bar', async () => {
   const app = await launchApp()
   const window = await app.firstWindow()
+  // ensure the renderer has focus so window-level keydown is delivered
+  await window.locator('.cm-content').waitFor()
+  await window.locator('.cm-content').click()
   await expect(window.getByTestId('tab-bar')).toHaveCount(0)
   await window.keyboard.press('Control+Shift+T')
   await expect(window.getByTestId('tab-bar')).toBeVisible()
@@ -61,9 +64,10 @@ test('unimplemented menu commands render disabled', async () => {
   const app = await launchApp()
   const window = await app.firstWindow()
 
-  await window.getByRole('menuitem', { name: 'File' }).click()
-  const saveItem = window.getByRole('menuitem', { name: 'Save Ctrl+S', exact: true })
-  await expect(saveItem).toBeVisible()
-  await expect(saveItem).toHaveAttribute('aria-disabled', 'true')
+  // Reset Syntax Analysis has no handler until Phase 3
+  await window.getByRole('menuitem', { name: 'Format' }).click()
+  const item = window.getByRole('menuitem', { name: 'Reset Syntax Analysis Alt+Ctrl+R' })
+  await expect(item).toBeVisible()
+  await expect(item).toHaveAttribute('aria-disabled', 'true')
   await app.close()
 })

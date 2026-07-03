@@ -23,6 +23,11 @@ export function registerWindowHandlers(): void {
     senderWindow(event)?.close()
   })
 
+  ipcMain.handle(Invoke.winDestroy, (event) => {
+    const win = senderWindow(event)
+    if (win) windowManager.destroyWindow(win)
+  })
+
   ipcMain.handle(Invoke.winGetState, (event) => {
     const win = senderWindow(event)
     return win ? windowManager.getState(win) : null

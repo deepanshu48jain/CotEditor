@@ -1,5 +1,6 @@
 @import './tokens.css';
 @import './fonts.css';
+@import './editor-vars.css';
 /* Base reset + chrome scaffolding. Full macOS-look token system lands in Phase 1. */
 *,
 *::before,

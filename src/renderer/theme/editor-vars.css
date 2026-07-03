@@ -1,0 +1,31 @@
+/*
+ * Editor color/typography variables consumed by the CM6 theme extension
+ * (src/renderer/editor/cm/editorTheme.ts).
+ *
+ * Defaults mirror the built-in Anura theme (resources/themes/Anura.cottheme);
+ * the dark values come from Anura (Dark).cottheme. Phase 3's theme loader
+ * overwrites these variables when the user picks another theme.
+ */
+:root {
+  --editor-bg: #fafafa;
+  --editor-text: #313131;
+  --editor-line-highlight: #e3e3e3b3;
+  --editor-selection: #a7caff;
+  --editor-caret: #6c6c6c;
+  --editor-invisibles: #bfbfbf;
+  --editor-linenumber: #a1a1a1;
+  --editor-font: 'Meslo LG M', Menlo, Consolas, monospace;
+  --editor-font-size: 12px;
+  --editor-line-height: 1.3;
+}
+
+[data-appearance='dark'] {
+  --editor-bg: #1f1f1f;
+  --editor-text: #e5e5e5;
+  --editor-line-highlight: #333333b3;
+  --editor-selection: #a7caff;
+  --editor-caret: #a8a8a8;
+  --editor-invisibles: #555555;
+  /* the .cottheme has no line-number entry; text color weakened toward the background */
+  --editor-linenumber: #767676;
+}

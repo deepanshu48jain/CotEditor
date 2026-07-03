@@ -1,47 +1,137 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { WindowChrome } from './WindowChrome'
 import { MenuBar } from './MenuBar'
 import { Toolbar } from './Toolbar'
 import { StatusBar } from './StatusBar'
 import { TabBar } from './TabBar'
-import { MenuHost } from '@renderer/ui/Menu/MenuHost'
+import { MenuHost, useMenuHost } from '@renderer/ui/Menu/MenuHost'
 import { MENU_SPEC } from '@renderer/commands/menuSpec'
-import { resolveMenus } from '@renderer/commands/resolveMenu'
+import { dynamicMenuEntries, resolveMenus } from '@renderer/commands/resolveMenu'
 import { installKeymap } from '@renderer/commands/keymap'
 import { initSettingsStore, useSettingsStore } from '@renderer/app/stores/settingsStore'
 import { useUiStore } from '@renderer/app/stores/uiStore'
+import { getSession, useDocStore } from '@renderer/app/stores/docStore'
 import { registerPhase1Commands } from '@renderer/app/phase1Commands'
+import {
+  closeDocument,
+  newUntitledDocument,
+  registerDocumentCommands,
+} from '@renderer/app/documentCommands'
+import { EditorPane, type EditorSelectionSnapshot } from '@renderer/editor/EditorPane'
+import { useEditorCounts } from '@renderer/editor/useEditorCounts'
+
+function DocumentArea() {
+  const { openMenu } = useMenuHost()
+  const activeDocId = useDocStore((s) => s.activeDocId)
+  const metas = useDocStore((s) => s.metas)
+  const [selection, setSelection] = useState<EditorSelectionSnapshot | null>(null)
+
+  const session = activeDocId ? getSession(activeDocId) : null
+  const meta = activeDocId ? (metas[activeDocId] ?? null) : null
+  const counts = useEditorCounts(session, selection)
+
+  // selection resets when switching documents
+  useEffect(() => setSelection(null), [activeDocId])
+
+  if (!session || !meta) return <div style={{ flex: 1 }} />
+
+  return (
+    <>
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <EditorPane
+          key={meta.docId}
+          session={session}
+          paneId={`${meta.docId}#0`}
+          onSelectionChange={setSelection}
+        />
+      </div>
+      <StatusBarSlot
+        counts={counts}
+        meta={meta}
+        onLineEndingClick={(anchor) =>
+          openMenu({
+            entries: dynamicMenuEntries('lineEndings'),
+            anchorRect: { x: anchor.x, y: anchor.y, width: anchor.width, height: anchor.height },
+            placement: 'below',
+          })
+        }
+      />
+    </>
+  )
+}
+
+interface StatusBarSlotProps {
+  counts: ReturnType<typeof useEditorCounts>
+  meta: NonNullable<ReturnType<typeof useDocStore.getState>['metas'][string]>
+  onLineEndingClick: (anchor: DOMRect) => void
+}
+
+function StatusBarSlot({ counts, meta, onLineEndingClick }: StatusBarSlotProps) {
+  const showStatusBar = useSettingsStore((s) => s.settings.showStatusBar)
+  if (!showStatusBar) return null
+  return (
+    <StatusBar
+      counts={counts}
+      meta={{ encoding: meta.encoding, lineEnding: meta.lineEnding, fileSize: meta.fileSize }}
+      onLineEndingClick={onLineEndingClick}
+    />
+  )
+}
 
 export function AppShell() {
-  const showStatusBar = useSettingsStore((s) => s.settings.showStatusBar)
   const showTabBar = useUiStore((s) => s.showTabBar)
+  const docIds = useDocStore((s) => s.docIds)
+  const metas = useDocStore((s) => s.metas)
+  const contentDirty = useDocStore((s) => s.contentDirty)
+  const metaDirty = useDocStore((s) => s.metaDirty)
+  const activeDocId = useDocStore((s) => s.activeDocId)
+  const setActive = useDocStore((s) => s.setActive)
 
   useEffect(() => {
     initSettingsStore()
-    const disposeCommands = registerPhase1Commands()
+    const disposePhase1 = registerPhase1Commands()
+    const disposeDocs = registerDocumentCommands()
     const disposeKeymap = installKeymap()
+    if (useDocStore.getState().docIds.length === 0) void newUntitledDocument()
     return () => {
-      disposeCommands()
+      disposePhase1()
+      disposeDocs()
       disposeKeymap()
     }
   }, [])
 
   const menus = useMemo(() => resolveMenus(MENU_SPEC), [])
 
+  const activeMeta = activeDocId ? metas[activeDocId] : undefined
+  const isDirty = (id: string) => (contentDirty[id] ?? false) || (metaDirty[id] ?? false)
+
+  useEffect(() => {
+    document.title = activeMeta ? activeMeta.displayName : 'CotEditor'
+  }, [activeMeta])
+
+  const tabs = docIds.map((id) => ({
+    id,
+    title: metas[id]?.displayName ?? '',
+    edited: isDirty(id),
+    active: id === activeDocId,
+  }))
+
   return (
     <>
       <MenuHost />
       <WindowChrome
         menuBar={<MenuBar menus={menus} />}
-        toolbar={<Toolbar title="Untitled" />}
-        statusBar={showStatusBar ? <StatusBar /> : undefined}
+        toolbar={
+          <Toolbar
+            title={activeMeta?.displayName ?? 'Untitled'}
+            subtitle={activeMeta?.path ?? undefined}
+          />
+        }
       >
-        {showTabBar ? (
-          <TabBar tabs={[{ id: 'untitled', title: 'Untitled', edited: false, active: true }]} />
+        {showTabBar || docIds.length > 1 ? (
+          <TabBar tabs={tabs} onSelect={setActive} onClose={(id) => void closeDocument(id)} />
         ) : null}
-        <div style={{ flex: 1, minHeight: 0, display: 'grid', placeItems: 'center', opacity: 0.4 }}>
-          Editor arrives in Phase 2
-        </div>
+        <DocumentArea />
       </WindowChrome>
     </>
   )

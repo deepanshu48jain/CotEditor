@@ -17,6 +17,11 @@ export function registerDynamicMenu(id: DynamicMenuId, provider: DynamicMenuProv
   }
 }
 
+/** resolve a dynamic menu's entries directly (status-bar popups reuse the menu providers) */
+export function dynamicMenuEntries(id: DynamicMenuId): ResolvedMenuEntry[] {
+  return dynamicProviders.get(id)?.() ?? []
+}
+
 const DYNAMIC_TITLES: Record<DynamicMenuId, string> = {
   recentDocuments: 'Open Recent',
   lineEndings: 'Line Endings',

@@ -16,11 +16,9 @@ export function registerPhase1Commands(): () => void {
 
   const disposeCommands = registerCommands({
     [Cmd.file.newWindow]: { run: () => void cotInvoke(Invoke.winNew) },
-    [Cmd.file.new]: { run: () => void cotInvoke(Invoke.winNew) },
     [Cmd.window.minimize]: { run: () => void cotInvoke(Invoke.winMinimize) },
     [Cmd.window.zoom]: { run: () => void cotInvoke(Invoke.winToggleMaximize) },
     [Cmd.window.close]: { run: () => void cotInvoke(Invoke.winClose) },
-    [Cmd.file.close]: { run: () => void cotInvoke(Invoke.winClose) },
     [Cmd.app.quit]: { run: () => void cotInvoke(Invoke.winClose) },
     [Cmd.view.toggleFullscreen]: { run: () => void cotInvoke(Invoke.winToggleFullscreen) },
     [Cmd.window.keepOnTop]: {

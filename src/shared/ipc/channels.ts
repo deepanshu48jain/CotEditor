@@ -29,11 +29,27 @@ export const Invoke = {
   winSetOpacity: 'win:set-opacity',
   winToggleFullscreen: 'win:toggle-fullscreen',
   winNew: 'win:new',
+  /** close for real, bypassing the dirty-documents interception */
+  winDestroy: 'win:destroy',
 
   settingsGetAll: 'settings:get-all',
   settingsSet: 'settings:set',
 
   shellOpenExternal: 'shell:open-external',
+
+  docNew: 'doc:new',
+  docOpenDialog: 'doc:open-dialog',
+  docOpenPath: 'doc:open-path',
+  docSave: 'doc:save',
+  docClose: 'doc:close',
+  docSetDirty: 'doc:set-dirty',
+  docSetLineEnding: 'doc:set-line-ending',
+  docRevert: 'doc:revert',
+  docRecents: 'doc:recents',
+  docClearRecents: 'doc:clear-recents',
+  docShowInExplorer: 'doc:show-in-explorer',
+  docCopyPath: 'doc:copy-path',
+  docConfirmClose: 'doc:confirm-close',
 } as const
 
 /** main -> renderer */
@@ -41,6 +57,11 @@ export const Push = {
   winStateChanged: 'win:state-changed',
   settingsChanged: 'settings:changed',
   menuCommand: 'menu:command',
+  /** main opened a file targeted at this window (drag onto app, second instance, recents) */
+  docOpenInWindow: 'doc:open-in-window',
+  docMetaChanged: 'doc:meta-changed',
+  /** the OS/user asked to close the window; renderer confirms dirty docs then invokes winDestroy */
+  winCloseRequested: 'win:close-requested',
 } as const
 
 export interface SettingsChangedPayload {

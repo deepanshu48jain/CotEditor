@@ -2,6 +2,7 @@ import { app, BrowserWindow } from 'electron'
 import { windowManager } from './windows/WindowManager'
 import { registerWindowHandlers } from './ipc/windowHandlers'
 import { registerSettingsHandlers } from './ipc/settingsHandlers'
+import { registerDocumentHandlers } from './ipc/documentHandlers'
 
 // e2e tests point userData at a throwaway dir so they never touch the real profile
 if (process.env.COT_TEST_USER_DATA) {
@@ -11,6 +12,7 @@ if (process.env.COT_TEST_USER_DATA) {
 app.whenReady().then(() => {
   registerWindowHandlers()
   registerSettingsHandlers()
+  registerDocumentHandlers()
 
   windowManager.createDocumentWindow()
 

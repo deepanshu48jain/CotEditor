@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_SETTINGS } from '../src/shared/settings/defaults'
+import type { Settings } from '../src/shared/settings/types'
+import { DocumentSession, syncAnnotation } from '../src/renderer/editor/DocumentSession'
+import { buildPaneExtensions } from '../src/renderer/editor/EditorPane'
+
+const makeSettings = (overrides: Partial<Settings> = {}): Settings => ({
+  ...DEFAULT_SETTINGS,
+  ...overrides,
+})
+
+const makePane = (text: string, overrides: Partial<Settings> = {}) => {
+  const session = new DocumentSession('doc-test', text)
+  const state = session.createPaneState(
+    buildPaneExtensions({
+      session,
+      paneId: 'pane-1',
+      getSettings: () => makeSettings(overrides),
+    }),
+  )
+  return { session, state }
+}
+
+describe('buildPaneExtensions (headless)', () => {
+  it('creates an EditorState from the session document without a DOM', () => {
+    const { state } = makePane('hello\nworld')
+    expect(state.doc.toString()).toBe('hello\nworld')
+  })
+
+  it('honors the tabWidth setting via EditorState.tabSize', () => {
+    const { state } = makePane('a', { tabWidth: 8 })
+    expect(state.tabSize).toBe(8)
+
+    const { state: defaultState } = makePane('a')
+    expect(defaultState.tabSize).toBe(DEFAULT_SETTINGS.tabWidth)
+  })
+
+  it('routes doc-changing transactions into the session', () => {
+    const { session, state } = makePane('hello\nworld')
+    const tr = state.update({
+      changes: { from: 5, to: 5, insert: '!' },
+      userEvent: 'input.type',
+    })
+    session.applyFromPane('pane-1', tr)
+
+    expect(session.getText()).toBe('hello!\nworld')
+    expect(session.doc.toString()).toBe(tr.newDoc.toString())
+    expect(session.isDirty).toBe(true)
+    expect(session.canUndo).toBe(true)
+  })
+
+  it('ignores sync-annotated transactions (replays never loop back)', () => {
+    const { session, state } = makePane('hello\nworld')
+    const tr = state.update({
+      changes: { from: 0, to: 0, insert: 'x' },
+      annotations: syncAnnotation.of(true),
+    })
+    session.applyFromPane('pane-1', tr)
+
+    expect(session.getText()).toBe('hello\nworld')
+    expect(session.isDirty).toBe(false)
+    expect(session.canUndo).toBe(false)
+  })
+
+  it('session.undo restores the text changed through a pane', () => {
+    const { session, state } = makePane('hello\nworld')
+    const tr = state.update({
+      changes: { from: 5, to: 5, insert: '!' },
+      userEvent: 'input.type',
+    })
+    session.applyFromPane('pane-1', tr)
+
+    expect(session.undo('pane-1')).toBe(true)
+    expect(session.getText()).toBe('hello\nworld')
+    expect(session.isDirty).toBe(false)
+    expect(session.canRedo).toBe(true)
+  })
+})

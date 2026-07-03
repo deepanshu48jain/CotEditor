@@ -12,7 +12,14 @@ interface WindowRecord {
 /** Creates and tracks frameless document windows; owns per-window chrome state. */
 class WindowManager {
   private readonly records = new Map<number, WindowRecord>()
+  private readonly closeApproved = new Set<number>()
   private lastFocused: BrowserWindow | null = null
+
+  /** close for real after the renderer resolved its dirty documents */
+  destroyWindow(win: BrowserWindow): void {
+    this.closeApproved.add(win.id)
+    win.close()
+  }
 
   constructor() {
     nativeTheme.on('updated', () => {
@@ -78,7 +85,18 @@ class WindowManager {
     })
     win.on('closed', () => {
       this.records.delete(id)
+      this.closeApproved.delete(id)
       if (this.lastFocused === win) this.lastFocused = null
+    })
+
+    // Dirty documents live in the renderer, so every close request round-trips
+    // through it: intercept, let the renderer run save prompts, then winDestroy.
+    win.on('close', (event) => {
+      if (this.closeApproved.has(id)) return
+      event.preventDefault()
+      if (!win.webContents.isDestroyed()) {
+        win.webContents.send(Push.winCloseRequested)
+      }
     })
 
     win.webContents.setWindowOpenHandler(({ url }) => {
