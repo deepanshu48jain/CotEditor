@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react'
 import {
   Compartment,
   EditorSelection,
@@ -41,6 +41,15 @@ export interface EditorPaneProps {
   paneId: string
   onSelectionChange?: (sel: EditorSelectionSnapshot) => void
   onFocus?: () => void
+  /** syntax-highlight (or any decoration) extension for this pane */
+  highlightExtension?: Extension
+}
+
+/** imperative handle exposed via a ref forwarded to the pane */
+export interface EditorPaneHandle {
+  /** select and scroll to a range (e.g. jumping from the outline) */
+  selectRange: (from: number, to: number) => void
+  getView: () => EditorView | null
 }
 
 /** compartments for the settings that reconfigure a live view */
@@ -62,6 +71,8 @@ export interface PaneExtensionOptions {
   /** pass persistent compartments to reconfigure later; fresh ones are used when omitted */
   compartments?: PaneCompartments
   updateListener?: (update: ViewUpdate) => void
+  /** syntax-highlight (or any decoration) extension for this pane */
+  highlightExtension?: Extension
 }
 
 /**
@@ -157,13 +168,18 @@ export function buildPaneExtensions(options: PaneExtensionOptions): Extension[] 
     compartments.tab.of(EditorState.tabSize.of(settings.tabWidth)),
     compartments.wrap.of(settings.wrapLines ? EditorView.lineWrapping : []),
     compartments.font.of(fontTheme(settings.monospacedFontName, settings.monospacedFontSize)),
+    options.highlightExtension ?? [],
     options.updateListener ? EditorView.updateListener.of(options.updateListener) : [],
     editorTheme,
   ]
 }
 
-export function EditorPane({ session, paneId, onSelectionChange, onFocus }: EditorPaneProps) {
+export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function EditorPane(
+  { session, paneId, onSelectionChange, onFocus, highlightExtension },
+  ref,
+) {
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const viewRef = useRef<EditorView | null>(null)
   const onSelectionChangeRef = useRef(onSelectionChange)
   const onFocusRef = useRef(onFocus)
 
@@ -171,6 +187,23 @@ export function EditorPane({ session, paneId, onSelectionChange, onFocus }: Edit
     onSelectionChangeRef.current = onSelectionChange
     onFocusRef.current = onFocus
   })
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      selectRange: (from, to) => {
+        const view = viewRef.current
+        if (!view) return
+        const max = view.state.doc.length
+        const anchor = Math.max(0, Math.min(from, max))
+        const head = Math.max(0, Math.min(to, max))
+        view.dispatch({ selection: EditorSelection.single(anchor, head), scrollIntoView: true })
+        view.focus()
+      },
+      getView: () => viewRef.current,
+    }),
+    [],
+  )
 
   useLayoutEffect(() => {
     const parent = containerRef.current
@@ -197,6 +230,7 @@ export function EditorPane({ session, paneId, onSelectionChange, onFocus }: Edit
           session,
           paneId,
           compartments,
+          highlightExtension,
           updateListener: (update) => {
             if (update.selectionSet || update.docChanged) emitSelection(update.view)
             if (update.focusChanged && update.view.hasFocus) onFocusRef.current?.()
@@ -211,6 +245,7 @@ export function EditorPane({ session, paneId, onSelectionChange, onFocus }: Edit
         }
       },
     })
+    viewRef.current = view
 
     const unregisterPane = session.registerPane({
       id: paneId,
@@ -249,6 +284,7 @@ export function EditorPane({ session, paneId, onSelectionChange, onFocus }: Edit
       unregisterPane()
       if (raf !== 0) cancelAnimationFrame(raf)
       view.destroy()
+      viewRef.current = null
     }
   }, [session, paneId])
 
@@ -259,4 +295,4 @@ export function EditorPane({ session, paneId, onSelectionChange, onFocus }: Edit
       style={{ height: '100%', minHeight: 0, overflow: 'hidden' }}
     />
   )
-}
+})

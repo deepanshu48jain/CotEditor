@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { WindowChrome } from './WindowChrome'
 import { MenuBar } from './MenuBar'
 import { Toolbar } from './Toolbar'
 import { StatusBar } from './StatusBar'
 import { TabBar } from './TabBar'
+import { NavigationBar, outlineIndexAtLocation } from './NavigationBar'
+import { Inspector } from './Inspector/Inspector'
 import { MenuHost, useMenuHost } from '@renderer/ui/Menu/MenuHost'
 import { MENU_SPEC } from '@renderer/commands/menuSpec'
 import { dynamicMenuEntries, resolveMenus } from '@renderer/commands/resolveMenu'
@@ -11,13 +13,22 @@ import { installKeymap } from '@renderer/commands/keymap'
 import { initSettingsStore, useSettingsStore } from '@renderer/app/stores/settingsStore'
 import { useUiStore } from '@renderer/app/stores/uiStore'
 import { getSession, useDocStore } from '@renderer/app/stores/docStore'
+import { useInspectorStore } from '@renderer/app/stores/inspectorStore'
 import { registerPhase1Commands } from '@renderer/app/phase1Commands'
 import {
   closeDocument,
   newUntitledDocument,
   registerDocumentCommands,
 } from '@renderer/app/documentCommands'
-import { EditorPane, type EditorSelectionSnapshot } from '@renderer/editor/EditorPane'
+import { registerSyntaxThemeCommands } from '@renderer/app/syntaxThemeCommands'
+import { registerInspectorCommands } from '@renderer/app/inspectorCommands'
+import { useSyntaxThemeStore } from '@renderer/app/stores/syntaxThemeStore'
+import {
+  EditorPane,
+  type EditorPaneHandle,
+  type EditorSelectionSnapshot,
+} from '@renderer/editor/EditorPane'
+import { useSyntaxHighlighting } from '@renderer/editor/useSyntaxHighlighting'
 import { useEditorCounts } from '@renderer/editor/useEditorCounts'
 
 function DocumentArea() {
@@ -25,38 +36,60 @@ function DocumentArea() {
   const activeDocId = useDocStore((s) => s.activeDocId)
   const metas = useDocStore((s) => s.metas)
   const [selection, setSelection] = useState<EditorSelectionSnapshot | null>(null)
+  const paneRef = useRef<EditorPaneHandle>(null)
 
   const session = activeDocId ? getSession(activeDocId) : null
   const meta = activeDocId ? (metas[activeDocId] ?? null) : null
   const counts = useEditorCounts(session, selection)
+  const { highlightExtension, outline } = useSyntaxHighlighting(session, meta)
+
+  const inspectorVisible = useInspectorStore((s) => s.visible)
+  const inspectorTab = useInspectorStore((s) => s.tab)
+  const setInspectorTab = useInspectorStore((s) => s.setTab)
 
   // selection resets when switching documents
   useEffect(() => setSelection(null), [activeDocId])
 
+  const currentOutlineIndex = outlineIndexAtLocation(outline, selection?.mainHead ?? 0)
+  const jumpTo = (range: [number, number]) => paneRef.current?.selectRange(range[0], range[1])
+
   if (!session || !meta) return <div style={{ flex: 1 }} />
 
   return (
-    <>
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        <EditorPane
-          key={meta.docId}
-          session={session}
-          paneId={`${meta.docId}#0`}
-          onSelectionChange={setSelection}
+    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row' }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <NavigationBar items={outline} currentIndex={currentOutlineIndex} onSelectItem={jumpTo} />
+        <div style={{ flex: 1, minHeight: 0 }}>
+          <EditorPane
+            ref={paneRef}
+            key={meta.docId}
+            session={session}
+            paneId={`${meta.docId}#0`}
+            onSelectionChange={setSelection}
+            highlightExtension={highlightExtension}
+          />
+        </div>
+        <StatusBarSlot
+          counts={counts}
+          meta={meta}
+          onLineEndingClick={(anchor) =>
+            openMenu({
+              entries: dynamicMenuEntries('lineEndings'),
+              anchorRect: { x: anchor.x, y: anchor.y, width: anchor.width, height: anchor.height },
+              placement: 'below',
+            })
+          }
         />
       </div>
-      <StatusBarSlot
-        counts={counts}
-        meta={meta}
-        onLineEndingClick={(anchor) =>
-          openMenu({
-            entries: dynamicMenuEntries('lineEndings'),
-            anchorRect: { x: anchor.x, y: anchor.y, width: anchor.width, height: anchor.height },
-            placement: 'below',
-          })
-        }
-      />
-    </>
+      {inspectorVisible ? (
+        <Inspector
+          items={outline}
+          activeTab={inspectorTab}
+          onSelectTab={setInspectorTab}
+          onSelectItem={jumpTo}
+        />
+      ) : null}
+    </div>
   )
 }
 
@@ -89,13 +122,17 @@ export function AppShell() {
 
   useEffect(() => {
     initSettingsStore()
-    const disposePhase1 = registerPhase1Commands()
-    const disposeDocs = registerDocumentCommands()
+    useSyntaxThemeStore.getState().init()
+    const disposers = [
+      registerPhase1Commands(),
+      registerDocumentCommands(),
+      registerSyntaxThemeCommands(),
+      registerInspectorCommands(),
+    ]
     const disposeKeymap = installKeymap()
     if (useDocStore.getState().docIds.length === 0) void newUntitledDocument()
     return () => {
-      disposePhase1()
-      disposeDocs()
+      disposers.forEach((dispose) => dispose())
       disposeKeymap()
     }
   }, [])

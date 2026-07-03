@@ -1,0 +1,96 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { Extension } from '@codemirror/state'
+import type { DocumentMeta } from '@shared/documents/types'
+import type { Syntax } from '@shared/syntax/model'
+import type { OutlineItem } from '@shared/syntax/highlightParser'
+import { useSyntaxThemeStore } from '@renderer/app/stores/syntaxThemeStore'
+import { useDocStore } from '@renderer/app/stores/docStore'
+import type { DocumentSession } from './DocumentSession'
+import { SyntaxController, syntaxViewPlugin } from './SyntaxController'
+import { highlightField } from './cm/highlightField'
+
+/**
+ * The one-call integration point for syntax highlighting + outline. Creates a
+ * {@link SyntaxController} for the session, resolves the document's syntax
+ * (by `meta.syntaxName`, otherwise by filename/first-line), and returns a CM
+ * extension to drop into the pane plus the live outline.
+ *
+ * Drop-in usage in AppShell's DocumentArea:
+ *
+ *   const { highlightExtension, outline } = useSyntaxHighlighting(session, meta)
+ *   // ...pass highlightExtension={highlightExtension} to <EditorPane />
+ */
+export interface UseSyntaxHighlighting {
+  /** add to the pane (StateField + a view plugin that drives re-parsing) */
+  highlightExtension: Extension
+  /** the current document outline (jump bar) */
+  outline: OutlineItem[]
+  /** force an immediate re-parse (e.g. after a manual syntax change) */
+  reparse: () => void
+}
+
+export function useSyntaxHighlighting(
+  session: DocumentSession | null,
+  meta: DocumentMeta | null,
+): UseSyntaxHighlighting {
+  const [outline, setOutline] = useState<OutlineItem[]>([])
+  /** current syntax, read lazily by the controller at parse time */
+  const syntaxRef = useRef<Syntax | null>(null)
+
+  // ensure the theme CSS vars + `cm-cot-*` stylesheet exist (idempotent)
+  useEffect(() => {
+    useSyntaxThemeStore.getState().init()
+  }, [])
+
+  const controller = useMemo(() => {
+    if (!session) return null
+    return new SyntaxController(session, () => syntaxRef.current, { onOutline: setOutline })
+  }, [session])
+
+  useEffect(() => {
+    if (!controller) return
+    return () => controller.destroy()
+  }, [controller])
+
+  const highlightExtension = useMemo<Extension>(
+    () => (controller ? [highlightField, syntaxViewPlugin(controller)] : []),
+    [controller],
+  )
+
+  const syntaxName = meta?.syntaxName ?? null
+  const filename = meta?.displayName ?? null
+
+  useEffect(() => {
+    if (!controller || !session) return
+    let cancelled = false
+    const store = useSyntaxThemeStore.getState()
+    const firstLine = session.doc.line(1).text
+    const namePromise: Promise<string | null> = syntaxName
+      ? Promise.resolve(syntaxName)
+      : store.resolveSyntaxForDocument(filename, firstLine)
+
+    setOutline([])
+    void namePromise
+      .then((name) => {
+        // reflect an auto-resolved syntax in the document meta so the Syntax
+        // menu checkmark and inspector match what's actually highlighting
+        if (name && !syntaxName && meta) {
+          useDocStore.getState().updateMeta({ ...meta, syntaxName: name })
+        }
+        return name ? store.getSyntax(name) : null
+      })
+      .then((syntax) => {
+        if (cancelled) return
+        syntaxRef.current = syntax
+        controller.setSyntax(syntax)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [controller, session, syntaxName, filename])
+
+  const reparse = useCallback(() => controller?.reparse(), [controller])
+
+  return { highlightExtension, outline, reparse }
+}

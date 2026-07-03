@@ -1,0 +1,145 @@
+/* 24px navigation bar above the editor (Swift: NavigationBar.swift). */
+
+.bar {
+  height: 24px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  background: var(--chrome-bg, var(--window-bg, #ececec));
+  border-bottom: 1px solid var(--separator, rgba(0, 0, 0, 0.1));
+  color: var(--chrome-fg, #3a3a3a);
+  font-size: 12px;
+  user-select: none;
+}
+
+.iconButton {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 4px;
+  flex: none;
+}
+
+.iconButton:not(:disabled):hover {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.08));
+}
+
+.iconButton:disabled {
+  opacity: 0.28;
+}
+
+.divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: var(--separator, rgba(0, 0, 0, 0.14));
+  flex: none;
+}
+
+.outlineNav {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+}
+
+.picker {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  max-width: 320px;
+  min-width: 0;
+  padding: 0 5px;
+  border-radius: 4px;
+}
+
+.picker:hover {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.08));
+}
+
+.pickerTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.expandGlyph {
+  flex: none;
+  opacity: 0.7;
+}
+
+.bold {
+  font-weight: 600;
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+/* outline popover */
+.popover {
+  padding: 4px;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 200px;
+  max-width: min(460px, calc(100vw - 32px));
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+}
+
+.row {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  display: block;
+  width: 100%;
+  height: 22px;
+  line-height: 22px;
+  padding: 0 10px;
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row:hover {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.08));
+}
+
+.current {
+  background: var(--menu-highlight, var(--accent, #0a82ff));
+  color: #fff;
+}
+
+.current:hover {
+  background: var(--menu-highlight, var(--accent, #0a82ff));
+}
+
+.listDivider {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--menu-separator, rgba(0, 0, 0, 0.12));
+}

@@ -146,7 +146,7 @@ function convert(name: string, yaml: string): {
       template: o.keyString ?? '',
     }
     if (o.ignoreCase) out.ignoreCase = true
-    if (o.template === '–' || o.keyString === '–') {
+    if (o.keyString === '–') {
       out.template = ''
       out.kind = 'separator'
     } else if (o.kind) {

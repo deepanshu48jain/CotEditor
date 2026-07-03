@@ -50,6 +50,17 @@ export const Invoke = {
   docShowInExplorer: 'doc:show-in-explorer',
   docCopyPath: 'doc:copy-path',
   docConfirmClose: 'doc:confirm-close',
+
+  /** list the bundled syntax display names */
+  syntaxList: 'syntax:list',
+  /** fetch a normalized Syntax by name ({ name } -> Syntax | null) */
+  syntaxGet: 'syntax:get',
+  /** resolve a syntax name for a document ({ filename?, firstLine? } -> string | null) */
+  syntaxResolve: 'syntax:resolve',
+  /** list the bundled theme names */
+  themeList: 'theme:list',
+  /** fetch a raw .cottheme JSON string by name ({ name } -> string | null) */
+  themeGet: 'theme:get',
 } as const
 
 /** main -> renderer */

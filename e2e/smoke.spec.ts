@@ -64,9 +64,9 @@ test('unimplemented menu commands render disabled', async () => {
   const app = await launchApp()
   const window = await app.firstWindow()
 
-  // Reset Syntax Analysis has no handler until Phase 3
-  await window.getByRole('menuitem', { name: 'Format' }).click()
-  const item = window.getByRole('menuitem', { name: 'Reset Syntax Analysis Alt+Ctrl+R' })
+  // Customize Toolbar has no handler yet
+  await window.getByRole('menuitem', { name: 'View' }).click()
+  const item = window.getByRole('menuitem', { name: 'Customize Toolbar…' })
   await expect(item).toBeVisible()
   await expect(item).toHaveAttribute('aria-disabled', 'true')
   await app.close()

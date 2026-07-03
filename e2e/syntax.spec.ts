@@ -1,0 +1,72 @@
+import { test, expect, _electron as electron } from '@playwright/test'
+import { join } from 'node:path'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+
+function launchApp() {
+  return electron.launch({
+    args: [join(__dirname, '..', 'out', 'main', 'index.js')],
+    env: { ...process.env, COT_TEST_USER_DATA: mkdtempSync(join(tmpdir(), 'cot-e2e-')) },
+  })
+}
+
+test('bundled syntaxes and themes load over IPC', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  await window.locator('.cm-content').waitFor()
+
+  const info = await window.evaluate(async () => {
+    const cot = (globalThis as unknown as { cot: { invoke: (c: string, p?: unknown) => Promise<unknown> } }).cot
+    const syntaxes = (await cot.invoke('syntax:list')) as string[]
+    const themes = (await cot.invoke('theme:list')) as string[]
+    const resolved = (await cot.invoke('syntax:resolve', { filename: 'x.py' })) as string | null
+    return { syntaxCount: syntaxes.length, themeCount: themes.length, resolvedPy: resolved }
+  })
+
+  expect(info.syntaxCount).toBe(70)
+  expect(info.themeCount).toBe(13)
+  expect(info.resolvedPy).toBe('Python')
+  await app.close()
+})
+
+test('setting a syntax highlights the document', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  const editor = window.locator('.cm-content')
+  await editor.waitFor()
+  await editor.click()
+  await window.keyboard.type('def greet(name):\nreturn 42  # note\n')
+
+  // Format > Syntax > Python (submenu opens on hover; long menu scrolls)
+  await window.getByRole('menuitem', { name: 'Format', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Syntax', exact: true }).hover()
+  await window.getByRole('menuitemcheckbox', { name: 'Python' }).first().click()
+
+  // keywords (def/return) + a comment must be tagged by the highlighter
+  await expect(window.locator('.cm-cot-keywords').first()).toBeVisible()
+  await expect(window.locator('.cm-cot-comments').first()).toBeVisible()
+  await expect(window.locator('.cm-cot-numbers').first()).toBeVisible()
+  await app.close()
+})
+
+test('theme switch recolors the editor', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  await window.locator('.cm-content').waitFor()
+
+  const readBg = () =>
+    window.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--editor-bg').trim(),
+    )
+
+  const before = await readBg()
+  await window.getByRole('menuitem', { name: 'Format', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Theme', exact: true }).hover()
+  await window.getByRole('menuitemcheckbox', { name: 'Mono' }).first().click()
+  await window.waitForTimeout(300)
+  const after = await readBg()
+
+  expect(after).not.toBe('')
+  expect(after).not.toBe(before)
+  await app.close()
+})

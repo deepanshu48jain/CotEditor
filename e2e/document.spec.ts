@@ -40,7 +40,7 @@ test('open, edit, save round-trips bytes with CRLF preserved', async () => {
   await win2.locator('.cm-content').waitFor()
 
   const opened = await win2.evaluate(async (path) => {
-    const cot = (window as unknown as { cot: { invoke: (c: string, p?: unknown) => Promise<unknown> } }).cot
+    const cot = (globalThis as unknown as { cot: { invoke: (c: string, p?: unknown) => Promise<unknown> } }).cot
     const result = (await cot.invoke('doc:open-path', { path })) as {
       meta: { docId: string; lineEnding: string }
       text: string
@@ -53,7 +53,7 @@ test('open, edit, save round-trips bytes with CRLF preserved', async () => {
 
   // save the buffer back (unchanged) through the pipeline; bytes must be identical
   const saved = await win2.evaluate(async (payload) => {
-    const cot = (window as unknown as { cot: { invoke: (c: string, p?: unknown) => Promise<unknown> } }).cot
+    const cot = (globalThis as unknown as { cot: { invoke: (c: string, p?: unknown) => Promise<unknown> } }).cot
     return (await cot.invoke('doc:save', {
       docId: payload.docId,
       text: payload.text,

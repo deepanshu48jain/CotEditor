@@ -1,0 +1,225 @@
+import { useRef, useState } from 'react'
+import type { OutlineItem } from '@shared/syntax/highlightParser'
+import { Popover } from '@renderer/ui/Popover/Popover'
+import styles from './NavigationBar.module.css'
+
+/**
+ * The 24px navigation bar above the editor (Swift: NavigationBar.swift).
+ *
+ * Left: a close-split-editor button (disabled placeholder until Phase 5).
+ * Middle: previous/next outline chevrons and an outline picker button showing
+ * the current item's title; the picker opens a popover list of the whole
+ * outline. Right: a split-editor button (disabled placeholder).
+ *
+ * Outline data flows in from the parent: `items` is the parsed outline for the
+ * active document and `currentIndex` is the item at the caret (or -1). Use
+ * {@link outlineIndexAtLocation} to compute `currentIndex` from a caret offset.
+ */
+
+export interface NavigationBarProps {
+  items: OutlineItem[]
+  /** index of the outline item at the caret, or -1 when before the first item */
+  currentIndex: number
+  onSelectItem: (range: [number, number]) => void
+}
+
+/**
+ * The index of the outline item containing `location`, mirroring CotEditor's
+ * `item(at:)`: the last non-separator item whose range starts at or before the
+ * location. Returns -1 when the location precedes every item.
+ */
+export function outlineIndexAtLocation(items: OutlineItem[], location: number): number {
+  let index = -1
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i]
+    if (!item || item.kind === 'separator') continue
+    if (item.range[0] <= location) index = i
+    else break
+  }
+  return index
+}
+
+function isSeparator(item: OutlineItem): boolean {
+  return item.kind === 'separator'
+}
+
+function isEmphasized(item: OutlineItem): boolean {
+  return item.kind === 'container' || item.kind === 'mark'
+}
+
+function findAdjacent(items: OutlineItem[], from: number, delta: 1 | -1): number {
+  for (let i = from + delta; i >= 0 && i < items.length; i += delta) {
+    const item = items[i]
+    if (item && !isSeparator(item)) return i
+  }
+  return -1
+}
+
+function cx(...parts: Array<string | false | undefined>): string {
+  return parts.filter(Boolean).join(' ')
+}
+
+export function NavigationBar({ items, currentIndex, onSelectItem }: NavigationBarProps) {
+  const pickerRef = useRef<HTMLButtonElement>(null)
+  const [anchor, setAnchor] = useState<DOMRect | null>(null)
+
+  const hasOutline = items.length > 0
+  const prevIndex = findAdjacent(items, currentIndex, -1)
+  const nextIndex = findAdjacent(items, currentIndex < 0 ? -1 : currentIndex, 1)
+  const current =
+    currentIndex >= 0 && currentIndex < items.length && !isSeparator(items[currentIndex]!)
+      ? items[currentIndex]!
+      : undefined
+
+  const jumpTo = (index: number): void => {
+    const item = items[index]
+    if (item) onSelectItem(item.range)
+  }
+
+  const togglePicker = (): void => {
+    setAnchor((prev) => (prev ? null : (pickerRef.current?.getBoundingClientRect() ?? null)))
+  }
+
+  return (
+    <div className={styles.bar} role="toolbar" aria-label="Navigation Bar">
+      <button
+        type="button"
+        className={styles.iconButton}
+        disabled
+        title="Close split editor"
+        aria-label="Close Split Editor"
+      >
+        <CloseIcon />
+      </button>
+
+      {hasOutline && (
+        <>
+          <span className={styles.divider} />
+          <div className={styles.outlineNav}>
+            <button
+              type="button"
+              className={styles.iconButton}
+              disabled={prevIndex < 0}
+              onClick={() => jumpTo(prevIndex)}
+              title="Jump to previous outline item"
+              aria-label="Previous Outline Item"
+            >
+              <ChevronIcon direction="up" />
+            </button>
+            <button
+              type="button"
+              className={styles.iconButton}
+              disabled={nextIndex < 0}
+              onClick={() => jumpTo(nextIndex)}
+              title="Jump to next outline item"
+              aria-label="Next Outline Item"
+            >
+              <ChevronIcon direction="down" />
+            </button>
+            <button
+              ref={pickerRef}
+              type="button"
+              className={styles.picker}
+              data-popover-anchor="true"
+              aria-haspopup="listbox"
+              aria-expanded={anchor != null}
+              onClick={togglePicker}
+              title="Outline Menu"
+            >
+              <span className={cx(styles.pickerTitle, current && isEmphasized(current) && styles.bold)}>
+                {current?.title ?? ''}
+              </span>
+              <ChevronIcon direction="expand" />
+            </button>
+          </div>
+        </>
+      )}
+
+      <span className={styles.spacer} />
+
+      <button
+        type="button"
+        className={styles.iconButton}
+        disabled
+        title="Split editor"
+        aria-label="Split Editor"
+      >
+        <SplitIcon />
+      </button>
+
+      {anchor && hasOutline && (
+        <Popover
+          anchorRect={{ x: anchor.x, y: anchor.y, width: anchor.width, height: anchor.height }}
+          placement="below"
+          onClose={() => setAnchor(null)}
+          className={styles.popover}
+        >
+          <ul className={styles.list} role="listbox" aria-label="Outline">
+            {items.map((item, i) =>
+              isSeparator(item) ? (
+                <li key={i} className={styles.listDivider} role="separator" />
+              ) : (
+                <li key={i} role="option" aria-selected={i === currentIndex}>
+                  <button
+                    type="button"
+                    className={cx(
+                      styles.row,
+                      i === currentIndex && styles.current,
+                      isEmphasized(item) && styles.bold,
+                    )}
+                    style={{ paddingLeft: 10 + item.indent * 12 }}
+                    onClick={() => {
+                      onSelectItem(item.range)
+                      setAnchor(null)
+                    }}
+                  >
+                    {item.title}
+                  </button>
+                </li>
+              ),
+            )}
+          </ul>
+        </Popover>
+      )}
+    </div>
+  )
+}
+
+function CloseIcon() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
+      <path
+        d="M3 3l6 6M9 3l-6 6"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        fill="none"
+      />
+    </svg>
+  )
+}
+
+function ChevronIcon({ direction }: { direction: 'up' | 'down' | 'expand' }) {
+  if (direction === 'expand') {
+    return (
+      <svg width="9" height="9" viewBox="0 0 12 12" aria-hidden="true" className={styles.expandGlyph}>
+        <path d="M3 4.5L6 8l3-3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      </svg>
+    )
+  }
+  const d = direction === 'up' ? 'M2.5 7.5L6 4l3.5 3.5' : 'M2.5 4.5L6 8l3.5-3.5'
+  return (
+    <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
+      <path d={d} stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </svg>
+  )
+}
+
+function SplitIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true">
+      <rect x="1.5" y="2" width="11" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.2" fill="none" />
+      <path d="M7 2v10" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  )
+}
