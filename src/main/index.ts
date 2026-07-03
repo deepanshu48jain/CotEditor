@@ -1,0 +1,50 @@
+import { app, BrowserWindow, shell } from 'electron'
+import { join } from 'node:path'
+
+const isDev = !app.isPackaged
+
+function createDocumentWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 700,
+    height: 620,
+    minWidth: 360,
+    minHeight: 280,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    show: false,
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  })
+
+  win.once('ready-to-show', () => win.show())
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+
+  if (isDev && process.env.ELECTRON_RENDERER_URL) {
+    void win.loadURL(process.env.ELECTRON_RENDERER_URL)
+  } else {
+    void win.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+
+  return win
+}
+
+app.whenReady().then(() => {
+  createDocumentWindow()
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createDocumentWindow()
+  })
+})
+
+app.on('window-all-closed', () => {
+  app.quit()
+})

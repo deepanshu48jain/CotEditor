@@ -1,0 +1,15 @@
+node_modules/
+out/
+dist/
+release/
+resources/syntaxes/
+resources/syntaxes-fill/
+resources/themes/
+resources/SyntaxMap.json
+.legacy-syntax-cache/
+*.local
+.DS_Store
+Thumbs.db
+playwright-report/
+test-results/
+coverage/

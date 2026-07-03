@@ -1,0 +1,59 @@
+/* Base reset + chrome scaffolding. Full macOS-look token system lands in Phase 1. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --chrome-font: 'Inter', 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui,
+    sans-serif;
+  --editor-font-mono: 'Meslo LG M', Menlo, Consolas, 'Cascadia Mono', monospace;
+  --window-radius: 10px;
+  --chrome-bg: #ececec;
+  --chrome-fg: #272727;
+  --window-border: rgba(0, 0, 0, 0.18);
+}
+
+[data-appearance='dark'] {
+  --chrome-bg: #2d2a2b;
+  --chrome-fg: #dfdfdf;
+  --window-border: rgba(255, 255, 255, 0.14);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--chrome-font);
+  font-size: 13px;
+  color: var(--chrome-fg);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+/* Rounded, shadowed window body imitating a macOS window on a transparent frameless BrowserWindow */
+.window-chrome {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--chrome-bg);
+  border-radius: var(--window-radius);
+  border: 1px solid var(--window-border);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+
+.window-maximized .window-chrome {
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+}
