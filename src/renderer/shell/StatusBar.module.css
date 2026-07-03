@@ -1,0 +1,50 @@
+.statusBar {
+  height: 22px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  font-size: 11px;
+  color: var(--text-secondary, #6b6b6b);
+  background: var(--statusbar-bg, rgba(0, 0, 0, 0.03));
+  border-top: 1px solid var(--separator, rgba(0, 0, 0, 0.1));
+}
+
+.counts {
+  display: flex;
+  gap: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.countLabel {
+  opacity: 0.72;
+}
+
+.fileInfo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.divider {
+  width: 1px;
+  height: 12px;
+  background: var(--separator, rgba(0, 0, 0, 0.12));
+}
+
+.picker {
+  appearance: none;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.picker:not(:disabled):hover {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.06));
+}

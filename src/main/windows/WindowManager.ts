@@ -1,0 +1,139 @@
+import { app, BrowserWindow, nativeTheme, shell } from 'electron'
+import { join } from 'node:path'
+import { Push, type Appearance, type WindowState } from '@shared/ipc/channels'
+
+const MIN_OPACITY = 0.2
+
+interface WindowRecord {
+  appearance: Appearance
+  opacity: number
+}
+
+/** Creates and tracks frameless document windows; owns per-window chrome state. */
+class WindowManager {
+  private readonly records = new Map<number, WindowRecord>()
+  private lastFocused: BrowserWindow | null = null
+
+  constructor() {
+    nativeTheme.on('updated', () => {
+      for (const [id, record] of this.records) {
+        if (record.appearance !== 'system') continue
+        const win = BrowserWindow.fromId(id)
+        if (win) this.pushState(win)
+      }
+    })
+  }
+
+  get lastFocusedDocumentWindow(): BrowserWindow | null {
+    if (this.lastFocused && !this.lastFocused.isDestroyed()) return this.lastFocused
+    return null
+  }
+
+  getDocumentWindows(): BrowserWindow[] {
+    const wins: BrowserWindow[] = []
+    for (const id of this.records.keys()) {
+      const win = BrowserWindow.fromId(id)
+      if (win && !win.isDestroyed()) wins.push(win)
+    }
+    return wins
+  }
+
+  isDocumentWindow(win: BrowserWindow): boolean {
+    return this.records.has(win.id)
+  }
+
+  createDocumentWindow(): BrowserWindow {
+    const win = new BrowserWindow({
+      width: 700,
+      height: 620,
+      minWidth: 360,
+      minHeight: 280,
+      frame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      show: false,
+      webPreferences: {
+        preload: join(__dirname, '../preload/index.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+      },
+    })
+
+    const id = win.id
+    this.records.set(id, { appearance: 'system', opacity: 1 })
+    this.lastFocused = win
+
+    win.once('ready-to-show', () => win.show())
+
+    const push = () => this.pushState(win)
+    win.on('maximize', push)
+    win.on('unmaximize', push)
+    win.on('blur', push)
+    win.on('enter-full-screen', push)
+    win.on('leave-full-screen', push)
+    win.on('focus', () => {
+      this.lastFocused = win
+      push()
+    })
+    win.on('closed', () => {
+      this.records.delete(id)
+      if (this.lastFocused === win) this.lastFocused = null
+    })
+
+    win.webContents.setWindowOpenHandler(({ url }) => {
+      if (url.startsWith('http:') || url.startsWith('https:')) void shell.openExternal(url)
+      return { action: 'deny' }
+    })
+
+    if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
+      void win.loadURL(process.env.ELECTRON_RENDERER_URL)
+    } else {
+      void win.loadFile(join(__dirname, '../renderer/index.html'))
+    }
+
+    return win
+  }
+
+  getState(win: BrowserWindow): WindowState {
+    const record = this.records.get(win.id)
+    const appearance: Appearance = record?.appearance ?? 'system'
+    return {
+      maximized: win.isMaximized(),
+      focused: win.isFocused(),
+      fullscreen: win.isFullScreen(),
+      effectiveDark:
+        appearance === 'system' ? nativeTheme.shouldUseDarkColors : appearance === 'dark',
+      appearance,
+      alwaysOnTop: win.isAlwaysOnTop(),
+      opacity: record?.opacity ?? 1,
+    }
+  }
+
+  setAppearance(win: BrowserWindow, appearance: Appearance): void {
+    const record = this.records.get(win.id)
+    if (!record) return
+    record.appearance = appearance
+    this.pushState(win)
+  }
+
+  setAlwaysOnTop(win: BrowserWindow, flag: boolean): void {
+    win.setAlwaysOnTop(flag)
+    this.pushState(win)
+  }
+
+  setOpacity(win: BrowserWindow, opacity: number): void {
+    const clamped = Math.min(1, Math.max(MIN_OPACITY, opacity))
+    win.setOpacity(clamped)
+    const record = this.records.get(win.id)
+    if (record) record.opacity = clamped
+    this.pushState(win)
+  }
+
+  pushState(win: BrowserWindow): void {
+    if (win.isDestroyed()) return
+    win.webContents.send(Push.winStateChanged, this.getState(win))
+  }
+}
+
+export const windowManager = new WindowManager()

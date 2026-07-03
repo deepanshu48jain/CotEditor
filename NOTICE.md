@@ -33,3 +33,9 @@ See `package.json` for the full dependency list; notable runtime components:
 - React — MIT License
 - iconv-lite, encoding-japanese, chokidar — MIT License
 - Electron — MIT License
+
+## Bundled fonts
+
+- Inter (https://rsms.me/inter) — SIL Open Font License 1.1
+  (license text at `src/renderer/assets/fonts/LICENSE-Inter.txt`)
+- Meslo LG (https://github.com/andreberg/Meslo-Font) — Apache License 2.0

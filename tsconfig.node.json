@@ -14,9 +14,8 @@
     "noEmit": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "baseUrl": ".",
     "paths": {
-      "@shared/*": ["src/shared/*"]
+      "@shared/*": ["./src/shared/*"]
     }
   },
   "include": [
@@ -27,7 +26,6 @@
     "src/preload/**/*",
     "src/shared/**/*",
     "scripts/**/*",
-    "e2e/**/*",
-    "tests/**/*"
+    "e2e/**/*"
   ]
 }

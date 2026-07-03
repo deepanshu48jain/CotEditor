@@ -1,0 +1,106 @@
+/* macOS-look menu panel + host layer. Token fallbacks cover the window until theme/tokens.css lands. */
+
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.rootPanel {
+  position: fixed;
+  pointer-events: auto;
+  width: max-content;
+  visibility: hidden;
+}
+
+.panel {
+  min-width: 200px;
+  padding: 5px 0;
+  border-radius: 6px;
+  background: var(--menu-bg, rgba(246, 246, 246, 0.72));
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--menu-border, rgba(0, 0, 0, 0.16));
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.28);
+  font-size: 13px;
+  color: var(--chrome-fg, #272727);
+  outline: none;
+  user-select: none;
+}
+
+/* margin 5px + padding-left 17px = 22px checkmark gutter; padding-right 11px = 16px accel inset */
+.item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 22px;
+  margin: 0 5px;
+  padding: 0 11px 0 17px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.item.active {
+  background: var(--menu-highlight, var(--accent, #0a82ff));
+  color: #fff;
+}
+
+.item.disabled {
+  opacity: 0.4;
+}
+
+.check {
+  position: absolute;
+  left: 3px;
+  top: 0;
+  width: 14px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.titleText {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.accel {
+  margin-left: 24px;
+  color: var(--chrome-fg-secondary, rgba(60, 60, 60, 0.6));
+}
+
+.item.active .accel {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.chevron {
+  margin-left: 24px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.separator {
+  height: 1px;
+  margin: 5px 10px;
+  background: var(--menu-separator, rgba(0, 0, 0, 0.12));
+}
+
+.header {
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--chrome-fg-secondary, rgba(60, 60, 60, 0.6));
+}
+
+/* submenu flyout: absolutely positioned against its parent row, repositioned after measure */
+.flyout {
+  position: absolute;
+  left: 100%;
+  top: -6px;
+  width: max-content;
+  visibility: hidden;
+  z-index: 1;
+}

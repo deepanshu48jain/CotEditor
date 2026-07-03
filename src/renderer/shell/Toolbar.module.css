@@ -1,0 +1,88 @@
+.toolbar {
+  height: 52px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding: 0 12px 0 20px;
+  background: var(--toolbar-bg);
+  border-bottom: 1px solid var(--toolbar-border);
+  -webkit-app-region: drag;
+}
+
+.titleArea {
+  margin-left: 8px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.title {
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.subtitle {
+  max-width: 100%;
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spacer {
+  flex: 1 1 0;
+  min-width: 12px;
+}
+
+.slot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  -webkit-app-region: no-drag;
+}
+
+.noDrag {
+  -webkit-app-region: no-drag;
+}
+
+.iconButton {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  cursor: default;
+  -webkit-app-region: no-drag;
+}
+
+.iconButton:hover:not(:disabled) {
+  background: var(--control-hover-bg);
+}
+
+.iconButton:active:not(:disabled) {
+  background: var(--control-active-bg);
+}
+
+.iconButton:disabled {
+  color: var(--text-disabled);
+}
+
+.iconButtonActive {
+  color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.iconButtonActive:hover:not(:disabled) {
+  background: var(--accent-tint);
+}
