@@ -39,6 +39,7 @@ import { braceFlash } from './cm/braceFlash'
 import { instanceHighlight } from './cm/instanceHighlight'
 import { completionExtension } from './cm/completion'
 import { multiCursorSupport } from './cm/multiCursor'
+import { findHighlightExtension } from '@renderer/find/findHighlightField'
 import { setActiveView, clearActiveView } from './activeView'
 import { registerPaneView, unregisterPaneView } from './splitStore'
 import './cm/editor-decorations.css'
@@ -281,6 +282,7 @@ export function buildPaneExtensions(options: PaneExtensionOptions): Extension[] 
     compartments.overscroll.of(overscroll(settings.overscrollRate)),
     compartments.links.of(linksExt(settings, onOpenLink)),
     options.highlightExtension ?? [],
+    findHighlightExtension, // find-match decorations (inert until the finder dispatches)
     options.updateListener ? EditorView.updateListener.of(options.updateListener) : [],
     editorTheme,
   ]

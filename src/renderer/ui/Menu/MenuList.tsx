@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ResolvedMenuEntry, ResolvedMenuItem, ResolvedSubmenu } from './model'
 import styles from './Menu.module.css'
 
@@ -48,6 +49,7 @@ export function MenuList({
   depth = 0,
 }: MenuListProps) {
   const panelRef = useRef<HTMLDivElement>(null)
+  const rowNodes = useRef<Array<HTMLDivElement | null>>([])
   const [activeIndex, setActiveIndex] = useState(() =>
     selectFirst ? firstSelectable(entries) : -1,
   )
@@ -286,6 +288,11 @@ export function MenuList({
         return (
           <div
             key={entry.id}
+            ref={(node) => {
+              // keep the last node through the inline callback's detach(null) cycle:
+              // the Flyout's layout effect measures the row in the same commit
+              if (node) rowNodes.current[index] = node
+            }}
             role={checkable ? 'menuitemcheckbox' : 'menuitem'}
             aria-checked={
               checkable ? (entry.state === 'mixed' ? 'mixed' : entry.state === 'on') : undefined
@@ -317,6 +324,7 @@ export function MenuList({
             {submenu && openIndex === index && (
               <Flyout
                 submenu={entry}
+                anchor={() => rowNodes.current[index] ?? null}
                 depth={depth + 1}
                 onCloseRoot={onCloseRoot}
                 onClose={() => setOpenIndex(null)}
@@ -332,22 +340,31 @@ export function MenuList({
 
 interface FlyoutProps {
   submenu: ResolvedSubmenu
+  /** the parent row the flyout is anchored to */
+  anchor: () => HTMLDivElement | null
   depth: number
   onCloseRoot: () => void
   onClose: () => void
   selectFirst: boolean
 }
 
-function Flyout({ submenu, depth, onCloseRoot, onClose, selectFirst }: FlyoutProps) {
+/**
+ * Submenu flyout, rendered in a body portal: the parent panel is a scroll
+ * container (long menus scroll), so a flyout nested in the row would be
+ * clipped to the panel box — unclickable when it flips or extends past the
+ * panel edge. `data-menu-flyout` keeps the host's click-away handler from
+ * treating clicks inside it as outside the menu tree.
+ */
+function Flyout({ submenu, anchor, depth, onCloseRoot, onClose, selectFirst }: FlyoutProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [items] = useState<ResolvedMenuEntry[]>(() => submenu.items())
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
 
   useLayoutEffect(() => {
     const el = ref.current
-    const anchor = el?.parentElement
-    if (!el || !anchor) return
-    const a = anchor.getBoundingClientRect()
+    const row = anchor()
+    if (!el || !row) return
+    const a = row.getBoundingClientRect()
     const r = el.getBoundingClientRect()
     const margin = 8
     let left = a.right + 1
@@ -356,14 +373,16 @@ function Flyout({ submenu, depth, onCloseRoot, onClose, selectFirst }: FlyoutPro
     let top = a.top - 6
     if (top + r.height > window.innerHeight - margin) top = window.innerHeight - margin - r.height
     if (top < margin) top = margin
-    // convert to offsets within the parent row (its containing block)
-    setPos({ left: left - a.left, top: top - a.top })
+    setPos({ left, top })
+    // position once on mount; the anchor row cannot move while the flyout is open
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  return (
+  return createPortal(
     <div
       ref={ref}
       className={styles.flyout}
+      data-menu-flyout
       style={pos ? { left: pos.left, top: pos.top, visibility: 'visible' } : undefined}
     >
       <MenuList
@@ -374,7 +393,8 @@ function Flyout({ submenu, depth, onCloseRoot, onClose, selectFirst }: FlyoutPro
         autoFocus
         selectFirst={selectFirst}
       />
-    </div>
+    </div>,
+    document.body,
   )
 }
 

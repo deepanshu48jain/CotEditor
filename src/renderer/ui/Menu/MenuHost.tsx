@@ -102,6 +102,8 @@ function MenuLayer({
       const target = e.target
       if (!(target instanceof Node)) return
       if (rootRef.current?.contains(target)) return
+      // submenu flyouts are body portals, not descendants of the root panel
+      if (target instanceof Element && target.closest('[data-menu-flyout]')) return
       // menu bar titles toggle/switch themselves on pointerdown
       if (target instanceof Element && target.closest('[data-menu-anchor]')) return
       onCloseRoot()

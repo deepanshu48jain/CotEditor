@@ -79,6 +79,19 @@ export const Invoke = {
   themeList: 'theme:list',
   /** fetch a raw .cottheme JSON string by name ({ name } -> string | null) */
   themeGet: 'theme:get',
+
+  /** list the saved multiple-replace definition names (-> string[]) */
+  replacementsList: 'replacements:list',
+  /** fetch a raw .cotrpl JSON string by name ({ name } -> string | null) */
+  replacementsGet: 'replacements:get',
+  /** write a .cotrpl definition ({ name, json } -> ReplacementsWriteResult) */
+  replacementsSave: 'replacements:save',
+  /** delete a definition ({ name } -> ReplacementsWriteResult) */
+  replacementsDelete: 'replacements:delete',
+  /** rename a definition ({ name, newName } -> ReplacementsWriteResult) */
+  replacementsRename: 'replacements:rename',
+  /** create a new untitled definition (-> ReplacementsCreateResult) */
+  replacementsCreate: 'replacements:create',
 } as const
 
 /** main -> renderer */
@@ -170,3 +183,11 @@ export type ReinterpretResult =
   | { ok: false; code: ReinterpretErrorCode }
 
 export type ReinterpretErrorCode = 'noFile' | 'failed'
+
+/** result of a multiple-replace definition write (save/delete/rename) */
+export type ReplacementsWriteResult = { ok: true } | { ok: false; error: string }
+
+/** result of creating a new untitled multiple-replace definition */
+export type ReplacementsCreateResult =
+  | { ok: true; name: string }
+  | { ok: false; error: string }

@@ -23,7 +23,11 @@ import { registerSyntaxThemeCommands } from '@renderer/app/syntaxThemeCommands'
 import { registerInspectorCommands } from '@renderer/app/inspectorCommands'
 import { registerExternalChangeHandler } from '@renderer/app/externalChangeHandler'
 import { registerEncodingCommands } from '@renderer/app/encodingCommands'
+import { registerFindCommands } from '@renderer/app/findCommands'
+import { registerMultipleReplaceCommands } from '@renderer/app/multipleReplaceCommands'
 import { EncodingChangeDialog } from '@renderer/panels/EncodingChangeDialog'
+import { FindPanelHost } from '@renderer/find/FindPanelHost'
+import { MultipleReplacePanel } from '@renderer/find/MultipleReplacePanel'
 import { useSyntaxThemeStore } from '@renderer/app/stores/syntaxThemeStore'
 import type { EditorSelectionSnapshot } from '@renderer/editor/EditorPane'
 import { SplitContainer, type SplitContainerHandle } from '@renderer/editor/SplitContainer'
@@ -189,6 +193,8 @@ export function AppShell() {
       registerEncodingCommands(),
       registerEditorCommands(),
       registerFormatViewCommands(),
+      registerFindCommands(),
+      registerMultipleReplaceCommands(),
     ]
     const disposeKeymap = installKeymap()
     if (useDocStore.getState().docIds.length === 0) void newUntitledDocument()
@@ -218,6 +224,8 @@ export function AppShell() {
     <>
       <MenuHost />
       <EncodingChangeDialog />
+      <FindPanelHost />
+      <MultipleReplacePanel />
       <WindowChrome
         menuBar={<MenuBar menus={menus} />}
         toolbar={

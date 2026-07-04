@@ -5,6 +5,7 @@ import { registerSettingsHandlers } from './ipc/settingsHandlers'
 import { registerDocumentHandlers } from './ipc/documentHandlers'
 import { registerEncodingHandlers } from './ipc/encodingHandlers'
 import { registerSyntaxHandlers } from './ipc/syntaxHandlers'
+import { registerReplacementHandlers } from './ipc/replacementHandlers'
 
 // e2e tests point userData at a throwaway dir so they never touch the real profile
 if (process.env.COT_TEST_USER_DATA) {
@@ -17,6 +18,7 @@ app.whenReady().then(() => {
   registerDocumentHandlers()
   registerEncodingHandlers()
   registerSyntaxHandlers()
+  registerReplacementHandlers()
 
   windowManager.createDocumentWindow()
 

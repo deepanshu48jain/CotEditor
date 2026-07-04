@@ -1,0 +1,636 @@
+/*
+ * Find & Replace panel: a floating, draggable in-window panel that mimics
+ * CotEditor's utility find window (8px radius chrome material, macOS-style
+ * bezeled fields and push buttons). Also styles the Go to Line dialog and the
+ * wrap/replaced HUD.
+ */
+
+.panel {
+  position: fixed;
+  z-index: 850;
+  top: 96px;
+  right: 24px;
+  width: 440px;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  background: var(--chrome-bg, #ececec);
+  border: 1px solid var(--window-border, rgba(0, 0, 0, 0.18));
+  box-shadow: var(--shadow-popover, 0 8px 24px rgba(0, 0, 0, 0.2)),
+    0 18px 50px rgba(0, 0, 0, 0.22);
+  color: var(--chrome-fg, #272727);
+  font-size: 12px;
+  outline: none;
+}
+
+/* MARK: title bar (drag handle) */
+
+.titleBar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--separator, rgba(0, 0, 0, 0.1));
+  cursor: default;
+  user-select: none;
+  touch-action: none;
+}
+
+.title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary, #7c7778);
+  pointer-events: none;
+}
+
+.closeButton {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 50%;
+  background: #ff5f57;
+  color: rgba(77, 0, 0, 0);
+  font-size: 9px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+}
+
+.closeButton:hover {
+  color: rgba(77, 0, 0, 0.7);
+}
+
+/* MARK: fields */
+
+.body {
+  padding: 10px 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field {
+  display: flex;
+  align-items: flex-start;
+  border: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+  border-radius: 5px;
+  background: var(--control-bg, #ffffff);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.field:focus-within {
+  border-color: var(--accent, #0a60ff);
+  box-shadow: 0 0 0 3px var(--accent-tint, rgba(10, 96, 255, 0.14));
+}
+
+/* the "beep": flashes when nothing was found / the pattern is invalid */
+.fieldFlash,
+.fieldFlash:focus-within {
+  border-color: var(--danger, #e0483e);
+  box-shadow: 0 0 0 3px rgba(224, 72, 62, 0.25);
+}
+
+.iconButton {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin: 1px 0 1px 1px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary, #7c7778);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+}
+
+.iconButton:hover {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.06));
+  color: var(--chrome-fg, #272727);
+}
+
+.textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary, #272727);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 4px 2px;
+  overflow-y: auto;
+}
+
+.textarea::placeholder {
+  color: var(--text-disabled, rgba(39, 39, 39, 0.35));
+}
+
+.accessory {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px 0 2px;
+}
+
+.badge {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary, #7c7778);
+  background: var(--chrome-bg, #ececec);
+  border-radius: 3px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.badgeNotFound {
+  color: var(--danger, #e0483e);
+  font-weight: 600;
+}
+
+.clearButton {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--text-disabled, rgba(39, 39, 39, 0.35));
+  color: var(--control-bg, #ffffff);
+  font-size: 10px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+}
+
+.clearButton:hover {
+  background: var(--text-secondary, #7c7778);
+}
+
+/* MARK: options row */
+
+.options {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 2px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.check input {
+  margin: 0;
+  accent-color: var(--accent, #0a60ff);
+}
+
+.regexGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.helpButton {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+  border-radius: 50%;
+  background: var(--control-bg, #ffffff);
+  color: var(--text-secondary, #7c7778);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+}
+
+.helpButton:hover {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.06));
+}
+
+.optionsSpacer {
+  flex: 1 1 auto;
+}
+
+/* MARK: buttons row */
+
+.buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+
+.push {
+  height: 22px;
+  min-width: 68px;
+  padding: 0 12px;
+  border: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+  border-radius: 5px;
+  background: var(--control-bg, #ffffff);
+  color: var(--text-primary, #272727);
+  font-size: 12px;
+  cursor: default;
+}
+
+.push:hover {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.06));
+}
+
+.push:active {
+  background: var(--control-active-bg, rgba(0, 0, 0, 0.1));
+}
+
+.splitButton {
+  display: flex;
+}
+
+.splitMain {
+  composes: push;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  border-right: none;
+}
+
+.splitArrow {
+  composes: push;
+  min-width: 0;
+  width: 18px;
+  padding: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.buttonsSpacer {
+  flex: 1 1 auto;
+}
+
+.segmented {
+  display: flex;
+}
+
+.segPrev {
+  composes: push;
+  min-width: 0;
+  width: 34px;
+  padding: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  border-right: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Find Next is the panel's default button — accent-filled like a macOS default */
+.segNext {
+  composes: push;
+  min-width: 0;
+  width: 34px;
+  padding: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-color: transparent;
+  background: var(--accent, #0a60ff);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.segNext:hover {
+  background: var(--accent, #0a60ff);
+  filter: brightness(1.08);
+}
+
+.segNext:active {
+  background: var(--accent, #0a60ff);
+  filter: brightness(0.92);
+}
+
+/* MARK: result list */
+
+.results {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--separator, rgba(0, 0, 0, 0.1));
+  max-height: 260px;
+  min-height: 0;
+}
+
+.resultsHeader {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 4px;
+  font-weight: 600;
+}
+
+.resultsClose {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-secondary, #7c7778);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+}
+
+.resultsClose:hover {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.06));
+}
+
+.resultsScroll {
+  overflow: auto;
+  margin: 0 10px 10px;
+  border: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+  border-radius: 5px;
+  background: var(--control-bg, #ffffff);
+}
+
+.resultsTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.resultsTable th {
+  position: sticky;
+  top: 0;
+  background: var(--control-bg, #ffffff);
+  font-weight: 500;
+  text-align: left;
+  color: var(--text-secondary, #7c7778);
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--separator, rgba(0, 0, 0, 0.1));
+}
+
+.resultsTable td {
+  padding: 1px 8px;
+  vertical-align: baseline;
+}
+
+.resultRow:hover {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.06));
+}
+
+.lineCell {
+  width: 44px;
+  text-align: right;
+  color: var(--text-secondary, #7c7778);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.textCell {
+  max-width: 0;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--editor-font, Consolas, monospace);
+}
+
+/* rotating capture-group hues (group index mod 5) */
+.g0 {
+  background: rgba(255, 214, 0, 0.45);
+  border-radius: 2px;
+}
+
+.g1 {
+  background: rgba(126, 211, 33, 0.4);
+  border-radius: 2px;
+}
+
+.g2 {
+  background: rgba(90, 170, 255, 0.4);
+  border-radius: 2px;
+}
+
+.g3 {
+  background: rgba(255, 130, 190, 0.45);
+  border-radius: 2px;
+}
+
+.g4 {
+  background: rgba(188, 130, 255, 0.45);
+  border-radius: 2px;
+}
+
+/* MARK: advanced options + regex reference popovers */
+
+.advanced {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 230px;
+  font-size: 12px;
+}
+
+.popoverTitle {
+  font-weight: 600;
+  color: var(--text-secondary, #7c7778);
+  margin-bottom: 2px;
+}
+
+.sectionTitle {
+  font-weight: 600;
+  margin-top: 6px;
+}
+
+.regexReference {
+  display: flex;
+  gap: 14px;
+  font-size: 12px;
+}
+
+.regexColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.regexSection {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 10px;
+  row-gap: 2px;
+  align-content: start;
+}
+
+.regexSection h4 {
+  grid-column: 1 / -1;
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary, #7c7778);
+}
+
+.regexTerm {
+  font-family: var(--editor-font, Consolas, monospace);
+  white-space: nowrap;
+}
+
+.regexNote {
+  margin-top: 8px;
+  color: var(--text-secondary, #7c7778);
+  font-size: 11px;
+}
+
+/* MARK: HUD (wrap / reach end / N replaced) */
+
+.hud {
+  position: fixed;
+  z-index: 950;
+  left: 50%;
+  top: 38%;
+  transform: translate(-50%, -50%);
+  min-width: 72px;
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: rgba(20, 20, 20, 0.6);
+  color: rgba(255, 255, 255, 0.95);
+  pointer-events: none;
+  animation: hudFade 1.2s ease forwards;
+}
+
+.hudGlyph {
+  font-size: 40px;
+  line-height: 1;
+}
+
+.hudText {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@keyframes hudFade {
+  0% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* MARK: Go to Line dialog */
+
+.dialogBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 18vh;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.dialog {
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--menu-bg, rgba(246, 246, 246, 0.96));
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--window-border, rgba(0, 0, 0, 0.16));
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.4);
+  color: var(--chrome-fg, #272727);
+  font-size: 12px;
+  outline: none;
+}
+
+.dialogTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dialogRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dialogInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+  border-radius: 5px;
+  background: var(--control-bg, #ffffff);
+  color: var(--text-primary, #272727);
+  font-size: 12px;
+  outline: none;
+}
+
+.dialogInput:focus {
+  border-color: var(--accent, #0a60ff);
+  box-shadow: 0 0 0 3px var(--accent-tint, rgba(10, 96, 255, 0.14));
+}
+
+.dialogHint {
+  margin: 0;
+  color: var(--text-secondary, #7c7778);
+  font-size: 11px;
+}
+
+.dialogButtons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dialogPrimary {
+  composes: push;
+  border-color: transparent;
+  background: var(--accent, #0a60ff);
+  color: #ffffff;
+}
+
+.dialogPrimary:hover {
+  background: var(--accent, #0a60ff);
+  filter: brightness(1.08);
+}
