@@ -123,6 +123,24 @@ export interface CommentDelimiters {
 }
 
 /**
+ * A single indentation block delimiter (ports `Syntax.Indentation.BlockDelimiter`).
+ *
+ * `begin` opens an indent block (e.g. `{` or `:`); the optional `end` closes it
+ * (e.g. `}`). A begin without an end only increases indent on newline; a
+ * single-punctuation begin/end pair (`{`/`}`) additionally drives smart outdent.
+ */
+export interface IndentDelimiter {
+  begin: string
+  end?: string
+  ignoreCase?: boolean
+}
+
+/** Smart-indent behavior for a syntax (ports `Syntax.Indentation`). */
+export interface Indentation {
+  blockDelimiters: IndentDelimiter[]
+}
+
+/**
  * A fully-normalized syntax definition, assembled by the loader from a
  * `.cotsyntax` package. All list-valued fields default to empty arrays.
  */
@@ -138,4 +156,10 @@ export interface Syntax {
   stringDelimiters: PairDelimiter[]
   characterDelimiters: PairDelimiter[]
   completions: string[]
+  /**
+   * Smart-indent block delimiters. Optional so existing `Syntax` builders stay
+   * valid; the loader fills it whenever `Edit.json` declares `indentation`.
+   * Consumers should read `syntax.indentation?.blockDelimiters ?? []`.
+   */
+  indentation?: Indentation
 }

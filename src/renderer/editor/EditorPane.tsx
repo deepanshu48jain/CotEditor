@@ -21,14 +21,40 @@ import {
 } from '@codemirror/view'
 import { defaultKeymap } from '@codemirror/commands'
 import type { Settings } from '@shared/settings/types'
+import type { Syntax } from '@shared/syntax/model'
+import { Invoke } from '@shared/ipc/channels'
 import { useSettingsStore } from '@renderer/app/stores/settingsStore'
+import { cotInvoke } from '@renderer/app/useWindowState'
 import { DocumentSession, syncAnnotation } from './DocumentSession'
 import { editorTheme } from './cm/editorTheme'
+import { invisibles } from './cm/invisibles'
+import { indentGuides } from './cm/indentGuides'
+import { pageGuide } from './cm/pageGuide'
+import { hangingIndent } from './cm/hangingIndent'
+import { overscroll } from './cm/overscroll'
+import { urlLinks } from './cm/urlLinks'
+import { smartIndent } from './cm/smartIndent'
+import { autoPairs } from './cm/autoPairs'
+import { braceFlash } from './cm/braceFlash'
+import { instanceHighlight } from './cm/instanceHighlight'
+import { completionExtension } from './cm/completion'
+import { multiCursorSupport } from './cm/multiCursor'
+import { setActiveView, clearActiveView } from './activeView'
+import { registerPaneView, unregisterPaneView } from './splitStore'
+import './cm/editor-decorations.css'
 
 /**
  * One CM6 view attached to a DocumentSession. All doc-changing transactions
- * flow through the session (single undo stack per document), so Phase 5 split
- * views only need to mount a second EditorPane with another paneId.
+ * flow through the session (single undo stack per document), so split views
+ * mount another EditorPane with another paneId against the same session.
+ *
+ * Phase-5 editor behaviors are wired here. Reconfigurable *visual* layers
+ * (invisibles, indent/page guides, hanging indent, overscroll, URL links,
+ * active-line highlight) live in compartments and are updated by the settings
+ * subscription. The *interactive* behaviors (smart indent, auto-pairing,
+ * completion, brace flash, instance highlight, multi-cursor) read settings and
+ * syntax live through `getSettings`/`getSyntax`, so they never need
+ * reconfiguring — toggling their settings takes effect on the next keystroke.
  */
 
 export interface EditorSelectionSnapshot {
@@ -41,6 +67,10 @@ export interface EditorPaneProps {
   paneId: string
   onSelectionChange?: (sel: EditorSelectionSnapshot) => void
   onFocus?: () => void
+  /** live settings source (defaults to the zustand settings store) */
+  getSettings?: () => Settings
+  /** live active-syntax source for smart indent / auto-pairs / completion */
+  getSyntax?: () => Syntax | null
   /** syntax-highlight (or any decoration) extension for this pane */
   highlightExtension?: Extension
 }
@@ -57,10 +87,28 @@ export interface PaneCompartments {
   wrap: Compartment
   tab: Compartment
   font: Compartment
+  invisibles: Compartment
+  indentGuides: Compartment
+  pageGuide: Compartment
+  hanging: Compartment
+  overscroll: Compartment
+  links: Compartment
+  activeLine: Compartment
 }
 
 export function createPaneCompartments(): PaneCompartments {
-  return { wrap: new Compartment(), tab: new Compartment(), font: new Compartment() }
+  return {
+    wrap: new Compartment(),
+    tab: new Compartment(),
+    font: new Compartment(),
+    invisibles: new Compartment(),
+    indentGuides: new Compartment(),
+    pageGuide: new Compartment(),
+    hanging: new Compartment(),
+    overscroll: new Compartment(),
+    links: new Compartment(),
+    activeLine: new Compartment(),
+  }
 }
 
 export interface PaneExtensionOptions {
@@ -68,11 +116,20 @@ export interface PaneExtensionOptions {
   paneId: string
   /** live settings source; defaults to the zustand settings store */
   getSettings?: () => Settings
+  /** live active-syntax source; defaults to none */
+  getSyntax?: () => Syntax | null
   /** pass persistent compartments to reconfigure later; fresh ones are used when omitted */
   compartments?: PaneCompartments
   updateListener?: (update: ViewUpdate) => void
   /** syntax-highlight (or any decoration) extension for this pane */
   highlightExtension?: Extension
+  /** open a URL from an auto-detected link (defaults to the shell) */
+  onOpenLink?: (url: string) => void
+}
+
+/** open an external URL through the main process (auto-link clicks) */
+function openExternal(url: string): void {
+  void cotInvoke(Invoke.shellOpenExternal, url)
 }
 
 /**
@@ -133,7 +190,7 @@ function sessionKeymap(
     { key: 'Mod-y', run: () => session.redo(paneId), preventDefault: true },
     { key: 'Mod-Shift-z', run: () => session.redo(paneId), preventDefault: true },
     { key: 'Tab', run: (view) => insertTab(view, getSettings()), preventDefault: true },
-    // dedent arrives with the indentation commands in Phase 5; consume the key for now
+    // dedent arrives with the indentation commands in Phase 7; consume the key for now
     { key: 'Shift-Tab', run: () => true, preventDefault: true },
   ]
 }
@@ -147,18 +204,66 @@ function fontTheme(fontName: string, fontSize: number): Extension {
   })
 }
 
+// ---- Reconfigurable visual layers (built from settings) --------------------
+
+/** Invisible glyphs: the `showInvisibles` master gates every per-category flag. */
+function invisiblesExt(s: Settings): Extension {
+  const master = s.showInvisibles
+  return invisibles({
+    newLine: master && s.showInvisibleNewLine,
+    tab: master && s.showInvisibleTab,
+    space: master && s.showInvisibleSpace,
+    whitespace: master && s.showInvisibleWhitespaces,
+    control: master && s.showInvisibleControl,
+  })
+}
+
+function indentGuidesExt(s: Settings, getSettings: () => Settings): Extension {
+  return s.showIndentGuides ? indentGuides(() => getSettings().tabWidth) : []
+}
+
+function pageGuideExt(s: Settings): Extension {
+  return s.showPageGuide ? pageGuide(s.pageGuideColumn) : []
+}
+
+/** Hanging indent only makes sense with soft wrapping on. */
+function hangingIndentExt(s: Settings): Extension {
+  return s.enablesHangingIndent && s.wrapLines
+    ? hangingIndent({ width: s.hangingIndentWidth, tabWidth: s.tabWidth })
+    : []
+}
+
+function linksExt(s: Settings, onOpen: (url: string) => void): Extension {
+  return s.autoLinkDetection ? urlLinks(onOpen) : []
+}
+
+function activeLineExt(s: Settings): Extension {
+  return s.highlightCurrentLine ? [highlightActiveLine(), highlightActiveLineGutter()] : []
+}
+
 /** exported separately so tests can build an EditorState without a DOM */
 export function buildPaneExtensions(options: PaneExtensionOptions): Extension[] {
   const { session, paneId } = options
   const getSettings = options.getSettings ?? (() => useSettingsStore.getState().settings)
+  const getSyntax = options.getSyntax ?? (() => null)
+  const onOpenLink = options.onOpenLink ?? openExternal
   const compartments = options.compartments ?? createPaneCompartments()
   const settings = getSettings()
 
   return [
+    // Interactive behaviors first: earlier == higher keymap precedence in CM, so
+    // auto-pairing's Backspace (delete-pair) outranks the base defaultKeymap
+    // Backspace, and smart-indent / completion Enter bindings win over the base
+    // newline. `completionExtension`/`smartIndent` also self-order via explicit
+    // Prec; these read settings/syntax live, so they never need reconfiguring.
+    completionExtension({ getSyntax, getSettings }),
+    smartIndent({ getSyntax, getSettings }),
+    autoPairs({ getSyntax, getSettings }),
+    braceFlash({ getSettings }),
+    instanceHighlight({ getSettings }),
+    multiCursorSupport(),
     keymap.of([...sessionKeymap(session, paneId, getSettings), ...editingKeymap]),
     lineNumbers(),
-    highlightActiveLineGutter(),
-    highlightActiveLine(),
     drawSelection(),
     EditorState.allowMultipleSelections.of(true),
     rectangularSelection(),
@@ -168,6 +273,13 @@ export function buildPaneExtensions(options: PaneExtensionOptions): Extension[] 
     compartments.tab.of(EditorState.tabSize.of(settings.tabWidth)),
     compartments.wrap.of(settings.wrapLines ? EditorView.lineWrapping : []),
     compartments.font.of(fontTheme(settings.monospacedFontName, settings.monospacedFontSize)),
+    compartments.activeLine.of(activeLineExt(settings)),
+    compartments.invisibles.of(invisiblesExt(settings)),
+    compartments.indentGuides.of(indentGuidesExt(settings, getSettings)),
+    compartments.pageGuide.of(pageGuideExt(settings)),
+    compartments.hanging.of(hangingIndentExt(settings)),
+    compartments.overscroll.of(overscroll(settings.overscrollRate)),
+    compartments.links.of(linksExt(settings, onOpenLink)),
     options.highlightExtension ?? [],
     options.updateListener ? EditorView.updateListener.of(options.updateListener) : [],
     editorTheme,
@@ -175,17 +287,23 @@ export function buildPaneExtensions(options: PaneExtensionOptions): Extension[] 
 }
 
 export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function EditorPane(
-  { session, paneId, onSelectionChange, onFocus, highlightExtension },
+  { session, paneId, onSelectionChange, onFocus, getSettings, getSyntax, highlightExtension },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const viewRef = useRef<EditorView | null>(null)
   const onSelectionChangeRef = useRef(onSelectionChange)
   const onFocusRef = useRef(onFocus)
+  const getSettingsRef = useRef<() => Settings>(
+    getSettings ?? (() => useSettingsStore.getState().settings),
+  )
+  const getSyntaxRef = useRef<() => Syntax | null>(getSyntax ?? (() => null))
 
   useEffect(() => {
     onSelectionChangeRef.current = onSelectionChange
     onFocusRef.current = onFocus
+    getSettingsRef.current = getSettings ?? (() => useSettingsStore.getState().settings)
+    getSyntaxRef.current = getSyntax ?? (() => null)
   })
 
   useImperativeHandle(
@@ -210,6 +328,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     if (!parent) return
 
     const compartments = createPaneCompartments()
+    const liveSettings = () => getSettingsRef.current()
+    const liveSyntax = () => getSyntaxRef.current()
 
     let raf = 0
     const emitSelection = (view: EditorView) => {
@@ -229,11 +349,17 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
         buildPaneExtensions({
           session,
           paneId,
+          getSettings: liveSettings,
+          getSyntax: liveSyntax,
           compartments,
           highlightExtension,
+          onOpenLink: openExternal,
           updateListener: (update) => {
             if (update.selectionSet || update.docChanged) emitSelection(update.view)
-            if (update.focusChanged && update.view.hasFocus) onFocusRef.current?.()
+            if (update.focusChanged && update.view.hasFocus) {
+              setActiveView(update.view)
+              onFocusRef.current?.()
+            }
           },
         }),
       ),
@@ -246,6 +372,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
       },
     })
     viewRef.current = view
+    registerPaneView(paneId, view)
 
     const unregisterPane = session.registerPane({
       id: paneId,
@@ -259,12 +386,17 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     const unsubscribeSettings = useSettingsStore.subscribe((state, previous) => {
       const next = state.settings
       const prev = previous.settings
+      const s = liveSettings()
       const effects: StateEffect<unknown>[] = []
+
       if (next.wrapLines !== prev.wrapLines) {
-        effects.push(compartments.wrap.reconfigure(next.wrapLines ? EditorView.lineWrapping : []))
+        effects.push(compartments.wrap.reconfigure(s.wrapLines ? EditorView.lineWrapping : []))
+        effects.push(compartments.hanging.reconfigure(hangingIndentExt(s)))
       }
       if (next.tabWidth !== prev.tabWidth) {
-        effects.push(compartments.tab.reconfigure(EditorState.tabSize.of(next.tabWidth)))
+        effects.push(compartments.tab.reconfigure(EditorState.tabSize.of(s.tabWidth)))
+        effects.push(compartments.indentGuides.reconfigure(indentGuidesExt(s, liveSettings)))
+        effects.push(compartments.hanging.reconfigure(hangingIndentExt(s)))
       }
       if (
         next.monospacedFontName !== prev.monospacedFontName ||
@@ -276,12 +408,48 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
           ),
         )
       }
+      if (next.highlightCurrentLine !== prev.highlightCurrentLine) {
+        effects.push(compartments.activeLine.reconfigure(activeLineExt(s)))
+      }
+      if (
+        next.showInvisibles !== prev.showInvisibles ||
+        next.showInvisibleNewLine !== prev.showInvisibleNewLine ||
+        next.showInvisibleTab !== prev.showInvisibleTab ||
+        next.showInvisibleSpace !== prev.showInvisibleSpace ||
+        next.showInvisibleWhitespaces !== prev.showInvisibleWhitespaces ||
+        next.showInvisibleControl !== prev.showInvisibleControl
+      ) {
+        effects.push(compartments.invisibles.reconfigure(invisiblesExt(s)))
+      }
+      if (next.showIndentGuides !== prev.showIndentGuides) {
+        effects.push(compartments.indentGuides.reconfigure(indentGuidesExt(s, liveSettings)))
+      }
+      if (
+        next.showPageGuide !== prev.showPageGuide ||
+        next.pageGuideColumn !== prev.pageGuideColumn
+      ) {
+        effects.push(compartments.pageGuide.reconfigure(pageGuideExt(s)))
+      }
+      if (
+        next.enablesHangingIndent !== prev.enablesHangingIndent ||
+        next.hangingIndentWidth !== prev.hangingIndentWidth
+      ) {
+        effects.push(compartments.hanging.reconfigure(hangingIndentExt(s)))
+      }
+      if (next.overscrollRate !== prev.overscrollRate) {
+        effects.push(compartments.overscroll.reconfigure(overscroll(s.overscrollRate)))
+      }
+      if (next.autoLinkDetection !== prev.autoLinkDetection) {
+        effects.push(compartments.links.reconfigure(linksExt(s, openExternal)))
+      }
       if (effects.length > 0) view.dispatch({ effects })
     })
 
     return () => {
       unsubscribeSettings()
       unregisterPane()
+      unregisterPaneView(paneId)
+      clearActiveView(view)
       if (raf !== 0) cancelAnimationFrame(raf)
       view.destroy()
       viewRef.current = null

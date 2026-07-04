@@ -45,7 +45,15 @@ export class SyntaxController {
   private syntaxOverride: Syntax | null | undefined = undefined
 
   private worker: Worker | null = null
-  private boundView: EditorView | null = null
+  /**
+   * Every pane view registered for this document. Highlight spans are
+   * broadcast to all of them; the first-registered view is the "primary" that
+   * drives re-parsing (see {@link handleUpdate}). Insertion order is preserved
+   * by `Set`, so removing the primary promotes the next one.
+   */
+  private views = new Set<EditorView>()
+  /** most recent spans, replayed into panes that register later (e.g. a new split) */
+  private lastSpans: readonly MergedHighlight[] = []
 
   private seq = 0
   private pendingHighlightSeq: number | null = null
@@ -95,29 +103,62 @@ export class SyntaxController {
     }
   }
 
+  /** The primary view: the first still-registered pane, or `null` when none. */
+  private get primaryView(): EditorView | null {
+    const first = this.views.values().next()
+    return first.done ? null : first.value
+  }
+
   private deliverSpans(spans: MergedHighlight[]): void {
+    this.lastSpans = spans
     if (this.options.onSpans) {
       this.options.onSpans(spans)
-    } else if (this.boundView) {
-      dispatchHighlights(this.boundView, spans)
+      return
+    }
+    for (const view of this.views) {
+      try {
+        dispatchHighlights(view, spans)
+      } catch {
+        // a view may be tearing down between schedule and delivery
+      }
     }
   }
 
-  /** Binds a pane view; the first bind wins (later panes share it) and triggers an initial parse. */
-  bindView(view: EditorView): void {
-    if (this.boundView !== null) return
-    this.boundView = view
-    this.scheduleHighlight()
-    this.scheduleOutline()
+  /**
+   * Registers a pane view. The first registration triggers the initial parse;
+   * later panes (a new split) receive the current spans right away via a
+   * microtask (a plugin may not dispatch during its own construction).
+   */
+  registerView(view: EditorView): void {
+    if (this.views.has(view)) return
+    const wasEmpty = this.views.size === 0
+    this.views.add(view)
+    if (wasEmpty) {
+      this.scheduleHighlight()
+      this.scheduleOutline()
+    } else if (this.lastSpans.length > 0) {
+      const spans = this.lastSpans
+      queueMicrotask(() => {
+        if (!this.views.has(view)) return
+        try {
+          dispatchHighlights(view, spans)
+        } catch {
+          // view torn down before the microtask ran
+        }
+      })
+    }
   }
 
-  unbindView(view: EditorView): void {
-    if (this.boundView === view) this.boundView = null
+  unregisterView(view: EditorView): void {
+    this.views.delete(view)
   }
 
   /** Called from the view plugin on every update; schedules a re-parse on content change. */
   handleUpdate(update: ViewUpdate): void {
-    if (update.view !== this.boundView || !update.docChanged) return
+    // Only the primary view drives re-parsing: sibling panes receive the same
+    // edit mirrored through the session, so counting them would map the pending
+    // spans through the same change more than once.
+    if (!update.docChanged || update.view !== this.primaryView) return
     if (this.pendingHighlightSeq !== null) {
       this.highlightPending =
         this.highlightPending === null
@@ -206,7 +247,7 @@ export class SyntaxController {
     if (this.outlineTimer !== null) clearTimeout(this.outlineTimer)
     this.highlightTimer = null
     this.outlineTimer = null
-    this.boundView = null
+    this.views.clear()
     this.pendingHighlightSeq = null
     this.pendingOutlineSeq = null
     if (this.worker !== null) {
@@ -229,16 +270,18 @@ function mapSpans(spans: MergedHighlight[], changes: ChangeDesc): MergedHighligh
 }
 
 /**
- * The CM extension that binds a pane to a controller: it reports the view on
- * mount and forwards updates so the controller can re-parse on change. Combine
- * with `highlightField` (see `useSyntaxHighlighting`).
+ * The CM extension that binds a pane to a controller: it registers the view on
+ * mount and forwards updates so the controller can re-parse on change. One
+ * instance is created per pane, so a single shared extension registers every
+ * split pane with the same document-level controller (see `useSyntaxHighlighting`).
+ * Combine with `highlightField`.
  */
 export function syntaxViewPlugin(controller: SyntaxController): Extension {
   return ViewPlugin.define((view) => {
-    controller.bindView(view)
+    controller.registerView(view)
     return {
       update: (update: ViewUpdate) => controller.handleUpdate(update),
-      destroy: () => controller.unbindView(view),
+      destroy: () => controller.unregisterView(view),
     }
   })
 }

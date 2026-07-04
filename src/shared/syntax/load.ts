@@ -12,6 +12,8 @@ import {
   TERM_TYPES,
   type CommentDelimiters,
   type HighlightRule,
+  type IndentDelimiter,
+  type Indentation,
   type OutlineRule,
   type PairDelimiter,
   type Syntax,
@@ -144,6 +146,30 @@ function normalizeComment(raw: unknown): CommentDelimiters {
   return { inlines, blocks }
 }
 
+/**
+ * Parses the `indentation` block of `Edit.json` into an {@link Indentation}, or
+ * `undefined` when the block is absent. Malformed or begin-less delimiters are
+ * skipped; the delimiter list defaults to empty when present but unparseable.
+ */
+function normalizeIndentation(raw: unknown): Indentation | undefined {
+  const record = asRecord(raw)
+  if (record === undefined) return undefined
+
+  const blockDelimiters: IndentDelimiter[] = []
+  for (const item of asArray(record.blockDelimiters)) {
+    const entry = asRecord(item)
+    if (entry === undefined) continue
+    const begin = asString(entry.begin)
+    if (begin === undefined || begin.length === 0) continue
+    const delimiter: IndentDelimiter = { begin }
+    const end = asString(entry.end)
+    if (end !== undefined && end.length > 0) delimiter.end = end
+    if (entry.ignoreCase === true) delimiter.ignoreCase = true
+    blockDelimiters.push(delimiter)
+  }
+  return { blockDelimiters }
+}
+
 function normalizeCompletions(raw: unknown): string[] {
   // Completion.json is either ["word", ...] or [{ text, type? }, ...].
   return asArray(raw)
@@ -171,7 +197,7 @@ export function parseSyntaxPackage(name: string, files: SyntaxPackageFiles): Syn
   const fileMap = asRecord(info.fileMap) ?? {}
   const edit = asRecord(parseJson(files.edit)) ?? {}
 
-  return {
+  const syntax: Syntax = {
     name,
     kind: info.kind === 'code' ? 'code' : 'general',
     extensions: asStringArray(fileMap.extensions),
@@ -186,4 +212,11 @@ export function parseSyntaxPackage(name: string, files: SyntaxPackageFiles): Syn
     characterDelimiters: normalizePairDelimiters(edit.characterDelimiters),
     completions: normalizeCompletions(parseJson(files.completion)),
   }
+
+  // Only attach `indentation` when Edit.json declares it, so packages without it
+  // keep their historical normalized shape (kept optional in the model).
+  const indentation = normalizeIndentation(edit.indentation)
+  if (indentation !== undefined) syntax.indentation = indentation
+
+  return syntax
 }

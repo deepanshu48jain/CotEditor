@@ -1,0 +1,113 @@
+/*
+ * Styling for the CM6 visual decorations built in src/renderer/editor/cm/:
+ * invisibles, indent guides, page guide, hanging indent and URL links.
+ *
+ * Import this once from the editor integrator (e.g. alongside EditorPane).
+ * Colours come from the editor CSS variables in theme/editor-vars.css.
+ */
+
+/* base left inset of a .cm-line in CM's base theme (padding: 0 2px 0 6px);
+   hanging-indent and the indent-guides offset both reference this. */
+.cm-content {
+  --cot-line-pad: 6px;
+}
+
+/* ---- Invisibles ---------------------------------------------------------- */
+
+.cm-cot-invisible {
+  color: var(--editor-invisibles);
+}
+
+/* whitespace glyphs overlay the real (still laid-out) character via ::before */
+.cm-cot-invisible-mark {
+  position: relative;
+}
+
+.cm-cot-invisible-mark::before {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  pointer-events: none;
+  text-align: center;
+  color: var(--editor-invisibles);
+}
+
+.cm-cot-i-space::before {
+  content: '\00B7'; /* · MIDDLE DOT */
+}
+
+.cm-cot-i-noBreakSpace::before {
+  content: '\00B7'; /* · MIDDLE DOT */
+}
+
+.cm-cot-i-fullwidthSpace::before {
+  content: '\25A1'; /* □ WHITE SQUARE */
+}
+
+.cm-cot-i-otherWhitespace::before {
+  content: '\2E40'; /* ⹀ DOUBLE HYPHEN */
+}
+
+.cm-cot-i-tab::before {
+  content: '\2192'; /* → RIGHTWARDS ARROW */
+  text-align: right;
+  padding-right: 0.15em;
+}
+
+/* ---- Indent guides ------------------------------------------------------- */
+
+.cm-cot-indent-guides {
+  /* faint fallback, then a translucent mix where color-mix is supported */
+  --cot-guide-color: var(--editor-invisibles);
+  --cot-guide-color: color-mix(in srgb, var(--editor-invisibles) 55%, transparent);
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--cot-guide-color) 0,
+    var(--cot-guide-color) 1px,
+    transparent 1px,
+    transparent var(--cot-guide-step)
+  );
+  /* start at the text's left edge, span only the leading indentation width */
+  background-origin: border-box;
+  background-clip: border-box;
+  background-position: var(--cot-line-pad) 0;
+  background-size: var(--cot-guide-width) 100%;
+  background-repeat: no-repeat;
+}
+
+/* ---- Page guide ---------------------------------------------------------- */
+
+.cm-cot-page-guide {
+  position: absolute;
+  top: 0;
+  width: 0;
+  pointer-events: none;
+  border-left: 1px solid var(--editor-invisibles);
+  opacity: 0.6;
+  z-index: 0;
+}
+
+/* ---- URL links ----------------------------------------------------------- */
+
+.cm-cot-link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* ---- Editing behaviors (smartIndent/autoPairs/braceFlash/instanceHighlight) --
+   Added by the editing-behaviors work; kept in a separate block to minimise
+   merge friction with the visuals block above. */
+
+/* transient matching-bracket flash (braceFlash.ts, ~300ms) */
+.cm-cot-brace-flash {
+  border-radius: 2px;
+  background-color: var(--cot-brace-flash, rgba(255, 208, 0, 0.4));
+}
+
+/* other occurrences of the current word-like selection (instanceHighlight.ts) */
+.cm-cot-instance {
+  border-radius: 3px;
+  background-color: var(--cot-instance, rgba(128, 128, 128, 0.28));
+}

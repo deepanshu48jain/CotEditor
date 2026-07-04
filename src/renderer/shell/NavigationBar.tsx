@@ -6,10 +6,11 @@ import styles from './NavigationBar.module.css'
 /**
  * The 24px navigation bar above the editor (Swift: NavigationBar.swift).
  *
- * Left: a close-split-editor button (disabled placeholder until Phase 5).
- * Middle: previous/next outline chevrons and an outline picker button showing
- * the current item's title; the picker opens a popover list of the whole
- * outline. Right: a split-editor button (disabled placeholder).
+ * Left: a close-split-editor button (enabled when `onCloseSplit` is supplied
+ * and more than one pane exists). Middle: previous/next outline chevrons and an
+ * outline picker button showing the current item's title; the picker opens a
+ * popover list of the whole outline. Right: a split-editor button (enabled when
+ * `onSplit` is supplied).
  *
  * Outline data flows in from the parent: `items` is the parsed outline for the
  * active document and `currentIndex` is the item at the caret (or -1). Use
@@ -21,6 +22,12 @@ export interface NavigationBarProps {
   /** index of the outline item at the caret, or -1 when before the first item */
   currentIndex: number
   onSelectItem: (range: [number, number]) => void
+  /** whether the close-split button is available (more than one pane exists) */
+  canClose?: boolean
+  /** close this pane's split editor; when omitted the button stays disabled */
+  onCloseSplit?: () => void
+  /** add a split editor after this pane; when omitted the button stays disabled */
+  onSplit?: () => void
 }
 
 /**
@@ -59,7 +66,14 @@ function cx(...parts: Array<string | false | undefined>): string {
   return parts.filter(Boolean).join(' ')
 }
 
-export function NavigationBar({ items, currentIndex, onSelectItem }: NavigationBarProps) {
+export function NavigationBar({
+  items,
+  currentIndex,
+  onSelectItem,
+  canClose = false,
+  onCloseSplit,
+  onSplit,
+}: NavigationBarProps) {
   const pickerRef = useRef<HTMLButtonElement>(null)
   const [anchor, setAnchor] = useState<DOMRect | null>(null)
 
@@ -85,7 +99,8 @@ export function NavigationBar({ items, currentIndex, onSelectItem }: NavigationB
       <button
         type="button"
         className={styles.iconButton}
-        disabled
+        disabled={!onCloseSplit || !canClose}
+        onClick={onCloseSplit}
         title="Close split editor"
         aria-label="Close Split Editor"
       >
@@ -140,7 +155,8 @@ export function NavigationBar({ items, currentIndex, onSelectItem }: NavigationB
       <button
         type="button"
         className={styles.iconButton}
-        disabled
+        disabled={!onSplit}
+        onClick={onSplit}
         title="Split editor"
         aria-label="Split Editor"
       >

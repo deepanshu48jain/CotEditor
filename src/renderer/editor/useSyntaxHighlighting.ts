@@ -21,10 +21,17 @@ import { highlightField } from './cm/highlightField'
  *   // ...pass highlightExtension={highlightExtension} to <EditorPane />
  */
 export interface UseSyntaxHighlighting {
-  /** add to the pane (StateField + a view plugin that drives re-parsing) */
+  /**
+   * Add to every pane of the document. It is a single shared extension: because
+   * its view plugin instantiates once per view, each split pane registers its
+   * own view with the one document-level controller, which broadcasts highlight
+   * spans to all of them.
+   */
   highlightExtension: Extension
   /** the current document outline (jump bar) */
   outline: OutlineItem[]
+  /** the active syntax, read live (for smart-indent / auto-pairs / completion) */
+  getSyntax: () => Syntax | null
   /** force an immediate re-parse (e.g. after a manual syntax change) */
   reparse: () => void
 }
@@ -91,6 +98,7 @@ export function useSyntaxHighlighting(
   }, [controller, session, syntaxName, filename])
 
   const reparse = useCallback(() => controller?.reparse(), [controller])
+  const getSyntax = useCallback(() => syntaxRef.current, [])
 
-  return { highlightExtension, outline, reparse }
+  return { highlightExtension, outline, getSyntax, reparse }
 }

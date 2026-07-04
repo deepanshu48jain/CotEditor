@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest'
+import { parseSyntaxPackage } from '@shared/syntax/load'
+import {
+  computeNewlineIndent,
+  detectIndentStyle,
+  matchesAfter,
+  matchesBefore,
+  toIndentTokens,
+  type IndentToken,
+} from '@renderer/editor/cm/smartIndent'
+
+// -- loader wiring (Edit.json -> syntax.indentation -> indent tokens) ----------
+
+describe('parseSyntaxPackage indentation', () => {
+  it('parses indentation.blockDelimiters and classifies them (Swift-like)', () => {
+    const syntax = parseSyntaxPackage('Swiftish', {
+      info: '{"kind":"code"}',
+      edit: JSON.stringify({
+        indentation: { blockDelimiters: [{ begin: '{', end: '}' }, { begin: ':' }] },
+      }),
+    })
+    expect(syntax.indentation).toEqual({
+      blockDelimiters: [{ begin: '{', end: '}' }, { begin: ':' }],
+    })
+    expect(toIndentTokens(syntax.indentation?.blockDelimiters ?? [])).toEqual([
+      { kind: 'symbolPair', begin: '{', end: '}', ignoreCase: false },
+      { kind: 'beginToken', begin: ':', ignoreCase: false },
+    ])
+  })
+
+  it('omits indentation when Edit.json does not declare it (optional-safe)', () => {
+    const syntax = parseSyntaxPackage('Bare', { info: '{}' })
+    expect(syntax.indentation).toBeUndefined()
+    expect(syntax.indentation?.blockDelimiters ?? []).toEqual([])
+  })
+})
+
+// -- detectIndentStyle --------------------------------------------------------
+
+describe('detectIndentStyle', () => {
+  it('returns null when there are too few indented lines', () => {
+    expect(detectIndentStyle('')).toBeNull()
+    expect(detectIndentStyle('\t\tfoo\tbar')).toBeNull() // single line
+    expect(detectIndentStyle('\tfoo\n  bar')).toBeNull() // 1 tab + 1 space, < 3
+  })
+
+  it('detects tabs from a tab-indented sample', () => {
+    expect(detectIndentStyle('\tfoo\n\tbar\n\tbaz')).toEqual({ useSpaces: false, width: 4 })
+  })
+
+  it('detects a 2-space step', () => {
+    expect(detectIndentStyle('  foo\n  bar\n  baz')).toEqual({ useSpaces: true, width: 2 })
+  })
+
+  it('detects a 4-space step', () => {
+    expect(detectIndentStyle('    foo\n    bar\n    baz')).toEqual({ useSpaces: true, width: 4 })
+  })
+
+  it('recovers the step as the gcd of nested space indents', () => {
+    // indents 2, 4, 2 -> gcd 2
+    expect(detectIndentStyle('  a\n    b\n  c')).toEqual({ useSpaces: true, width: 2 })
+  })
+
+  it('returns null when tabs and spaces are evenly mixed (no 2:1 majority)', () => {
+    expect(detectIndentStyle('\tfoo\n  bar\n\tbaz\n  qux\n  baz\n\tqux')).toBeNull()
+  })
+
+  it('ignores single-space leading lines (needs 2+ spaces)', () => {
+    // one leading space is neither tab nor a counted space indent
+    expect(detectIndentStyle(' foo\n bar\n baz')).toBeNull()
+  })
+})
+
+// -- toIndentTokens (classification) ------------------------------------------
+
+describe('toIndentTokens', () => {
+  it('classifies a lone begin as a beginToken (Python `:`)', () => {
+    expect(toIndentTokens([{ begin: ':' }])).toEqual([
+      { kind: 'beginToken', begin: ':', ignoreCase: false },
+    ])
+  })
+
+  it('classifies single-punctuation pairs as symbolPairs (`{`/`}`)', () => {
+    expect(toIndentTokens([{ begin: '{', end: '}' }])).toEqual([
+      { kind: 'symbolPair', begin: '{', end: '}', ignoreCase: false },
+    ])
+  })
+
+  it('classifies word pairs as tokenPairs (`then`/`end`)', () => {
+    expect(toIndentTokens([{ begin: 'then', end: 'end', ignoreCase: true }])).toEqual([
+      { kind: 'tokenPair', begin: 'then', end: 'end', ignoreCase: true },
+    ])
+  })
+
+  it('trims whitespace and drops empty begins', () => {
+    expect(toIndentTokens([{ begin: '  ' }, { begin: ' : ' }])).toEqual([
+      { kind: 'beginToken', begin: ':', ignoreCase: false },
+    ])
+  })
+
+  it('treats non-punctuation single chars (e.g. `<`/`>`) as a tokenPair, not a symbolPair', () => {
+    expect(toIndentTokens([{ begin: '<', end: '>' }])).toEqual([
+      { kind: 'tokenPair', begin: '<', end: '>', ignoreCase: false },
+    ])
+  })
+})
+
+// -- matchesBefore / matchesAfter ---------------------------------------------
+
+describe('token boundary matching', () => {
+  it('matches word tokens only on a word boundary', () => {
+    expect(matchesBefore('then', 4, 'then', false)).toBe(true)
+    expect(matchesBefore('grethen', 7, 'then', false)).toBe(false) // no boundary before
+    expect(matchesAfter('end', 0, 'end', false)).toBe(true)
+    expect(matchesAfter('ending', 0, 'end', false)).toBe(false)
+  })
+
+  it('matches punctuation tokens by exact adjacency', () => {
+    expect(matchesBefore('a{', 2, '{', false)).toBe(true)
+    expect(matchesBefore('a{', 1, '{', false)).toBe(false)
+    expect(matchesAfter('}b', 0, '}', false)).toBe(true)
+  })
+
+  it('honors ignoreCase for word tokens', () => {
+    expect(matchesBefore('THEN', 4, 'then', true)).toBe(true)
+    expect(matchesBefore('THEN', 4, 'then', false)).toBe(false)
+  })
+})
+
+// -- computeNewlineIndent (the block-delimiter indent decision) ----------------
+
+const colonTokens: IndentToken[] = toIndentTokens([{ begin: ':' }])
+const braceTokens: IndentToken[] = toIndentTokens([{ begin: '{', end: '}' }])
+
+describe('computeNewlineIndent', () => {
+  it('copies the current line indentation when no token opens a block', () => {
+    const r = computeNewlineIndent('    foo', 7, 7, '\n', braceTokens, true, 4)
+    expect(r.insert).toBe('\n    ')
+    expect(r.cursorOffset).toBe(5)
+  })
+
+  it('inserts a bare newline for an unindented line with no token', () => {
+    const r = computeNewlineIndent('foo', 3, 3, '\n', braceTokens, true, 4)
+    expect(r.insert).toBe('\n')
+    expect(r.cursorOffset).toBe(1)
+  })
+
+  it('adds one indent level after a begin token (Python colon, 4-space)', () => {
+    const r = computeNewlineIndent('    if x:', 9, 9, '\n', colonTokens, true, 4)
+    expect(r.insert).toBe('\n        ') // 4 base + 4 added
+    expect(r.cursorOffset).toBe(9)
+  })
+
+  it('uses a tab as the indent unit when not expanding tabs', () => {
+    const r = computeNewlineIndent('if x:', 5, 5, '\n', colonTokens, false, 4)
+    expect(r.insert).toBe('\n\t')
+    expect(r.cursorOffset).toBe(2)
+  })
+
+  it('pushes a closing symbol to its own line when it follows the cursor', () => {
+    // "    {}" with the caret between the braces, 2-space indent
+    const r = computeNewlineIndent('    {}', 5, 5, '\n', braceTokens, true, 2)
+    expect(r.insert).toBe('\n      \n    ') // indent(6) then break + base(4)
+    expect(r.cursorOffset).toBe(7)
+  })
+
+  it('does not expand when the closing symbol is not right after the cursor', () => {
+    // caret sits right after `{` but the next char is not `}`
+    const r = computeNewlineIndent('    {x', 5, 5, '\n', braceTokens, true, 2)
+    expect(r.insert).toBe('\n      ') // one level added, no trailing close line
+    expect(r.cursorOffset).toBe(7)
+  })
+})
