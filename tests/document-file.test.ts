@@ -63,14 +63,15 @@ describe('codec', () => {
     expect(textCodec.decode(Buffer.from('a'), 'UTF-8')).toBe('a')
   })
 
-  it('reports encodability for the Phase-2 set only', () => {
+  it('reports encodability across the full encoding table (Phase 4)', () => {
     expect(textCodec.canEncode('utf-8')).toBe(true)
     expect(textCodec.canEncode('utf-16le')).toBe(true)
     expect(textCodec.canEncode('utf-16be')).toBe(true)
     expect(textCodec.canEncode('utf-16')).toBe(true)
-    expect(textCodec.canEncode('shift_jis')).toBe(false)
-    expect(() => textCodec.decode(Buffer.from('a'), 'shift_jis')).toThrow(/unsupported/)
-    expect(() => textCodec.encode('a', 'shift_jis')).toThrow(/unsupported/)
+    // the full table now supports the CJK/legacy encodings
+    expect(textCodec.canEncode('shift_jis')).toBe(true)
+    const encoded = textCodec.encode('日本語', 'shift_jis')
+    expect(textCodec.decode(encoded, 'shift_jis')).toBe('日本語')
   })
 })
 

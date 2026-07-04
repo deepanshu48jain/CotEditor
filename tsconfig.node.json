@@ -25,7 +25,6 @@
     "src/main/**/*",
     "src/preload/**/*",
     "src/shared/**/*",
-    "scripts/**/*",
-    "e2e/**/*"
+    "scripts/**/*"
   ]
 }

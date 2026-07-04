@@ -2,12 +2,13 @@ import type { ReactElement } from 'react'
 import type { OutlineItem } from '@shared/syntax/highlightParser'
 import type { InspectorTab } from '@renderer/app/stores/inspectorStore'
 import { OutlineInspector } from './OutlineInspector'
+import { WarningsInspector } from './WarningsInspector'
 import styles from './Inspector.module.css'
 
 /**
  * The right-hand inspector sidebar (Swift: InspectorViewController). A tab
  * selector across the top switches between Document, Outline, and Warnings
- * panes. Only Outline is functional this phase; the others are placeholders.
+ * panes. Outline and Warnings are functional; Document is still a placeholder.
  *
  * Visibility is owned by `inspectorStore`; the parent conditionally mounts this
  * component. The panel is a fixed-min-width (200px) right column.
@@ -15,6 +16,8 @@ import styles from './Inspector.module.css'
 
 export interface InspectorProps {
   items: OutlineItem[]
+  /** the active document, whose warnings the Warnings pane inspects */
+  docId: string
   activeTab: InspectorTab
   onSelectTab: (tab: InspectorTab) => void
   onSelectItem: (range: [number, number]) => void
@@ -32,7 +35,7 @@ const TABS: TabDef[] = [
   { id: 'warnings', label: 'Warnings', icon: WarningIcon },
 ]
 
-export function Inspector({ items, activeTab, onSelectTab, onSelectItem }: InspectorProps) {
+export function Inspector({ items, docId, activeTab, onSelectTab, onSelectItem }: InspectorProps) {
   return (
     <div className={styles.inspector} role="complementary" aria-label="Inspector">
       <div className={styles.tabBar} role="tablist" aria-label="Inspector Panes">
@@ -58,10 +61,10 @@ export function Inspector({ items, activeTab, onSelectTab, onSelectItem }: Inspe
       <div className={styles.paneBody}>
         {activeTab === 'outline' ? (
           <OutlineInspector items={items} onSelectItem={onSelectItem} />
+        ) : activeTab === 'warnings' ? (
+          <WarningsInspector docId={docId} onSelectItem={onSelectItem} />
         ) : (
-          <p className={styles.placeholder}>
-            {activeTab === 'document' ? 'Document' : 'Warnings'}
-          </p>
+          <p className={styles.placeholder}>Document</p>
         )}
       </div>
     </div>

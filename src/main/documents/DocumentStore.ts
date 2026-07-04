@@ -5,19 +5,59 @@ import { randomUUID } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import { Push } from '@shared/ipc/channels'
 import type {
+  DocExternalConflictPayload,
+  DocExternalUpdatePayload,
+  DocumentWarnings,
+} from '@shared/ipc/channels'
+import type {
   DocumentMeta,
   DocumentOpenResult,
   DocumentSaveRequest,
   DocumentSaveResult,
   LineEnding,
 } from '@shared/documents/types'
+import { LINE_ENDING_LABELS } from '@shared/documents/types'
+import { scanInconsistentLineEndings } from '@shared/text/lineEndingScan'
+import {
+  scanIncompatibleCharacters,
+  type IncompatibleCharacterItem,
+} from '@shared/text/incompatibleScan'
+import type { LossyChar } from './codec'
 import { settingsService } from '../userdata/SettingsService'
 import { recentFiles } from './RecentFiles'
 import { bomForEncoding, normalizeEncodingLabel, sniffBOM, textCodec } from './codec'
+import { detectEncoding } from './EncodingDetector'
+import { fileWatcher, type FileChangeKind } from './FileWatcher'
 import { denormalize, detectLineEnding, normalizeToLF } from './lineEndings'
 
 /** bytes of the file head scanned for NUL when sniffing binary content */
 const BINARY_SNIFF_LENGTH = 8192
+
+/**
+ * Labels the codec cannot strictly validate (Node's TextDecoder cannot build a
+ * fatal decoder for them), so a Reinterpret decodes them leniently instead of
+ * rejecting. Mirrors codec.ts's decodeStrict returning null for these.
+ */
+const STRICT_UNVERIFIABLE = new Set(['utf-32le', 'utf-32be', 'iso-8859-16'])
+
+export type ReinterpretErrorCode = 'noFile' | 'failed'
+
+/** Reinterpret refusal: no file to re-read, or the bytes are invalid in the encoding. */
+export class ReinterpretError extends Error {
+  readonly code: ReinterpretErrorCode
+  readonly encoding: string
+
+  constructor(code: ReinterpretErrorCode, encoding: string) {
+    super(
+      code === 'noFile'
+        ? 'the document has no file to reinterpret'
+        : `could not reinterpret using ${encoding}`,
+    )
+    this.name = 'ReinterpretError'
+    this.code = code
+    this.encoding = encoding
+  }
+}
 
 export type DocumentOpenErrorCode = 'tooLarge' | 'binary'
 
@@ -61,6 +101,12 @@ interface DocumentRecord {
   windowId: number
   /** byte length on disk at last open/save; null until an untitled doc is saved */
   savedByteLength: number | null
+  /**
+   * The ORIGINAL decoded text (before LF-normalization) from the last
+   * open/save/revert. The editor buffer is LF-normalized, which erases per-line
+   * line endings, so inconsistent-line-ending detection scans this snapshot.
+   */
+  rawText: string
 }
 
 /**
@@ -71,6 +117,11 @@ interface DocumentRecord {
  */
 class DocumentStore {
   private readonly records = new Map<string, DocumentRecord>()
+
+  constructor() {
+    // the watcher is the sole source of external-change notifications
+    fileWatcher.onChange((docId, kind) => void this.handleExternalChange(docId, kind))
+  }
 
   getMeta(docId: string): DocumentMeta | null {
     return this.records.get(docId)?.meta ?? null
@@ -94,7 +145,7 @@ class DocumentStore {
       fileSize: null,
       syntaxName: null,
     }
-    this.records.set(meta.docId, { meta, windowId, savedByteLength: null })
+    this.records.set(meta.docId, { meta, windowId, savedByteLength: null, rawText: '' })
     return meta
   }
 
@@ -111,24 +162,37 @@ class DocumentStore {
       throw new DocumentOpenError('binary')
     }
 
-    const encoding = bom?.encoding ?? 'utf-8'
-    const rawText = textCodec.decode(bom ? buf.subarray(bom.bomLength) : buf, encoding)
+    const candidates = settingsService
+      .get('encodingList')
+      .filter((label): label is string => label !== null)
+    const detected = detectEncoding(buf, {
+      candidates,
+      considersDeclaration: settingsService.get('referToEncodingTag'),
+    })
+    const body = detected.hasBOM && bom ? buf.subarray(bom.bomLength) : buf
+    let rawText = textCodec.decode(body, detected.encoding)
+    // strip a leftover leading U+FEFF (e.g. an iconv-decoded UTF-32 BOM) when present
+    if (detected.hasBOM && rawText.charCodeAt(0) === 0xfeff) rawText = rawText.slice(1)
     const meta: DocumentMeta = {
       docId: randomUUID(),
       path,
       displayName: basename(path),
-      encoding,
-      hasBOM: bom !== null,
+      encoding: detected.encoding,
+      hasBOM: detected.hasBOM,
       lineEnding: detectLineEnding(rawText, settingsService.get('lineEnding')),
       dirty: false,
       readOnly: await this.isReadOnly(path),
       fileSize: info.size,
       syntaxName: null,
     }
-    this.records.set(meta.docId, { meta, windowId, savedByteLength: buf.length })
+    this.records.set(meta.docId, { meta, windowId, savedByteLength: buf.length, rawText })
+    fileWatcher.watch(meta.docId, path, { mtimeMs: info.mtimeMs, size: info.size })
 
     app.addRecentDocument(path)
     recentFiles.add(path)
+
+    // surface the inconsistent-line-endings warning once, off the open path
+    this.maybeAlertInconsistentLineEndings(windowId, meta.displayName, rawText)
 
     return { meta, text: normalizeToLF(rawText) }
   }
@@ -151,6 +215,8 @@ class DocumentStore {
     const bom = meta.hasBOM ? bomForEncoding(meta.encoding) : null
     const bytes = bom ? Buffer.concat([bom, body]) : body
 
+    // suppress the watcher event our own atomic rename is about to fire
+    fileWatcher.markSaved(path)
     try {
       await this.writeAtomically(path, bytes)
     } catch (error) {
@@ -165,11 +231,21 @@ class DocumentStore {
     meta.readOnly = false
     meta.fileSize = bytes.length
     record.savedByteLength = bytes.length
+    // the on-disk text now carries a single, uniform line ending, so a fresh
+    // scan of it reports no inconsistencies (matches CotEditor rescanning on save)
+    record.rawText = denormalize(request.text, meta.lineEnding)
+    // (re)watch the saved path and refresh the snapshot to the just-written mtime
+    const written = await stat(path).catch(() => null)
+    fileWatcher.watch(meta.docId, path, {
+      mtimeMs: written?.mtimeMs ?? Date.now(),
+      size: written?.size ?? bytes.length,
+    })
     if (isNewPath) {
       app.addRecentDocument(path)
       recentFiles.add(path)
     }
     this.pushMeta(record)
+    this.pushWarningsChanged(record)
 
     return { ok: true, meta: { ...meta } }
   }
@@ -194,9 +270,123 @@ class DocumentStore {
     meta.readOnly = await this.isReadOnly(meta.path)
     meta.fileSize = info.size
     record.savedByteLength = buf.length
+    record.rawText = rawText
+    fileWatcher.watch(meta.docId, meta.path, { mtimeMs: info.mtimeMs, size: info.size })
     this.pushMeta(record)
+    this.pushWarningsChanged(record)
 
     return { meta: { ...meta }, text: normalizeToLF(rawText) }
+  }
+
+  /**
+   * Re-reads the file bytes and decodes them with a different encoding
+   * (CotEditor's `reinterpret`). Strict: rejects when the bytes are not valid in
+   * the encoding, except for labels the codec cannot strictly validate (UTF-32,
+   * ISO-8859-16), which decode leniently. The document must have a file.
+   */
+  async reinterpret(docId: string, encoding: string): Promise<DocumentOpenResult> {
+    const record = this.records.get(docId)
+    if (!record) throw new ReinterpretError('noFile', encoding)
+    const { meta } = record
+    if (meta.path === null) throw new ReinterpretError('noFile', encoding)
+
+    const label = normalizeEncodingLabel(encoding)
+    const info = await stat(meta.path)
+    const buf = await readFile(meta.path)
+    const bom = sniffBOM(buf)
+    // strip the BOM only when it belongs to the encoding we are decoding with
+    const hasBOM = bom !== null && bom.encoding === label
+    const body = hasBOM && bom ? buf.subarray(bom.bomLength) : buf
+
+    let rawText = textCodec.decodeStrict(body, encoding)
+    if (rawText === null) {
+      if (!STRICT_UNVERIFIABLE.has(label)) throw new ReinterpretError('failed', encoding)
+      rawText = textCodec.decode(body, encoding)
+    }
+    // strip a leftover leading U+FEFF (e.g. an iconv-decoded UTF-32 BOM) when present
+    if (hasBOM && rawText.charCodeAt(0) === 0xfeff) rawText = rawText.slice(1)
+
+    meta.encoding = encoding
+    meta.hasBOM = hasBOM
+    meta.lineEnding = detectLineEnding(rawText, meta.lineEnding)
+    meta.dirty = false
+    meta.readOnly = await this.isReadOnly(meta.path)
+    meta.fileSize = info.size
+    record.savedByteLength = buf.length
+    record.rawText = rawText
+    fileWatcher.watch(meta.docId, meta.path, { mtimeMs: info.mtimeMs, size: info.size })
+    this.pushMeta(record)
+    this.pushWarningsChanged(record)
+
+    return { meta: { ...meta }, text: normalizeToLF(rawText) }
+  }
+
+  /**
+   * Dry-run a Convert: reports the characters that cannot round-trip through the
+   * target encoding, without changing anything (the renderer decides). The
+   * re-encode itself happens on save, driven by the encoding set via setEncoding.
+   */
+  prepareConvert(docId: string, text: string, encoding: string): { lossy: boolean; incompatibles: LossyChar[] } {
+    if (!this.records.has(docId)) return { lossy: false, incompatibles: [] }
+    const incompatibles = textCodec.lossyCheck(text, encoding)
+    return { lossy: incompatibles.length > 0, incompatibles }
+  }
+
+  /**
+   * The document's open/save-time warnings for the Warnings inspector: the
+   * inconsistent line endings from the last decoded file text (the LF-normalized
+   * editor buffer cannot recover them) plus the characters that are incompatible
+   * with the document's encoding. Incompatible characters update live while
+   * typing via `incompatibleCharacters` (the renderer scans the buffer text).
+   */
+  getWarnings(docId: string): DocumentWarnings {
+    const record = this.records.get(docId)
+    if (!record) return { base: 'lf', inconsistentLineEndings: [], incompatibleCharacters: [] }
+    const scan = scanInconsistentLineEndings(record.rawText)
+    return {
+      base: scan.baseLineEnding,
+      inconsistentLineEndings: scan.items,
+      // scan against the LF-normalized text so offsets match the editor buffer
+      incompatibleCharacters: this.incompatibleCharacters(
+        normalizeToLF(record.rawText),
+        record.meta.encoding,
+      ),
+    }
+  }
+
+  /**
+   * Characters in `text` that cannot round-trip through `encoding`, resolved to
+   * inspector rows (line, column, and the converted form). Empty for Unicode
+   * encodings, which the codec reports as lossless.
+   */
+  incompatibleCharacters(text: string, encoding: string): IncompatibleCharacterItem[] {
+    if (!textCodec.canEncode(encoding)) return []
+    const lossy = textCodec.lossyCheck(text, encoding)
+    if (lossy.length === 0) return []
+    const roundTrip = (char: string): string | null => {
+      try {
+        return textCodec.decode(textCodec.encode(char, encoding), encoding)
+      } catch {
+        return null
+      }
+    }
+    return scanIncompatibleCharacters(text, lossy, roundTrip)
+  }
+
+  /**
+   * Changes the document's encoding/BOM in place (Convert). The buffer bytes are
+   * re-encoded lazily on the next save from meta.encoding, so this only updates
+   * the metadata and marks the document edited (like CotEditor's changeEncoding).
+   */
+  setEncoding(docId: string, encoding: string, hasBOM: boolean): void {
+    const record = this.records.get(docId)
+    if (!record) return
+    const { meta } = record
+    if (meta.encoding === encoding && meta.hasBOM === hasBOM) return
+    meta.encoding = encoding
+    meta.hasBOM = hasBOM
+    meta.dirty = true
+    this.pushMeta(record)
   }
 
   setDirty(docId: string, dirty: boolean): void {
@@ -217,6 +407,47 @@ class DocumentStore {
 
   close(docId: string): void {
     this.records.delete(docId)
+    fileWatcher.unwatch(docId)
+  }
+
+  /**
+   * Reacts to an external edit reported by the watcher, per the user's
+   * documentConflictOption (CotEditor's `presentedItemDidChange`):
+   *   - deleted  → keep the buffer but flag it edited so a save recreates the file
+   *   - ignore   → a subtle indicator hook (Push.docExternalChanged)
+   *   - notify   → ask the renderer to prompt Keep/Update (Push.docExternalConflict)
+   *   - revert   → reload the buffer from disk regardless of edits (Push.docExternalUpdate)
+   */
+  private async handleExternalChange(docId: string, kind: FileChangeKind): Promise<void> {
+    const record = this.records.get(docId)
+    if (!record || record.meta.path === null) return
+
+    if (kind === 'deleted') {
+      if (!record.meta.dirty) {
+        record.meta.dirty = true
+        this.pushMeta(record)
+      }
+      return
+    }
+
+    const strategy = settingsService.get('documentConflictOption')
+    if (strategy === 'ignore') {
+      this.sendToWindow(record.windowId, Push.docExternalChanged, { docId })
+      return
+    }
+    if (strategy === 'notify') {
+      const payload: DocExternalConflictPayload = { docId, displayName: record.meta.displayName }
+      this.sendToWindow(record.windowId, Push.docExternalConflict, payload)
+      return
+    }
+    // 'revert': reload from disk unconditionally, like CotEditor's automatic update
+    try {
+      const result = await this.revert(docId)
+      const payload: DocExternalUpdatePayload = { docId, text: result.text, meta: result.meta }
+      this.sendToWindow(record.windowId, Push.docExternalUpdate, payload)
+    } catch (error) {
+      console.error('[documents] failed to auto-update from disk:', error)
+    }
   }
 
   private async isReadOnly(path: string): Promise<boolean> {
@@ -255,9 +486,51 @@ class DocumentStore {
   }
 
   private pushMeta(record: DocumentRecord): void {
-    const win = BrowserWindow.fromId(record.windowId)
+    this.sendToWindow(record.windowId, Push.docMetaChanged, { ...record.meta })
+  }
+
+  /** tells the window its warnings snapshot changed so it re-fetches docWarnings */
+  private pushWarningsChanged(record: DocumentRecord): void {
+    this.sendToWindow(record.windowId, Push.docWarningsChanged, { docId: record.meta.docId })
+  }
+
+  /**
+   * Surfaces the inconsistent-line-endings warning once on open (CotEditor's
+   * alert), unless the user has suppressed it. Fire-and-forget and non-blocking
+   * so the open flow is unaffected; a checkbox lets the user silence it.
+   */
+  private maybeAlertInconsistentLineEndings(windowId: number, displayName: string, rawText: string): void {
+    if (settingsService.get('suppressesInconsistentLineEndingAlert')) return
+    const scan = scanInconsistentLineEndings(rawText)
+    if (scan.items.length === 0) return
+    const win = BrowserWindow.fromId(windowId)
     if (!win || win.isDestroyed()) return
-    win.webContents.send(Push.docMetaChanged, { ...record.meta })
+
+    const count = scan.items.length
+    void dialog
+      .showMessageBox(win, {
+        type: 'warning',
+        message: `The document “${displayName}” has inconsistent line endings.`,
+        detail:
+          `This document contains ${count} line ending${count === 1 ? '' : 's'} that differ from ` +
+          `the majority (${LINE_ENDING_LABELS[scan.baseLineEnding]}). ` +
+          'You can review them in the Warnings inspector.',
+        buttons: ['OK'],
+        defaultId: 0,
+        checkboxLabel: 'Do not show this warning again',
+        checkboxChecked: false,
+        noLink: true,
+      })
+      .then(({ checkboxChecked }) => {
+        if (checkboxChecked) settingsService.set('suppressesInconsistentLineEndingAlert', true)
+      })
+      .catch(() => undefined)
+  }
+
+  private sendToWindow(windowId: number, channel: string, payload: unknown): void {
+    const win = BrowserWindow.fromId(windowId)
+    if (!win || win.isDestroyed()) return
+    win.webContents.send(channel, payload)
   }
 }
 

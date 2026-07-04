@@ -2,6 +2,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { basename } from 'node:path'
 import { Invoke } from '@shared/ipc/channels'
+import type { EncodingLossyCheckRequest } from '@shared/ipc/channels'
 import {
   LINE_ENDING_CHARS,
   type DocumentOpenResult,
@@ -111,6 +112,22 @@ export function registerDocumentHandlers(): void {
   ipcMain.handle(Invoke.docRevert, (_event, payload) =>
     documentStore.revert((payload as { docId: string }).docId),
   )
+
+  // external-change "Update": re-read from disk (same as revert, no confirmation)
+  ipcMain.handle(Invoke.docReloadFromDisk, (_event, payload) =>
+    documentStore.revert((payload as { docId: string }).docId),
+  )
+
+  // Warnings inspector: open/save-time inconsistent line endings + incompatible chars
+  ipcMain.handle(Invoke.docWarnings, (_event, payload) =>
+    documentStore.getWarnings((payload as { docId: string }).docId),
+  )
+
+  // live incompatible-character scan of the current buffer against a target encoding
+  ipcMain.handle(Invoke.encodingLossyCheck, (_event, payload) => {
+    const { text, encoding } = payload as EncodingLossyCheckRequest
+    return documentStore.incompatibleCharacters(text, encoding)
+  })
 
   ipcMain.handle(Invoke.docRecents, (): string[] => recentFiles.list())
 

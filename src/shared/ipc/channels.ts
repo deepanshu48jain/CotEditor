@@ -5,6 +5,10 @@
  * Push channels: main -> renderer one-way broadcasts.
  */
 
+import type { DocumentMeta, LineEnding } from '@shared/documents/types'
+import type { InconsistentLineEndingItem } from '@shared/text/lineEndingScan'
+import type { IncompatibleCharacterItem } from '@shared/text/incompatibleScan'
+
 export type Appearance = 'system' | 'light' | 'dark'
 
 export interface WindowState {
@@ -45,11 +49,25 @@ export const Invoke = {
   docSetDirty: 'doc:set-dirty',
   docSetLineEnding: 'doc:set-line-ending',
   docRevert: 'doc:revert',
+  /** re-read a document from disk, discarding buffer changes (external-change "Update") */
+  docReloadFromDisk: 'doc:reload-from-disk',
   docRecents: 'doc:recents',
   docClearRecents: 'doc:clear-recents',
   docShowInExplorer: 'doc:show-in-explorer',
   docCopyPath: 'doc:copy-path',
   docConfirmClose: 'doc:confirm-close',
+  /** open/save-time warnings for a document (inconsistent line endings + incompatible chars) */
+  docWarnings: 'doc:warnings',
+  /** live check of the current buffer text against a target encoding (incompatible chars) */
+  encodingLossyCheck: 'encoding:lossy-check',
+  /** re-read the file bytes and decode them with a different encoding */
+  docReinterpret: 'doc:reinterpret',
+  /** dry-run a Convert: report characters that cannot round-trip through an encoding */
+  docPrepareConvert: 'doc:prepare-convert',
+  /** update a document's encoding/BOM in place (Convert) */
+  docSetEncoding: 'doc:set-encoding',
+  /** the encoding menu list built from the user's encoding priority list */
+  encodingsAvailable: 'encoding:available',
 
   /** list the bundled syntax display names */
   syntaxList: 'syntax:list',
@@ -71,11 +89,84 @@ export const Push = {
   /** main opened a file targeted at this window (drag onto app, second instance, recents) */
   docOpenInWindow: 'doc:open-in-window',
   docMetaChanged: 'doc:meta-changed',
+  /** the document's raw text/encoding changed (open/save/revert): re-fetch docWarnings */
+  docWarningsChanged: 'doc:warnings-changed',
   /** the OS/user asked to close the window; renderer confirms dirty docs then invokes winDestroy */
   winCloseRequested: 'win:close-requested',
+  /** file changed on disk and the conflict policy is "revert": replace the buffer */
+  docExternalUpdate: 'doc:external-update',
+  /** file changed on disk and the conflict policy is "notify": ask the user Keep/Update */
+  docExternalConflict: 'doc:external-conflict',
+  /** file changed on disk and the conflict policy is "ignore": a subtle indicator hook */
+  docExternalChanged: 'doc:external-changed',
 } as const
+
+/** payload of Push.docExternalUpdate: fresh on-disk contents to replace the buffer with */
+export interface DocExternalUpdatePayload {
+  docId: string
+  text: string
+  meta: DocumentMeta
+}
+
+/** payload of Push.docExternalConflict: prompt the user to Keep or Update */
+export interface DocExternalConflictPayload {
+  docId: string
+  displayName: string
+}
 
 export interface SettingsChangedPayload {
   key: string
   value: unknown
 }
+
+/** result of Invoke.docWarnings: the document's open/save-time warning data */
+export interface DocumentWarnings {
+  /** the majority (base) line ending the inconsistencies are measured against */
+  base: LineEnding
+  /** line endings differing from the base, from the last decoded file text */
+  inconsistentLineEndings: InconsistentLineEndingItem[]
+  /** characters incompatible with the document's encoding (empty for Unicode) */
+  incompatibleCharacters: IncompatibleCharacterItem[]
+}
+
+/** payload of Push.docWarningsChanged */
+export interface DocWarningsChangedPayload {
+  docId: string
+}
+
+/** request for Invoke.encodingLossyCheck: live text scanned against a target encoding */
+export interface EncodingLossyCheckRequest {
+  text: string
+  encoding: string
+}
+
+/** one row of the Text Encoding menu; `section` groups rows separated by nulls in the list */
+export interface EncodingMenuItem {
+  /** WHATWG encoding label, e.g. 'utf-8', 'shift_jis' */
+  label: string
+  /** human-readable name, e.g. 'Unicode (UTF-8)' */
+  displayName: string
+  /** section index; a separator is drawn wherever it changes between rows */
+  section: number
+}
+
+/** a character that cannot round-trip through a target encoding */
+export interface IncompatibleChar {
+  /** the offending character (a full Unicode code point) */
+  char: string
+  /** its UTF-16 offset in the source text */
+  index: number
+}
+
+/** result of a Convert dry-run (docPrepareConvert) */
+export interface ConvertCheck {
+  lossy: boolean
+  incompatibles: IncompatibleChar[]
+}
+
+/** result of a Reinterpret (docReinterpret); failure carries the reason for the alert */
+export type ReinterpretResult =
+  | { ok: true; meta: DocumentMeta; text: string }
+  | { ok: false; code: ReinterpretErrorCode }
+
+export type ReinterpretErrorCode = 'noFile' | 'failed'

@@ -1,0 +1,83 @@
+/* Warnings inspector pane (Swift: WarningInspectorView + its two subviews). */
+
+.warnings {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 12px 10px;
+  overflow-y: auto;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--chrome-fg-secondary, rgba(60, 60, 60, 0.7));
+}
+
+.summary {
+  margin: 0;
+  font-size: 11px;
+  color: var(--chrome-fg-secondary, rgba(60, 60, 60, 0.7));
+}
+
+.tableWrap {
+  border: 1px solid var(--separator, rgba(0, 0, 0, 0.12));
+  border-radius: 5px;
+  overflow: auto;
+  background: var(--field-bg, rgba(255, 255, 255, 0.5));
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.table th {
+  text-align: left;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--separator, rgba(0, 0, 0, 0.12));
+  color: var(--chrome-fg-secondary, rgba(60, 60, 60, 0.7));
+  position: sticky;
+  top: 0;
+  background: var(--chrome-bg, var(--window-bg, #ececec));
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--separator, rgba(0, 0, 0, 0.06));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 120px;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.clickable:hover {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.07));
+}
+
+.numCol {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  width: 3.5em;
+}
+
+.codePoint {
+  color: var(--chrome-fg-secondary, rgba(60, 60, 60, 0.5));
+  font-family: var(--mono-font, ui-monospace, 'Consolas', monospace);
+}

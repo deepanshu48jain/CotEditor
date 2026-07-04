@@ -22,6 +22,9 @@ import {
 } from '@renderer/app/documentCommands'
 import { registerSyntaxThemeCommands } from '@renderer/app/syntaxThemeCommands'
 import { registerInspectorCommands } from '@renderer/app/inspectorCommands'
+import { registerExternalChangeHandler } from '@renderer/app/externalChangeHandler'
+import { registerEncodingCommands } from '@renderer/app/encodingCommands'
+import { EncodingChangeDialog } from '@renderer/panels/EncodingChangeDialog'
 import { useSyntaxThemeStore } from '@renderer/app/stores/syntaxThemeStore'
 import {
   EditorPane,
@@ -79,11 +82,19 @@ function DocumentArea() {
               placement: 'below',
             })
           }
+          onEncodingClick={(anchor) =>
+            openMenu({
+              entries: dynamicMenuEntries('encodings'),
+              anchorRect: { x: anchor.x, y: anchor.y, width: anchor.width, height: anchor.height },
+              placement: 'below',
+            })
+          }
         />
       </div>
       {inspectorVisible ? (
         <Inspector
           items={outline}
+          docId={meta.docId}
           activeTab={inspectorTab}
           onSelectTab={setInspectorTab}
           onSelectItem={jumpTo}
@@ -97,9 +108,10 @@ interface StatusBarSlotProps {
   counts: ReturnType<typeof useEditorCounts>
   meta: NonNullable<ReturnType<typeof useDocStore.getState>['metas'][string]>
   onLineEndingClick: (anchor: DOMRect) => void
+  onEncodingClick: (anchor: DOMRect) => void
 }
 
-function StatusBarSlot({ counts, meta, onLineEndingClick }: StatusBarSlotProps) {
+function StatusBarSlot({ counts, meta, onLineEndingClick, onEncodingClick }: StatusBarSlotProps) {
   const showStatusBar = useSettingsStore((s) => s.settings.showStatusBar)
   if (!showStatusBar) return null
   return (
@@ -107,6 +119,7 @@ function StatusBarSlot({ counts, meta, onLineEndingClick }: StatusBarSlotProps) 
       counts={counts}
       meta={{ encoding: meta.encoding, lineEnding: meta.lineEnding, fileSize: meta.fileSize }}
       onLineEndingClick={onLineEndingClick}
+      onEncodingClick={onEncodingClick}
     />
   )
 }
@@ -128,6 +141,8 @@ export function AppShell() {
       registerDocumentCommands(),
       registerSyntaxThemeCommands(),
       registerInspectorCommands(),
+      registerExternalChangeHandler(),
+      registerEncodingCommands(),
     ]
     const disposeKeymap = installKeymap()
     if (useDocStore.getState().docIds.length === 0) void newUntitledDocument()
@@ -156,6 +171,7 @@ export function AppShell() {
   return (
     <>
       <MenuHost />
+      <EncodingChangeDialog />
       <WindowChrome
         menuBar={<MenuBar menus={menus} />}
         toolbar={
