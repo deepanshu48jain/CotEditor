@@ -7,6 +7,9 @@ import { registerEncodingHandlers } from './ipc/encodingHandlers'
 import { registerSyntaxHandlers } from './ipc/syntaxHandlers'
 import { registerReplacementHandlers } from './ipc/replacementHandlers'
 
+app.disableHardwareAcceleration()
+app.commandLine.appendSwitch('disable-gpu')
+
 // e2e tests point userData at a throwaway dir so they never touch the real profile
 if (process.env.COT_TEST_USER_DATA) {
   app.setPath('userData', process.env.COT_TEST_USER_DATA)

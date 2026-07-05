@@ -3,24 +3,17 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFil
 import { dirname, join } from 'node:path'
 import { Push } from '@shared/ipc/channels'
 import { DEFAULT_SETTINGS } from '@shared/settings/defaults'
+import {
+  deepEqual,
+  parseSettingsArchive,
+  serializeSettingsArchive,
+  settingsDifferingFromDefaults,
+} from '@shared/settings/archive'
 import type { Settings, SettingsKey } from '@shared/settings/types'
 
 const SAVE_DEBOUNCE_MS = 300
 
 type ChangeListener = (key: SettingsKey, value: Settings[SettingsKey]) => void
-
-function deepEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true
-  if (typeof a !== typeof b || a === null || b === null) return false
-  if (typeof a !== 'object') return false
-  if (Array.isArray(a) !== Array.isArray(b)) return false
-  const aObj = a as Record<string, unknown>
-  const bObj = b as Record<string, unknown>
-  const aKeys = Object.keys(aObj)
-  const bKeys = Object.keys(bObj)
-  if (aKeys.length !== bKeys.length) return false
-  return aKeys.every((key) => deepEqual(aObj[key], bObj[key]))
-}
 
 /**
  * Persists user settings to <userData>/settings.json.
@@ -93,6 +86,27 @@ class SettingsService {
     for (const listener of this.listeners) listener(key, value)
   }
 
+  exportArchiveJSON(): string {
+    return serializeSettingsArchive(this.getAll())
+  }
+
+  importArchiveJSON(json: string): { ok: true; imported: number; warnings: string[] } | { ok: false; error: string } {
+    const parsed = parseSettingsArchive(json)
+    if (!parsed.ok) return parsed
+
+    let imported = 0
+    const incoming = parsed.settings
+    for (const key of Object.keys(DEFAULT_SETTINGS) as SettingsKey[]) {
+      if (!(key in incoming) && !parsed.resetMissingToDefault) continue
+      const value = key in incoming ? incoming[key] : DEFAULT_SETTINGS[key]
+      if (value === undefined || deepEqual(value, this.get(key))) continue
+      this.set(key, value as never)
+      imported += 1
+    }
+    this.flush()
+    return { ok: true, imported, warnings: parsed.warnings }
+  }
+
   /** registers a main-process change listener; returns an unsubscribe function */
   onDidChange(listener: ChangeListener): () => void {
     this.listeners.add(listener)
@@ -125,7 +139,7 @@ class SettingsService {
     try {
       mkdirSync(dirname(this.filePath), { recursive: true })
       const tmpPath = `${this.filePath}.tmp`
-      writeFileSync(tmpPath, JSON.stringify(this.overrides, null, 2), 'utf8')
+      writeFileSync(tmpPath, JSON.stringify(settingsDifferingFromDefaults(this.getAll()), null, 2), 'utf8')
       renameSync(tmpPath, this.filePath)
     } catch (error) {
       console.error('[settings] failed to save settings.json:', error)

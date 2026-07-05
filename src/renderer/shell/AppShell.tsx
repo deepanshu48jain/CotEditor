@@ -5,6 +5,7 @@ import { Toolbar } from './Toolbar'
 import { StatusBar } from './StatusBar'
 import { TabBar } from './TabBar'
 import { Inspector } from './Inspector/Inspector'
+import { QuickActions } from './QuickActions'
 import { MenuHost, useMenuHost } from '@renderer/ui/Menu/MenuHost'
 import { MENU_SPEC } from '@renderer/commands/menuSpec'
 import { dynamicMenuEntries, resolveMenus } from '@renderer/commands/resolveMenu'
@@ -142,6 +143,7 @@ function DocumentArea() {
       {inspectorVisible ? (
         <Inspector
           items={outline}
+          meta={meta}
           docId={meta.docId}
           activeTab={inspectorTab}
           onSelectTab={setInspectorTab}
@@ -174,12 +176,14 @@ function StatusBarSlot({ counts, meta, onLineEndingClick, onEncodingClick }: Sta
 
 export function AppShell() {
   const showTabBar = useUiStore((s) => s.showTabBar)
+  const showToolbar = useUiStore((s) => s.showToolbar)
   const docIds = useDocStore((s) => s.docIds)
   const metas = useDocStore((s) => s.metas)
   const contentDirty = useDocStore((s) => s.contentDirty)
   const metaDirty = useDocStore((s) => s.metaDirty)
   const activeDocId = useDocStore((s) => s.activeDocId)
   const setActive = useDocStore((s) => s.setActive)
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false)
 
   useEffect(() => {
     initSettingsStore()
@@ -198,7 +202,10 @@ export function AppShell() {
     ]
     const disposeKeymap = installKeymap()
     if (useDocStore.getState().docIds.length === 0) void newUntitledDocument()
+    const openQuickActions = () => setQuickActionsOpen(true)
+    window.addEventListener('cot:show-quick-actions', openQuickActions)
     return () => {
+      window.removeEventListener('cot:show-quick-actions', openQuickActions)
       disposers.forEach((dispose) => dispose())
       disposeKeymap()
     }
@@ -223,16 +230,19 @@ export function AppShell() {
   return (
     <>
       <MenuHost />
+      <QuickActions open={quickActionsOpen} onClose={() => setQuickActionsOpen(false)} />
       <EncodingChangeDialog />
       <FindPanelHost />
       <MultipleReplacePanel />
       <WindowChrome
         menuBar={<MenuBar menus={menus} />}
         toolbar={
-          <Toolbar
-            title={activeMeta?.displayName ?? 'Untitled'}
-            subtitle={activeMeta?.path ?? undefined}
-          />
+          showToolbar ? (
+            <Toolbar
+              title={activeMeta?.displayName ?? 'Untitled'}
+              subtitle={activeMeta?.path ?? undefined}
+            />
+          ) : null
         }
       >
         {showTabBar || docIds.length > 1 ? (

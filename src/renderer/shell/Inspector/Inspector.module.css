@@ -60,6 +60,34 @@
   color: var(--chrome-fg-secondary, rgba(60, 60, 60, 0.55));
 }
 
+.documentPane {
+  margin: 0;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.documentRow {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+
+.documentRow dt {
+  color: var(--text-secondary);
+}
+
+.documentRow dd {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Outline pane */
 .outline {
   flex: 1 1 auto;

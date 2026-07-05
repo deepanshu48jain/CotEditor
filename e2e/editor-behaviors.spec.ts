@@ -1,14 +1,5 @@
-import { test, expect, _electron as electron } from '@playwright/test'
-import { join } from 'node:path'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-
-function launchApp() {
-  return electron.launch({
-    args: [join(__dirname, '..', 'out', 'main', 'index.js')],
-    env: { ...process.env, COT_TEST_USER_DATA: mkdtempSync(join(tmpdir(), 'cot-e2e-')) },
-  })
-}
+import { test, expect } from '@playwright/test'
+import { launchApp } from './helpers'
 
 test('split editor mirrors edits and shares undo', async () => {
   const app = await launchApp()

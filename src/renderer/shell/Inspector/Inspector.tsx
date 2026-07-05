@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import type { DocumentMeta } from '@shared/documents/types'
 import type { OutlineItem } from '@shared/syntax/highlightParser'
 import type { InspectorTab } from '@renderer/app/stores/inspectorStore'
 import { OutlineInspector } from './OutlineInspector'
@@ -16,6 +17,7 @@ import styles from './Inspector.module.css'
 
 export interface InspectorProps {
   items: OutlineItem[]
+  meta: DocumentMeta
   /** the active document, whose warnings the Warnings pane inspects */
   docId: string
   activeTab: InspectorTab
@@ -35,7 +37,7 @@ const TABS: TabDef[] = [
   { id: 'warnings', label: 'Warnings', icon: WarningIcon },
 ]
 
-export function Inspector({ items, docId, activeTab, onSelectTab, onSelectItem }: InspectorProps) {
+export function Inspector({ items, meta, docId, activeTab, onSelectTab, onSelectItem }: InspectorProps) {
   return (
     <div className={styles.inspector} role="complementary" aria-label="Inspector">
       <div className={styles.tabBar} role="tablist" aria-label="Inspector Panes">
@@ -64,10 +66,43 @@ export function Inspector({ items, docId, activeTab, onSelectTab, onSelectItem }
         ) : activeTab === 'warnings' ? (
           <WarningsInspector docId={docId} onSelectItem={onSelectItem} />
         ) : (
-          <p className={styles.placeholder}>Document</p>
+          <DocumentInspector meta={meta} />
         )}
       </div>
     </div>
+  )
+}
+
+function formatFileSize(size: number | null): string {
+  if (size === null) return 'Unsaved'
+  if (size < 1024) return `${size} bytes`
+  const kb = size / 1024
+  if (kb < 1024) return `${kb.toFixed(1)} KB`
+  const mb = kb / 1024
+  if (mb < 1024) return `${mb.toFixed(1)} MB`
+  return `${(mb / 1024).toFixed(1)} GB`
+}
+
+function DocumentInspector({ meta }: { meta: DocumentMeta }) {
+  const rows: Array<[string, string]> = [
+    ['Name', meta.displayName],
+    ['Location', meta.path ?? 'Untitled document'],
+    ['Syntax', meta.syntaxName ?? 'None'],
+    ['Encoding', `${meta.encoding}${meta.hasBOM ? ' with BOM' : ''}`],
+    ['Line Endings', meta.lineEnding.toUpperCase()],
+    ['File Size', formatFileSize(meta.fileSize)],
+    ['Permissions', meta.readOnly ? 'Read Only' : 'Editable'],
+  ]
+
+  return (
+    <dl className={styles.documentPane}>
+      {rows.map(([label, value]) => (
+        <div key={label} className={styles.documentRow}>
+          <dt>{label}</dt>
+          <dd title={value}>{value}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 

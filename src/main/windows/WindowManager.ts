@@ -7,6 +7,7 @@ const MIN_OPACITY = 0.2
 interface WindowRecord {
   appearance: Appearance
   opacity: number
+  kind: 'document' | 'auxiliary'
 }
 
 /** Creates and tracks frameless document windows; owns per-window chrome state. */
@@ -14,6 +15,7 @@ class WindowManager {
   private readonly records = new Map<number, WindowRecord>()
   private readonly closeApproved = new Set<number>()
   private lastFocused: BrowserWindow | null = null
+  private settingsWindow: BrowserWindow | null = null
 
   /** close for real after the renderer resolved its dirty documents */
   destroyWindow(win: BrowserWindow): void {
@@ -38,7 +40,8 @@ class WindowManager {
 
   getDocumentWindows(): BrowserWindow[] {
     const wins: BrowserWindow[] = []
-    for (const id of this.records.keys()) {
+    for (const [id, record] of this.records) {
+      if (record.kind !== 'document') continue
       const win = BrowserWindow.fromId(id)
       if (win && !win.isDestroyed()) wins.push(win)
     }
@@ -46,7 +49,7 @@ class WindowManager {
   }
 
   isDocumentWindow(win: BrowserWindow): boolean {
-    return this.records.has(win.id)
+    return this.records.get(win.id)?.kind === 'document'
   }
 
   createDocumentWindow(): BrowserWindow {
@@ -68,7 +71,7 @@ class WindowManager {
     })
 
     const id = win.id
-    this.records.set(id, { appearance: 'system', opacity: 1 })
+    this.records.set(id, { appearance: 'system', opacity: 1, kind: 'document' })
     this.lastFocused = win
 
     win.once('ready-to-show', () => win.show())
@@ -108,6 +111,55 @@ class WindowManager {
       void win.loadURL(process.env.ELECTRON_RENDERER_URL)
     } else {
       void win.loadFile(join(__dirname, '../renderer/index.html'))
+    }
+
+    return win
+  }
+
+  createSettingsWindow(): BrowserWindow {
+    if (this.settingsWindow && !this.settingsWindow.isDestroyed()) {
+      this.settingsWindow.focus()
+      return this.settingsWindow
+    }
+
+    const win = new BrowserWindow({
+      width: 820,
+      height: 600,
+      minWidth: 680,
+      minHeight: 460,
+      frame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      show: false,
+      webPreferences: {
+        preload: join(__dirname, '../preload/index.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+      },
+    })
+
+    const id = win.id
+    this.records.set(id, { appearance: 'system', opacity: 1, kind: 'auxiliary' })
+    this.settingsWindow = win
+
+    win.once('ready-to-show', () => win.show())
+    const push = () => this.pushState(win)
+    win.on('maximize', push)
+    win.on('unmaximize', push)
+    win.on('blur', push)
+    win.on('enter-full-screen', push)
+    win.on('leave-full-screen', push)
+    win.on('focus', push)
+    win.on('closed', () => {
+      this.records.delete(id)
+      if (this.settingsWindow === win) this.settingsWindow = null
+    })
+
+    if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
+      void win.loadURL(`${process.env.ELECTRON_RENDERER_URL}/settings.html`)
+    } else {
+      void win.loadFile(join(__dirname, '../renderer/settings.html'))
     }
 
     return win

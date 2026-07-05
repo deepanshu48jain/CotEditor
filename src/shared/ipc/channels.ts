@@ -33,11 +33,23 @@ export const Invoke = {
   winSetOpacity: 'win:set-opacity',
   winToggleFullscreen: 'win:toggle-fullscreen',
   winNew: 'win:new',
+  winList: 'win:list',
+  winFocus: 'win:focus',
   /** close for real, bypassing the dirty-documents interception */
   winDestroy: 'win:destroy',
 
+  appShowAbout: 'app:show-about',
+  appOpenSettings: 'app:open-settings',
+  appShowMessage: 'app:show-message',
+  appPrint: 'app:print',
+  appPageSetup: 'app:page-setup',
+  clipboardReadText: 'clipboard:read-text',
+  clipboardWrite: 'clipboard:write',
+
   settingsGetAll: 'settings:get-all',
   settingsSet: 'settings:set',
+  settingsExportDialog: 'settings:export-dialog',
+  settingsImportDialog: 'settings:import-dialog',
 
   shellOpenExternal: 'shell:open-external',
 
@@ -92,6 +104,11 @@ export const Invoke = {
   replacementsRename: 'replacements:rename',
   /** create a new untitled definition (-> ReplacementsCreateResult) */
   replacementsCreate: 'replacements:create',
+
+  /** Unicode Character Database info for each scalar of a string ({ text } -> ScalarInfo[]) */
+  ucdInspect: 'ucd:inspect',
+  /** byte length of a text in a target encoding ({ text, encoding } -> number | null if unencodable) */
+  textByteCount: 'text:byte-count',
 } as const
 
 /** main -> renderer */
@@ -130,6 +147,21 @@ export interface DocExternalConflictPayload {
 export interface SettingsChangedPayload {
   key: string
   value: unknown
+}
+
+export interface WindowListItem {
+  id: number
+  title: string
+  focused: boolean
+}
+
+export type SettingsFileDialogResult =
+  | { ok: true; path: string; imported?: number; warnings?: string[] }
+  | { ok: false; canceled?: boolean; error?: string }
+
+export interface ClipboardWriteRequest {
+  text: string
+  html?: string
 }
 
 /** result of Invoke.docWarnings: the document's open/save-time warning data */

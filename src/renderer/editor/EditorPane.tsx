@@ -24,9 +24,11 @@ import type { Settings } from '@shared/settings/types'
 import type { Syntax } from '@shared/syntax/model'
 import { Invoke } from '@shared/ipc/channels'
 import { useSettingsStore } from '@renderer/app/stores/settingsStore'
+import { useUiStore } from '@renderer/app/stores/uiStore'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { DocumentSession, syncAnnotation } from './DocumentSession'
 import { editorTheme } from './cm/editorTheme'
+import { resolveModeOptions } from './cm/modeOptions'
 import { invisibles } from './cm/invisibles'
 import { indentGuides } from './cm/indentGuides'
 import { pageGuide } from './cm/pageGuide'
@@ -88,6 +90,8 @@ export interface PaneCompartments {
   wrap: Compartment
   tab: Compartment
   font: Compartment
+  direction: Compartment
+  readOnly: Compartment
   invisibles: Compartment
   indentGuides: Compartment
   pageGuide: Compartment
@@ -102,6 +106,8 @@ export function createPaneCompartments(): PaneCompartments {
     wrap: new Compartment(),
     tab: new Compartment(),
     font: new Compartment(),
+    direction: new Compartment(),
+    readOnly: new Compartment(),
     invisibles: new Compartment(),
     indentGuides: new Compartment(),
     pageGuide: new Compartment(),
@@ -119,6 +125,8 @@ export interface PaneExtensionOptions {
   getSettings?: () => Settings
   /** live active-syntax source; defaults to none */
   getSyntax?: () => Syntax | null
+  /** live per-window prevent-editing state; defaults to the UI store */
+  getPreventEditing?: () => boolean
   /** pass persistent compartments to reconfigure later; fresh ones are used when omitted */
   compartments?: PaneCompartments
   updateListener?: (update: ViewUpdate) => void
@@ -159,6 +167,7 @@ const editingKeymap: readonly KeyBinding[] = defaultKeymap.filter(
 
 /** Tab: hard tab, or spaces up to the next tab stop when autoExpandTab is on */
 function insertTab(view: EditorView, settings: Settings): boolean {
+  if (view.state.readOnly) return false
   if (!settings.autoExpandTab) {
     view.dispatch({
       ...view.state.replaceSelection('\t'),
@@ -196,11 +205,21 @@ function sessionKeymap(
   ]
 }
 
-function fontTheme(fontName: string, fontSize: number): Extension {
+function fontTheme(
+  fontName: string,
+  fontSize: number,
+  lineHeight: number,
+  antialias: boolean,
+  ligature: boolean,
+): Extension {
   return EditorView.theme({
     '.cm-scroller': {
       fontFamily: `'${fontName}', var(--editor-font)`,
       fontSize: `${fontSize}px`,
+      lineHeight: String(lineHeight),
+      fontVariantLigatures: ligature ? 'normal' : 'none',
+      fontFeatureSettings: ligature ? 'normal' : '"liga" 0, "calt" 0',
+      '-webkit-font-smoothing': antialias ? 'antialiased' : 'auto',
     },
   })
 }
@@ -242,14 +261,61 @@ function activeLineExt(s: Settings): Extension {
   return s.highlightCurrentLine ? [highlightActiveLine(), highlightActiveLineGutter()] : []
 }
 
+function fontExt(s: Settings, syntax: Syntax | null): Extension {
+  const mode = resolveModeOptions(s, syntax)
+  const standard = mode.fontType === 'standard'
+  return fontTheme(
+    standard ? s.fontName : s.monospacedFontName,
+    standard ? s.fontSize : s.monospacedFontSize,
+    s.lineHeight,
+    standard ? s.shouldAntialias : s.monospacedShouldAntialias,
+    standard ? s.ligature : s.monospacedLigature,
+  )
+}
+
+function directionExt(s: Settings): Extension {
+  if (s.writingDirection === 'vertical') {
+    return [
+      EditorView.editorAttributes.of({ dir: 'ltr' }),
+      EditorView.theme({
+        '.cm-content': {
+          writingMode: 'vertical-rl',
+          textOrientation: 'mixed',
+          direction: 'ltr',
+        },
+        '.cm-line': {
+          padding: '2px 0',
+        },
+      }),
+    ]
+  }
+  const dir = s.writingDirection === 'rtl' ? 'rtl' : 'ltr'
+  return [
+    EditorView.editorAttributes.of({ dir }),
+    EditorView.theme({
+      '.cm-content': {
+        direction: dir,
+        textAlign: dir === 'rtl' ? 'right' : 'left',
+        unicodeBidi: 'plaintext',
+      },
+    }),
+  ]
+}
+
+function readOnlyExt(preventEditing: boolean): Extension {
+  return EditorState.readOnly.of(preventEditing)
+}
+
 /** exported separately so tests can build an EditorState without a DOM */
 export function buildPaneExtensions(options: PaneExtensionOptions): Extension[] {
   const { session, paneId } = options
   const getSettings = options.getSettings ?? (() => useSettingsStore.getState().settings)
   const getSyntax = options.getSyntax ?? (() => null)
+  const getPreventEditing = options.getPreventEditing ?? (() => useUiStore.getState().preventEditing)
   const onOpenLink = options.onOpenLink ?? openExternal
   const compartments = options.compartments ?? createPaneCompartments()
   const settings = getSettings()
+  const syntax = getSyntax()
 
   return [
     // Interactive behaviors first: earlier == higher keymap precedence in CM, so
@@ -273,7 +339,9 @@ export function buildPaneExtensions(options: PaneExtensionOptions): Extension[] 
     EditorView.clickAddsSelectionRange.of((event) => event.ctrlKey),
     compartments.tab.of(EditorState.tabSize.of(settings.tabWidth)),
     compartments.wrap.of(settings.wrapLines ? EditorView.lineWrapping : []),
-    compartments.font.of(fontTheme(settings.monospacedFontName, settings.monospacedFontSize)),
+    compartments.font.of(fontExt(settings, syntax)),
+    compartments.direction.of(directionExt(settings)),
+    compartments.readOnly.of(readOnlyExt(getPreventEditing())),
     compartments.activeLine.of(activeLineExt(settings)),
     compartments.invisibles.of(invisiblesExt(settings)),
     compartments.indentGuides.of(indentGuidesExt(settings, getSettings)),
@@ -300,12 +368,14 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     getSettings ?? (() => useSettingsStore.getState().settings),
   )
   const getSyntaxRef = useRef<() => Syntax | null>(getSyntax ?? (() => null))
+  const getPreventEditingRef = useRef<() => boolean>(() => useUiStore.getState().preventEditing)
 
   useEffect(() => {
     onSelectionChangeRef.current = onSelectionChange
     onFocusRef.current = onFocus
     getSettingsRef.current = getSettings ?? (() => useSettingsStore.getState().settings)
     getSyntaxRef.current = getSyntax ?? (() => null)
+    getPreventEditingRef.current = () => useUiStore.getState().preventEditing
   })
 
   useImperativeHandle(
@@ -332,6 +402,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     const compartments = createPaneCompartments()
     const liveSettings = () => getSettingsRef.current()
     const liveSyntax = () => getSyntaxRef.current()
+    const livePreventEditing = () => getPreventEditingRef.current()
 
     let raf = 0
     const emitSelection = (view: EditorView) => {
@@ -353,6 +424,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
           paneId,
           getSettings: liveSettings,
           getSyntax: liveSyntax,
+          getPreventEditing: livePreventEditing,
           compartments,
           highlightExtension,
           onOpenLink: openExternal,
@@ -401,14 +473,21 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
         effects.push(compartments.hanging.reconfigure(hangingIndentExt(s)))
       }
       if (
+        next.fontName !== prev.fontName ||
+        next.fontSize !== prev.fontSize ||
+        next.shouldAntialias !== prev.shouldAntialias ||
+        next.ligature !== prev.ligature ||
         next.monospacedFontName !== prev.monospacedFontName ||
-        next.monospacedFontSize !== prev.monospacedFontSize
+        next.monospacedFontSize !== prev.monospacedFontSize ||
+        next.monospacedShouldAntialias !== prev.monospacedShouldAntialias ||
+        next.monospacedLigature !== prev.monospacedLigature ||
+        next.lineHeight !== prev.lineHeight ||
+        next.modes !== prev.modes
       ) {
-        effects.push(
-          compartments.font.reconfigure(
-            fontTheme(next.monospacedFontName, next.monospacedFontSize),
-          ),
-        )
+        effects.push(compartments.font.reconfigure(fontExt(s, liveSyntax())))
+      }
+      if (next.writingDirection !== prev.writingDirection) {
+        effects.push(compartments.direction.reconfigure(directionExt(s)))
       }
       if (next.highlightCurrentLine !== prev.highlightCurrentLine) {
         effects.push(compartments.activeLine.reconfigure(activeLineExt(s)))
@@ -447,8 +526,16 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
       if (effects.length > 0) view.dispatch({ effects })
     })
 
+    const unsubscribeUi = useUiStore.subscribe((state, previous) => {
+      if (state.preventEditing === previous.preventEditing) return
+      view.dispatch({
+        effects: compartments.readOnly.reconfigure(readOnlyExt(state.preventEditing)),
+      })
+    })
+
     return () => {
       unsubscribeSettings()
+      unsubscribeUi()
       unregisterPane()
       unregisterPaneView(paneId)
       clearActiveView(view)

@@ -1,13 +1,35 @@
-import type { StateCommand } from '@codemirror/state'
+import { EditorSelection, type SelectionRange, type StateCommand } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
+import { deleteCharForward } from '@codemirror/commands'
+import { startCompletion } from '@codemirror/autocomplete'
+import { Invoke } from '@shared/ipc/channels'
 import { Cmd } from '@renderer/commands/commandIds'
 import { registerCommands, type CommandHandler } from '@renderer/commands/registry'
 import { getActiveView } from '@renderer/editor/activeView'
+import { cotInvoke } from '@renderer/app/useWindowState'
 import {
   selectColumnDown,
   selectColumnUp,
   selectLine,
   splitSelectionByLines,
 } from '@renderer/editor/cm/lineCommands'
+import {
+  insertPlainText,
+  parseUnicodeInput,
+  replaceDashes,
+  replaceQuotes,
+  replaceTextSubstitutions,
+  selectEnclosingSymbols,
+  selectWord,
+  straightenQuotes,
+  transformSelectionOrDocument,
+} from '@renderer/editor/cm/textCommands'
+import {
+  richClipboardPayload,
+  selectedPlainText,
+  type RichCopyStyle,
+} from '@renderer/editor/cm/clipboardCommands'
+import { distributePaste } from '@renderer/editor/cm/multiCursor'
 import { useDocStore } from '@renderer/app/stores/docStore'
 import { getSetting, setSetting } from '@renderer/app/stores/settingsStore'
 import {
@@ -45,6 +67,116 @@ function editorCommand(command: StateCommand): CommandHandler {
   }
 }
 
+function editableEditorCommand(command: StateCommand): CommandHandler {
+  return {
+    run: () => {
+      runOnActiveView(command)
+    },
+    isEnabled: activeViewIsEditable,
+  }
+}
+
+const selectAllText: StateCommand = ({ state, dispatch }) => {
+  const selection = EditorSelection.single(0, state.doc.length)
+  if (state.selection.eq(selection)) return false
+  dispatch(state.update({ selection, scrollIntoView: true, userEvent: 'select' }))
+  return true
+}
+
+function activeViewHasSelection(): boolean {
+  return getActiveView()?.state.selection.ranges.some((range) => !range.empty) ?? false
+}
+
+function activeViewIsEditable(): boolean {
+  const view = getActiveView()
+  return view !== null && !view.state.readOnly
+}
+
+function copyStyle(view: EditorView): RichCopyStyle {
+  const element = (view.dom.querySelector('.cm-scroller') as HTMLElement | null) ?? view.dom
+  const computed = window.getComputedStyle(element)
+  return {
+    fontFamily: computed.fontFamily,
+    fontSize: computed.fontSize,
+    lineHeight: computed.lineHeight,
+  }
+}
+
+async function writePlainSelection(view: EditorView): Promise<boolean> {
+  const text = selectedPlainText(view.state)
+  if (text.length === 0) return false
+  const result = await cotInvoke(Invoke.clipboardWrite, { text })
+  return result !== false
+}
+
+async function copySelectionWithStyle(view: EditorView): Promise<boolean> {
+  const text = selectedPlainText(view.state)
+  if (text.length === 0) return false
+  const result = await cotInvoke(Invoke.clipboardWrite, richClipboardPayload(text, copyStyle(view)))
+  return result !== false
+}
+
+function pasteText(view: EditorView, text: string, distribute: boolean): boolean {
+  if (text.length === 0 || view.state.readOnly) return false
+
+  if (distribute) {
+    const plan = distributePaste(text, view.state.selection.ranges)
+    if (plan !== null) {
+      const cursors: SelectionRange[] = []
+      let offset = 0
+      for (const { from, to, insert } of plan) {
+        cursors.push(EditorSelection.cursor(from + offset + insert.length))
+        offset += insert.length - (to - from)
+      }
+      view.dispatch({
+        changes: plan.map(({ from, to, insert }) => ({ from, to, insert })),
+        selection: EditorSelection.create(cursors),
+        userEvent: 'input.paste',
+        scrollIntoView: true,
+      })
+      view.focus()
+      return true
+    }
+  }
+
+  view.dispatch({
+    ...view.state.replaceSelection(text),
+    scrollIntoView: true,
+    userEvent: 'input.paste',
+  })
+  view.focus()
+  return true
+}
+
+async function pasteFromClipboard(distribute: boolean): Promise<void> {
+  const view = getActiveView()
+  if (!view || view.state.readOnly) return
+  const text = await cotInvoke(Invoke.clipboardReadText)
+  if (typeof text === 'string') pasteText(view, text, distribute)
+}
+
+function insertUnicodeCodePoint(): void {
+  const previous = getSetting('unicodeHistory')[0] ?? ''
+  const input = window.prompt('Unicode code point', previous)
+  if (input === null) return
+  const text = parseUnicodeInput(input)
+  if (text === null) {
+    void cotInvoke(Invoke.appShowMessage, {
+      message: 'Invalid Unicode code point',
+      detail: 'Enter a hexadecimal value such as U+2022, 0x20AC, or 1F600.',
+    })
+    return
+  }
+  if (runOnActiveView(insertPlainText(text))) {
+    const normalized = input.trim()
+    const history = [
+      normalized,
+      ...getSetting('unicodeHistory').filter((item) => item !== normalized),
+    ]
+    setSetting('unicodeHistory', history.slice(0, 20))
+  }
+}
+
 function activeDocId(): string | null {
   return useDocStore.getState().activeDocId
 }
@@ -69,10 +201,76 @@ function cycleFocus(delta: 1 | -1): void {
 
 export function registerEditorCommands(): () => void {
   return registerCommands({
+    [Cmd.edit.cut]: {
+      run: () => {
+        const view = getActiveView()
+        if (!view || view.state.readOnly) return
+        void writePlainSelection(view).then((copied) => {
+          if (copied) deleteCharForward(view)
+        })
+      },
+      isEnabled: () => activeViewIsEditable() && activeViewHasSelection(),
+    },
+    [Cmd.edit.copy]: {
+      run: () => {
+        const view = getActiveView()
+        if (view) void writePlainSelection(view)
+      },
+      isEnabled: activeViewHasSelection,
+    },
+    [Cmd.edit.copyWithStyle]: {
+      run: () => {
+        const view = getActiveView()
+        if (view) void copySelectionWithStyle(view)
+      },
+      isEnabled: activeViewHasSelection,
+    },
+    [Cmd.edit.paste]: {
+      run: () => void pasteFromClipboard(true),
+      isEnabled: activeViewIsEditable,
+    },
+    [Cmd.edit.pasteExactly]: {
+      run: () => void pasteFromClipboard(false),
+      isEnabled: activeViewIsEditable,
+    },
+    [Cmd.edit.delete]: {
+      run: () => {
+        const view = getActiveView()
+        if (!view || view.state.readOnly) return
+        if (deleteCharForward(view)) view.focus()
+      },
+      isEnabled: activeViewIsEditable,
+    },
+    [Cmd.edit.selectAll]: editorCommand(selectAllText),
     [Cmd.edit.splitSelectionByLines]: editorCommand(splitSelectionByLines),
     [Cmd.edit.selectLine]: editorCommand(selectLine),
+    [Cmd.edit.selectWord]: editorCommand(selectWord),
+    [Cmd.edit.selectEnclosingSymbols]: editorCommand(selectEnclosingSymbols),
     [Cmd.edit.selectColumnUp]: editorCommand(selectColumnUp),
     [Cmd.edit.selectColumnDown]: editorCommand(selectColumnDown),
+    [Cmd.edit.complete]: {
+      run: () => {
+        const view = getActiveView()
+        if (!view) return
+        startCompletion(view)
+        view.focus()
+      },
+      isEnabled: () => getActiveView() !== null,
+    },
+    [Cmd.edit.insertBackslash]: editableEditorCommand(insertPlainText('\\')),
+    [Cmd.edit.insertYenMark]: editableEditorCommand(insertPlainText('\u00a5')),
+    [Cmd.edit.insertUnicodeCodePoint]: {
+      run: insertUnicodeCodePoint,
+      isEnabled: activeViewIsEditable,
+    },
+    [Cmd.edit.replaceQuotes]: editableEditorCommand(transformSelectionOrDocument(replaceQuotes)),
+    [Cmd.edit.straightenQuotes]: editableEditorCommand(
+      transformSelectionOrDocument(straightenQuotes),
+    ),
+    [Cmd.edit.replaceDashes]: editableEditorCommand(transformSelectionOrDocument(replaceDashes)),
+    [Cmd.edit.replaceText]: editableEditorCommand(
+      transformSelectionOrDocument(replaceTextSubstitutions),
+    ),
 
     [Cmd.view.splitEditor]: {
       run: () => {

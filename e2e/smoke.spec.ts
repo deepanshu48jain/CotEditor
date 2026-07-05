@@ -1,18 +1,5 @@
-import { test, expect, _electron as electron } from '@playwright/test'
-import { join } from 'node:path'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-
-function launchApp() {
-  return electron.launch({
-    args: [join(__dirname, '..', 'out', 'main', 'index.js')],
-    env: {
-      ...process.env,
-      // isolated settings dir so tests never touch the real user profile
-      COT_TEST_USER_DATA: mkdtempSync(join(tmpdir(), 'cot-e2e-')),
-    },
-  })
-}
+import { test, expect } from '@playwright/test'
+import { launchApp } from './helpers'
 
 test('app launches and renders the window chrome', async () => {
   const app = await launchApp()
@@ -60,14 +47,13 @@ test('keyboard accelerator toggles the tab bar', async () => {
   await app.close()
 })
 
-test('unimplemented menu commands render disabled', async () => {
+test('Windows-adapted toolbar customization command is enabled', async () => {
   const app = await launchApp()
   const window = await app.firstWindow()
 
-  // Customize Toolbar has no handler yet
   await window.getByRole('menuitem', { name: 'View' }).click()
   const item = window.getByRole('menuitem', { name: 'Customize Toolbar…' })
   await expect(item).toBeVisible()
-  await expect(item).toHaveAttribute('aria-disabled', 'true')
+  await expect(item).not.toHaveAttribute('aria-disabled', 'true')
   await app.close()
 })

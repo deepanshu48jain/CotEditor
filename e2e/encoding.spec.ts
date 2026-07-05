@@ -1,14 +1,8 @@
-import { test, expect, _electron as electron } from '@playwright/test'
+import { test, expect } from '@playwright/test'
 import { join } from 'node:path'
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-
-function launchApp() {
-  return electron.launch({
-    args: [join(__dirname, '..', 'out', 'main', 'index.js')],
-    env: { ...process.env, COT_TEST_USER_DATA: mkdtempSync(join(tmpdir(), 'cot-e2e-')) },
-  })
-}
+import { launchApp } from './helpers'
 
 type Cot = { invoke: (c: string, p?: unknown) => Promise<unknown> }
 

@@ -45,6 +45,10 @@ export function commandHasState(id: string): boolean {
   return handlers.get(id)?.state !== undefined
 }
 
+export function registeredCommandIds(): string[] {
+  return [...handlers.keys()]
+}
+
 export function executeCommand(id: string): boolean {
   const handler = handlers.get(id)
   if (!handler || (handler.isEnabled && !handler.isEnabled())) return false

@@ -1,0 +1,92 @@
+# CotEditor for Windows Parity Audit
+
+Target: upstream CotEditor 7.x behavior, adapted for a private Windows Electron build.
+
+Sources:
+
+- CotEditor website: https://coteditor.com/
+- Upstream repository: https://github.com/coteditor/CotEditor
+- Upstream changelog: https://github.com/coteditor/CotEditor/blob/main/CHANGELOG.md
+
+Status values:
+
+- Implemented: usable in this port.
+- Partial: present, but behavior or UI is incomplete.
+- Missing: not implemented yet.
+- Windows-adapted: implemented differently because the original feature depends on macOS-only APIs.
+
+## Menus And App Commands
+
+| Area | Upstream target | Windows port status | Notes |
+| --- | --- | --- | --- |
+| CotEditor > About | About window with project info | Implemented | Uses an Electron message box with unofficial-port attribution. |
+| CotEditor > Settings | Multi-pane settings window | Partial | Panes exist and edit the shared settings schema. Advanced editors for syntax/theme/key binding internals remain partial. |
+| File > New/Open/Save/Close/Revert | Document lifecycle | Partial | Core flow exists. Empty-document replacement, multi-open tab grouping, conflict polish, and default extension by syntax need more work. |
+| File > Open Recent | Recent documents | Implemented | Uses local recent-file manager and clear command. |
+| File > Share | macOS Share sheet | Windows-adapted | Copies the current file path and reports completion. |
+| File > Import/Export Settings | Settings archive transfer | Implemented | Uses `.cotsettings.json` JSON archive with validation. |
+| File > Page Setup | Native page setup | Windows-adapted | Explains that page options live in the Windows print dialog. |
+| File > Print | Print current document/window | Partial | Command is wired to Electron printing. Dedicated print-layout document rendering is still pending. |
+| Edit > standard editing | Undo/redo/cut/copy/paste/select | Partial | Core CodeMirror commands exist; styled copy, paste exactly, Unicode insertion, and substitutions need completion. |
+| Format > encoding/syntax/theme | Dynamic menus | Implemented | Uses syntax/theme managers and document metadata. |
+| Format > font controls | Font, antialias, ligatures | Partial | Settings exist; command surface is not fully wired to editor state. |
+| Format > writing direction | LTR/RTL/vertical | Partial | Settings and menu IDs exist; vertical writing remains a visual fallback. |
+| View > toolbar/sidebar/inspector | Chrome and side panes | Partial | Toolbar toggle, Quick Actions, inspector tabs, split editor, status/navigation toggles exist. File browser/folder finder are missing. |
+| Text menu | comments, indentation, line commands, transforms | Partial | Several pure text utilities exist; color code editing, snippets UI, character inspector UI, and advanced count window remain partial. |
+| Find menu | find/replace/multiple replace/outline/goto | Partial | Find/replace and multiple replace exist; folder find and some outline navigation polish remain. |
+| Window menu | window list and focus | Implemented | Lists document windows and focuses selected windows. |
+| Help menu | help, release notes, issue links, website | Windows-adapted | Opens web references in the system browser. |
+
+## Settings Panes
+
+| Pane | Status | Notes |
+| --- | --- | --- |
+| General | Partial | Launch/document conflict settings are editable. Relaunch/session behavior still needs integration. |
+| Appearance | Partial | Fonts, appearance, opacity, and theme settings are editable. Live per-document font application needs broad verification. |
+| Window | Partial | View/status bar options are editable and many already apply live. Window size persistence remains pending. |
+| Edit | Partial | Indentation, trimming, comments, links, and brace/selection highlighting settings are editable. |
+| Format | Partial | Default line ending, encoding, syntax, hidden syntaxes, and character-count options are editable. |
+| Snippets | Partial | JSON editor persists snippet data. CotEditor-style insertion-format UI is pending. |
+| File Drop | Partial | JSON editor persists file-drop rules. Drag/drop insertion integration needs completion. |
+| Print | Partial | Print options are editable. Dedicated print preview/layout is pending. |
+| Find | Partial | Find and folder-find options are editable. Folder find UI is missing. |
+| Key Bindings | Partial | Current default key bindings are visible. Editing/import/export is pending. |
+| Syntax | Partial | Defaults and hidden syntax list are editable. Full syntax definition editor/import remains pending. |
+| Theme | Partial | Theme names are editable. Full theme editor/import remains pending. |
+| Multiple Replace | Partial | Selected definition and result font size are editable. Definition editor exists separately. |
+| Donation/About | Windows-adapted | Private build shows About/attribution instead of Store donation UI. |
+
+## Website Screenshot Surfaces
+
+| Surface | Status | Notes |
+| --- | --- | --- |
+| Light editor | Partial | Chrome/editor theme is in place; visual baseline approval is pending. |
+| Dark editor | Partial | Dark tokens and theme handling exist; visual baseline approval is pending. |
+| File browser | Missing | Needs sidebar model, folder operations, preview, filter, and open-in-new-window behavior. |
+| Tools/inspector | Partial | Document, Outline, and Warnings inspector panes exist. |
+| Vertical orientation | Partial | Setting/menu exists; full vertical text layout is not equivalent to Cocoa text system. |
+| Settings window | Partial | Multi-pane settings window exists. |
+| Toolbar/navigation/status bars | Partial | Main bars exist; toolbar customization and some live command states remain pending. |
+| Tabs and split editor | Partial | Tabs and split editor exist; multi-open grouping needs polish. |
+
+## Recent Upstream 7.x Items To Track
+
+| Upstream item | Status | Notes |
+| --- | --- | --- |
+| Tree-sitter-powered highlighting/outlines | Partial | Current parser/highlighting is custom and resource-backed. Tree-sitter integration is pending. |
+| Smarter syntax-specific indentation | Partial | Basic smart indent and detection exist. Full syntax-aware rules need expansion. |
+| File browser filter and symlink/alias behavior | Missing | Windows symlink handling should be adapted through filesystem APIs. |
+| Settings import/export stability | Implemented | Archive import/export added for this port. |
+| Default extension by syntax | Missing | Save dialog should consult syntax file mappings. |
+| Unicode 17 character inspector data | Partial | UCD inspect IPC exists; polished popover/window remains pending. |
+| Modern CSS color code editing | Missing | Needs color parser/editor command. |
+| Multiple replace TSV/JSON import polish | Partial | Multiple replace manager exists; TSV import and exact upstream edge cases need tests. |
+| Incompatible-character warning sorting/rescan | Partial | Warnings inspector exists; sorting/rescan parity needs verification. |
+
+## Windows Adaptations
+
+- Finder commands map to Explorer.
+- macOS Share sheet is replaced by copying the current file path.
+- Page Setup is represented by the Windows print dialog.
+- Services, Insert from iPhone, native Speech, and AppleScript-specific scripting are omitted until a Windows-friendly scripting host exists.
+- The app keeps explicit unofficial-port attribution and must not use upstream CC BY-NC-ND image assets in public/commercial builds without replacing them.
