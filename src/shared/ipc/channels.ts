@@ -149,6 +149,15 @@ export const Invoke = {
   /** byte length of a text in a target encoding ({ text, encoding } -> number | null if unencodable) */
   textByteCount: 'text:byte-count',
 
+  /** the Scripts menu tree ( -> ScriptMenuItem[]) */
+  scriptsList: 'scripts:list',
+  /** a script's I/O directives ({ path } -> ScriptIO) */
+  scriptsDescribe: 'scripts:describe',
+  /** run a script with stdin input ({ path, input } -> ScriptRunResult) */
+  scriptsRun: 'scripts:run',
+  /** reveal the user Scripts folder in Explorer */
+  scriptsOpenFolder: 'scripts:open-folder',
+
   /** pick a folder via dialog and open it as this window's browsing root (-> FolderOpenResult | null) */
   folderOpenDialog: 'folder:open-dialog',
   /** open a specific folder path as this window's browsing root ({ path } -> FolderOpenResult | null) */

@@ -12,7 +12,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 | 10 | Settings Completion (Syntax/Theme/Key Bindings/Snippets/Mode editors) | XL | done |
 | 11 | Print Layout | M | done |
 | 12 | Autosave, Session Restore, Window Persistence | M | done |
-| 13 | Scripting Host + Script Console + `cot` CLI | L | pending |
+| 13 | Scripting Host + Script Console + `cot` CLI | L | done |
 | 14 | Tree-sitter Highlighting | L | pending |
 | 15 | Windows Platform Integration & Distribution | M | pending |
 | 16 | 7.1 Features + Help/About/What's New | M | pending |
@@ -115,7 +115,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 ---
 
-## Phase 13 — Scripting Host + Script Console + `cot` CLI (L) — **pending**
+## Phase 13 — Scripting Host + Script Console + `cot` CLI (L) — **done**
 
 **Work items:**
 - `src/main/scripting/ScriptService.ts`: scan `%APPDATA%/CotEditor/Scripts` (subfolders → submenus), runner by ext/shebang (`.ps1`→`powershell -ExecutionPolicy Bypass -File`, `.py`, `.js`, `.bat/.cmd/.exe`), filename shortcut prefixes → Ctrl accelerators.
@@ -123,9 +123,9 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 - Dynamic Scripts menu in menuSpec; Open Scripts Folder; Reload Scripts; `src/renderer/panels/ScriptConsole.tsx` replacing stub (`phase1Commands.ts:108`).
 - **`cot` CLI**: `resources/cli/cot.js` + `cot.cmd`; single-instance lock + `second-instance` argv for opens; named pipe `\\.\pipe\coteditor-<user>` for `--wait` + stdin piping. Single-instance lands here (prereq for Phase 15).
 
-**Tests:** `tests/script-io.test.ts`, `tests/cot-cli.test.ts`; e2e pipe-open spec.
+**Tests:** `tests/script-model.test.ts`; `e2e/scripts.spec.ts` (script run + console + real CLI pipe round-trip).
 
-**Completion note:** —
+**Completion note:** Implemented. **Scripting host**: `src/shared/scripting/model.ts` parses filename conventions ("NN)" order prefix, ".@d" shortcut extensions with Cmd→Ctrl/Opt→Alt mapping) and the `%%%{CotEditorXInput/XOutput=…}%%%` directives incl. 7.0's CurrentLine/ReplaceCurrentLine; `ScriptService` scans `<userData>/Scripts/` (subfolders → submenus), picks the interpreter by extension (.ps1 → `powershell -ExecutionPolicy Bypass -File`, .py/.js/.rb/.pl/.php/.sh/.bat/.exe) or shebang, runs with stdin input, 60s timeout, 8 MB output cap. **Renderer**: new top-level Scripts menu (dynamic tree + Open Scripts Folder/Reload), input collection (selection/all text/current line) and output application (replace selection/all/current line, insert after, append, new document, clipboard, discard), script shortcuts via a capture listener. **Console**: `ScriptConsole.tsx` bottom strip (Window > Console) with per-run stdout/stderr entries, auto-opens on failure/unconsumed output — replaces the stub. **CLI**: `resources/cli/cot.js` + `cot.cmd` (args: files, `-w/--wait` until close, `-n`, `-s`, `-l/-c`, `--goto`, `-` stdin piping) over named pipe `\\.\pipe\coteditor-cli-<user>` served by `CliServer` (wait resolution hooked into docClose). **Single instance**: `requestSingleInstanceLock` + second-instance/cold-start argv file opens (skipped under e2e profiles). 9 unit + 3 e2e (542 unit / 40 e2e green).
 
 ---
 

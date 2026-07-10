@@ -88,5 +88,5 @@ Status values:
 - Finder commands map to Explorer.
 - macOS Share sheet is replaced by copying the current file path.
 - Page Setup is represented by the Windows print dialog.
-- Services, Insert from iPhone, native Speech, and AppleScript-specific scripting are omitted until a Windows-friendly scripting host exists.
+- Services, Insert from iPhone, and native Speech are omitted. AppleScript is replaced by the Windows scripting host: a Scripts menu running any PATH interpreter (PowerShell/Python/Node/Ruby/Perl/PHP/batch) with CotEditor's stdin/stdout I/O directives, a script console, and a `cot` CLI over a named pipe (open/wait/goto/stdin piping).
 - The app keeps explicit unofficial-port attribution and must not use upstream CC BY-NC-ND image assets in public/commercial builds without replacing them.

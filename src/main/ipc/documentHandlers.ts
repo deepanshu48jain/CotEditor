@@ -12,6 +12,7 @@ import {
 import { DocumentOpenError, documentStore } from '../documents/DocumentStore'
 import { recentFiles } from '../documents/RecentFiles'
 import { autosaveService, type AutosaveEntry } from '../documents/AutosaveService'
+import { cliServer } from '../cli/CliServer'
 import { sessionStore } from '../windows/SessionStore'
 import { settingsService } from '../userdata/SettingsService'
 import type { SessionRestoreItem } from '@shared/ipc/channels'
@@ -191,6 +192,7 @@ export function registerDocumentHandlers(): void {
     const { docId } = payload as { docId: string }
     documentStore.close(docId)
     autosaveService.clear(docId)
+    cliServer.notifyDocClosed(docId)
     syncSession()
   })
 

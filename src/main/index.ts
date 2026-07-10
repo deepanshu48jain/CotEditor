@@ -1,4 +1,7 @@
 import { app, BrowserWindow } from 'electron'
+import { existsSync, statSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { Push } from '@shared/ipc/channels'
 import { windowManager } from './windows/WindowManager'
 import { registerWindowHandlers } from './ipc/windowHandlers'
 import { registerSettingsHandlers } from './ipc/settingsHandlers'
@@ -9,7 +12,10 @@ import { registerReplacementHandlers } from './ipc/replacementHandlers'
 import { registerFolderHandlers } from './ipc/folderHandlers'
 import { registerUcdHandlers } from './ipc/ucdHandlers'
 import { registerPrintHandlers } from './ipc/printHandlers'
+import { registerScriptHandlers } from './ipc/scriptHandlers'
 import { sessionStore } from './windows/SessionStore'
+import { documentStore } from './documents/DocumentStore'
+import { cliServer } from './cli/CliServer'
 
 app.disableHardwareAcceleration()
 app.commandLine.appendSwitch('disable-gpu')
@@ -19,23 +25,73 @@ if (process.env.COT_TEST_USER_DATA) {
   app.setPath('userData', process.env.COT_TEST_USER_DATA)
 }
 
-app.whenReady().then(() => {
-  registerWindowHandlers()
-  registerSettingsHandlers()
-  registerDocumentHandlers()
-  registerEncodingHandlers()
-  registerSyntaxHandlers()
-  registerReplacementHandlers()
-  registerFolderHandlers()
-  registerUcdHandlers()
-  registerPrintHandlers()
+/** file paths from a command line (cold start or second instance) */
+function filePathsFromArgv(argv: string[], workingDirectory: string): string[] {
+  return argv
+    .slice(1) // drop the executable
+    .filter((arg) => !arg.startsWith('-') && !arg.endsWith('.js'))
+    .map((arg) => resolve(workingDirectory, arg))
+    .filter((path) => {
+      try {
+        return existsSync(path) && statSync(path).isFile()
+      } catch {
+        return false
+      }
+    })
+}
 
-  windowManager.createDocumentWindow()
+/** open files into a window, pushing them to the renderer as they decode */
+async function openFilesInWindow(win: BrowserWindow, paths: string[]): Promise<void> {
+  for (const path of paths) {
+    try {
+      const result = await documentStore.openPath(win.id, path, { force: true })
+      if (!win.isDestroyed()) win.webContents.send(Push.docOpenInWindow, result)
+    } catch {
+      // unreadable file from the command line: skip silently
+    }
+  }
+}
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) windowManager.createDocumentWindow()
+// single instance: a second launch forwards its argv here and exits
+// (the e2e runner launches many instances in parallel; the lock only applies
+// to real user launches, where userData is the default profile)
+if (!process.env.COT_TEST_USER_DATA && !app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', (_event, argv, workingDirectory) => {
+    const win = windowManager.lastFocusedDocumentWindow ?? windowManager.createDocumentWindow()
+    if (win.isMinimized()) win.restore()
+    win.focus()
+    void openFilesInWindow(win, filePathsFromArgv(argv, workingDirectory))
   })
-})
+
+  app.whenReady().then(() => {
+    registerWindowHandlers()
+    registerSettingsHandlers()
+    registerDocumentHandlers()
+    registerEncodingHandlers()
+    registerSyntaxHandlers()
+    registerReplacementHandlers()
+    registerFolderHandlers()
+    registerUcdHandlers()
+    registerPrintHandlers()
+    registerScriptHandlers()
+    cliServer.start()
+
+    const win = windowManager.createDocumentWindow()
+    // files double-clicked in Explorer arrive on our own argv at cold start
+    const coldStartFiles = filePathsFromArgv(process.argv, process.cwd())
+    if (coldStartFiles.length > 0) {
+      win.webContents.once('did-finish-load', () => {
+        void openFilesInWindow(win, coldStartFiles)
+      })
+    }
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) windowManager.createDocumentWindow()
+    })
+  })
+}
 
 app.on('window-all-closed', () => {
   app.quit()

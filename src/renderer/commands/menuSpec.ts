@@ -293,6 +293,16 @@ export const MENU_SPEC: TopLevelMenu[] = [
     ],
   },
   {
+    id: 'scripts',
+    title: 'Scripts',
+    items: [
+      dynamic('scripts', true),
+      separator,
+      item(Cmd.scripts.openFolder),
+      item(Cmd.scripts.reload),
+    ],
+  },
+  {
     id: 'window',
     title: 'Window',
     items: [

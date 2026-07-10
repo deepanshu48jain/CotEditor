@@ -102,13 +102,7 @@ export function registerPhase1Commands(): () => void {
       },
       isEnabled: () => windowListCache.length > 0,
     },
-    [Cmd.window.console]: {
-      run: () =>
-        showMessage(
-          'Console is not yet implemented.',
-          'Script output and diagnostics will appear here when Windows scripting support lands.',
-        ),
-    },
+    // Cmd.window.console is registered by scriptCommands.ts (script console strip)
     [Cmd.help.help]: {
       run: () => void cotInvoke(Invoke.shellOpenExternal, 'https://coteditor.com/help/'),
     },

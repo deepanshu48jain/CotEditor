@@ -165,6 +165,10 @@ export const Cmd = {
     selectNextOutlineItem: 'find.selectNextOutlineItem',
     gotoLine: 'find.gotoLine',
   },
+  scripts: {
+    openFolder: 'scripts.openFolder',
+    reload: 'scripts.reload',
+  },
   window: {
     minimize: 'window.minimize',
     zoom: 'window.zoom',

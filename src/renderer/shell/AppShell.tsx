@@ -31,6 +31,8 @@ import { registerFileBrowserCommands } from '@renderer/app/fileBrowserCommands'
 import { registerSnippetCommands } from '@renderer/app/snippetCommands'
 import { registerPrintCommands } from '@renderer/app/printCommands'
 import { registerAutosavePusher, restoreSessionDocuments } from '@renderer/app/autosave'
+import { registerScriptCommands } from '@renderer/app/scriptCommands'
+import { ScriptConsole } from '@renderer/panels/ScriptConsole'
 import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
 import { EncodingChangeDialog } from '@renderer/panels/EncodingChangeDialog'
 import { CharacterInspectorHost } from '@renderer/panels/CharacterInspectorPopover'
@@ -237,6 +239,7 @@ export function AppShell() {
       registerSnippetCommands(),
       registerPrintCommands(),
       registerAutosavePusher(),
+      registerScriptCommands(),
     ]
     const disposeKeymap = installKeymap()
     // restore the previous session (files + autosaved buffers); fall back to
@@ -304,6 +307,7 @@ export function AppShell() {
               />
             ) : null}
             <DocumentArea />
+            <ScriptConsole />
           </div>
         </div>
       </WindowChrome>

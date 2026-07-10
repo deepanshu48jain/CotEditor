@@ -156,6 +156,9 @@ export const COMMAND_TITLES: Record<string, string> = {
   [Cmd.find.selectNextOutlineItem]: 'Select Next Outline Item',
   [Cmd.find.gotoLine]: 'Go to Line…',
 
+  [Cmd.scripts.openFolder]: 'Open Scripts Folder',
+  [Cmd.scripts.reload]: 'Reload Scripts',
+
   [Cmd.window.minimize]: 'Minimize',
   [Cmd.window.zoom]: 'Zoom',
   [Cmd.window.keepOnTop]: 'Keep on Top',

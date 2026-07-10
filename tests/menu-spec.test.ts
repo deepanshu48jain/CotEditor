@@ -15,7 +15,7 @@ const collectCommands = (nodes: MenuNode[]): string[] =>
   })
 
 describe('MENU_SPEC', () => {
-  it('has the 9 CotEditor menus in order', () => {
+  it('has the 10 CotEditor menus in order (incl. the Scripts menu)', () => {
     expect(MENU_SPEC.map((menu) => menu.title)).toEqual([
       'CotEditor',
       'File',
@@ -24,6 +24,7 @@ describe('MENU_SPEC', () => {
       'View',
       'Text',
       'Find',
+      'Scripts',
       'Window',
       'Help',
     ])
