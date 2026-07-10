@@ -24,6 +24,7 @@ import {
 } from '@shared/text/incompatibleScan'
 import type { LossyChar } from './codec'
 import { settingsService } from '../userdata/SettingsService'
+import { syntaxManager } from '../userdata/SyntaxManager'
 import { recentFiles } from './RecentFiles'
 import { bomForEncoding, normalizeEncodingLabel, sniffBOM, textCodec } from './codec'
 import { detectEncoding } from './EncodingDetector'
@@ -484,12 +485,21 @@ class DocumentStore {
   }
 
   private async pickSavePath(record: DocumentRecord): Promise<string | null> {
+    // default extension by syntax (7.x): the syntax's first mapped extension
+    // names the untitled file and leads the filter list
+    const syntaxName = record.meta.syntaxName
+    const syntax = syntaxName !== null ? syntaxManager.get(syntaxName) : null
+    const ext = syntax?.extensions[0] ?? 'txt'
+    const filters = [
+      ...(syntax && syntax.extensions.length > 0
+        ? [{ name: `${syntax.name} Files`, extensions: syntax.extensions }]
+        : []),
+      { name: 'Text Files', extensions: ['txt'] },
+      { name: 'All Files', extensions: ['*'] },
+    ]
     const options = {
-      defaultPath: record.meta.path ?? `${record.meta.displayName}.txt`,
-      filters: [
-        { name: 'Text Files', extensions: ['txt'] },
-        { name: 'All Files', extensions: ['*'] },
-      ],
+      defaultPath: record.meta.path ?? `${record.meta.displayName}.${ext}`,
+      filters,
     }
     const win = BrowserWindow.fromId(record.windowId)
     const result =

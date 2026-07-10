@@ -11,6 +11,7 @@ import { MenuHost, useMenuHost } from '@renderer/ui/Menu/MenuHost'
 import { MENU_SPEC } from '@renderer/commands/menuSpec'
 import { dynamicMenuEntries, resolveMenus } from '@renderer/commands/resolveMenu'
 import { installKeymap } from '@renderer/commands/keymap'
+import { registeredCommandIds } from '@renderer/commands/registry'
 import { initSettingsStore, useSettingsStore } from '@renderer/app/stores/settingsStore'
 import { useUiStore } from '@renderer/app/stores/uiStore'
 import { getSession, useDocStore } from '@renderer/app/stores/docStore'
@@ -32,8 +33,10 @@ import { registerSnippetCommands } from '@renderer/app/snippetCommands'
 import { registerPrintCommands } from '@renderer/app/printCommands'
 import { registerAutosavePusher, restoreSessionDocuments } from '@renderer/app/autosave'
 import { registerScriptCommands } from '@renderer/app/scriptCommands'
+import { registerTextMenuCommands } from '@renderer/app/textMenuCommands'
 import { ScriptConsole } from '@renderer/panels/ScriptConsole'
 import { AboutHost, maybeShowWhatsNew } from '@renderer/panels/AboutPanel'
+import { CharacterCountHost } from '@renderer/panels/CharacterCountPanel'
 import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
 import { EncodingChangeDialog } from '@renderer/panels/EncodingChangeDialog'
 import { CharacterInspectorHost } from '@renderer/panels/CharacterInspectorPopover'
@@ -123,6 +126,24 @@ function DocumentArea() {
 
   // selection resets when switching documents
   useEffect(() => setSelection(null), [activeDocId])
+
+  // outline navigation (Find > Select Next/Previous Outline Item): move the
+  // caret to the outline symbol before/after the current selection head
+  useEffect(() => {
+    const onNav = (event: Event) => {
+      const direction = (event as CustomEvent<number>).detail
+      const head = selection?.mainHead ?? 0
+      const symbols = outline.filter((item) => item.kind !== 'separator')
+      if (symbols.length === 0) return
+      const target =
+        direction > 0
+          ? symbols.find((item) => item.range[0] > head)
+          : [...symbols].reverse().find((item) => item.range[1] < head)
+      if (target) splitRef.current?.selectRangeInFocused(target.range[0], target.range[1])
+    }
+    window.addEventListener('cot:outline-nav', onNav)
+    return () => window.removeEventListener('cot:outline-nav', onNav)
+  }, [outline, selection])
 
   const onFocusedSelectionChange = useCallback(
     (sel: EditorSelectionSnapshot | null) => setSelection(sel),
@@ -256,6 +277,7 @@ export function AppShell() {
       registerPrintCommands(),
       registerAutosavePusher(),
       registerScriptCommands(),
+      registerTextMenuCommands(),
     ]
     const disposeKeymap = installKeymap()
     // restore the previous session (files + autosaved buffers); fall back to
@@ -274,6 +296,12 @@ export function AppShell() {
   }, [])
 
   const menus = useMemo(() => resolveMenus(MENU_SPEC), [])
+
+  // test hook: the e2e menu walk asserts every menu command has a handler
+  useEffect(() => {
+    ;(window as unknown as { __cotRegisteredCommands?: () => string[] }).__cotRegisteredCommands =
+      registeredCommandIds
+  }, [])
 
   const activeMeta = activeDocId ? metas[activeDocId] : undefined
   const isDirty = (id: string) => (contentDirty[id] ?? false) || (metaDirty[id] ?? false)
@@ -299,6 +327,7 @@ export function AppShell() {
       <EncodingChangeDialog />
       <AboutHost />
       <CharacterInspectorHost />
+      <CharacterCountHost />
       <ColorCodePanelHost />
       <UnicodeInputPanelHost />
       <FindPanelHost />

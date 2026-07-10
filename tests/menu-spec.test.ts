@@ -44,6 +44,37 @@ describe('MENU_SPEC', () => {
     const commands = MENU_SPEC.flatMap((menu) => collectCommands(menu.items))
     expect(new Set(commands).size).toBe(commands.length)
   })
+
+  it('assigns every accelerator to exactly one command', () => {
+    // normalize modifier order the way the keymap does before comparing
+    const normalize = (accel: string): string => {
+      const pieces = accel.split('+')
+      const key = pieces[pieces.length - 1] ?? ''
+      const mods = new Set(pieces.slice(0, -1))
+      return [
+        mods.has('Ctrl') ? 'Ctrl' : null,
+        mods.has('Alt') ? 'Alt' : null,
+        mods.has('Shift') ? 'Shift' : null,
+        key,
+      ]
+        .filter(Boolean)
+        .join('+')
+    }
+    const seen = new Map<string, string>()
+    for (const [commandId, accel] of Object.entries(COMMAND_ACCELERATORS)) {
+      const normalized = normalize(accel)
+      const owner = seen.get(normalized)
+      expect(owner, `${accel} used by both ${owner} and ${commandId}`).toBeUndefined()
+      seen.set(normalized, commandId)
+    }
+  })
+
+  it('avoids Windows-reserved shortcuts', () => {
+    const reserved = new Set(['Alt+F4', 'Ctrl+Escape', 'Alt+Tab', 'Ctrl+Alt+Delete'])
+    for (const accel of Object.values(COMMAND_ACCELERATORS)) {
+      expect(reserved.has(accel), `${accel} is reserved by Windows`).toBe(false)
+    }
+  })
 })
 
 describe('command id registry', () => {

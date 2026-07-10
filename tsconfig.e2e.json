@@ -12,5 +12,12 @@
     "noEmit": true,
     "isolatedModules": true
   },
-  "include": ["e2e/**/*", "playwright.config.ts"]
+  "compilerOptionsNote": "menu-walk imports the menu spec; include its module graph",
+  "include": [
+    "e2e/**/*",
+    "playwright.config.ts",
+    "src/renderer/commands/menuSpec.ts",
+    "src/renderer/commands/types.ts",
+    "src/renderer/commands/commandIds.ts"
+  ]
 }

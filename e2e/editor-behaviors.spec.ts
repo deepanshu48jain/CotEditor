@@ -91,6 +91,34 @@ test('Edit Color Code parses the selection and inserts the chosen format', async
   await app.close()
 })
 
+test('Text menu transformations and line operations apply', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  const editor = window.locator('.cm-content')
+  await editor.waitFor()
+  await editor.click()
+
+  // uppercase the selection
+  await window.keyboard.type('hello world')
+  await window.keyboard.press('Control+a')
+  await window.getByRole('menuitem', { name: 'Text', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Transformations' }).hover()
+  await window.getByRole('menuitem', { name: 'Make Upper Case' }).first().click()
+  await expect(editor).toContainText('HELLO WORLD')
+
+  // sort two lines (refocus the editor after the menu interaction)
+  await editor.click()
+  await window.keyboard.press('Control+a')
+  await window.keyboard.type('banana\napple')
+  await window.keyboard.press('Control+a')
+  await window.getByRole('menuitem', { name: 'Text', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Lines', exact: true }).hover()
+  await window.getByRole('menuitem', { name: 'Sort', exact: true }).first().click()
+  // the ascending sort puts "apple" on the first line
+  await expect(window.locator('.cm-line').first()).toHaveText('apple')
+  await app.close()
+})
+
 test('auto indent copies indentation on Enter', async () => {
   const app = await launchApp()
   const window = await app.firstWindow()

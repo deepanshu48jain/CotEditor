@@ -1,0 +1,39 @@
+/* Advanced Character Count popover. */
+
+.popover {
+  min-width: 230px;
+}
+
+.content {
+  padding: 10px 14px 12px;
+  font-size: 12px;
+}
+
+.title {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary, rgba(60, 60, 60, 0.65));
+}
+
+.grid {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.row dt {
+  color: var(--text-secondary, rgba(60, 60, 60, 0.7));
+}
+
+.row dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

@@ -32,7 +32,7 @@ Status values:
 | Format > font controls | Font, antialias, ligatures | Partial | Settings exist; command surface is not fully wired to editor state. |
 | Format > writing direction | LTR/RTL/vertical | Partial | Settings and menu IDs exist; vertical writing remains a visual fallback. |
 | View > toolbar/sidebar/inspector | Chrome and side panes | Partial | Toolbar toggle, Quick Actions, inspector tabs, split editor, status/navigation toggles, and the file-browser sidebar exist. Folder finder (Find in Folder) is still missing. |
-| Text menu | comments, indentation, line commands, transforms | Partial | Several pure text utilities exist; color code editing, snippets UI, character inspector UI, and advanced count window remain partial. |
+| Text menu | comments, indentation, line commands, transforms | Implemented | All commands wired: comment toggle/in/out, shift/convert indentation, surround, trim, move/sort/reverse/shuffle/dedupe/duplicate/delete/join lines, case/width/URL transforms, Unicode normalization, Inspect Character, Advanced Character Count, Edit Color Code. |
 | Find menu | find/replace/multiple replace/outline/goto | Implemented | Find/replace, multiple replace, and Find in Folder (streamed sidebar results, open-at-match) are wired. |
 | Window menu | window list and focus | Implemented | Lists document windows and focuses selected windows. |
 | Help menu | help, release notes, issue links, website | Windows-adapted | Opens web references in the system browser. |

@@ -16,7 +16,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 | 14 | Tree-sitter Highlighting | L | done |
 | 15 | Windows Platform Integration & Distribution | M | done |
 | 16 | 7.1 Features + Help/About/What's New | M | done |
-| 17 | Polish, Parity QA, Performance | L | pending |
+| 17 | Polish, Parity QA, Performance | L | in-progress |
 
 ---
 
