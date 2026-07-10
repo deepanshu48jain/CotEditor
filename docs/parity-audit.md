@@ -89,4 +89,5 @@ Status values:
 - macOS Share sheet is replaced by copying the current file path.
 - Page Setup is represented by the Windows print dialog.
 - Services, Insert from iPhone, and native Speech are omitted. AppleScript is replaced by the Windows scripting host: a Scripts menu running any PATH interpreter (PowerShell/Python/Node/Ruby/Perl/PHP/batch) with CotEditor's stdin/stdout I/O directives, a script console, and a `cot` CLI over a named pipe (open/wait/goto/stdin piping).
-- The app keeps explicit unofficial-port attribution and must not use upstream CC BY-NC-ND image assets in public/commercial builds without replacing them.
+- The app keeps explicit unofficial-port attribution. The installer ships an original, programmatically generated icon; no upstream CC BY-NC-ND image assets are bundled.
+- Distribution: NSIS installer with per-user install, Explorer "Open with CotEditor" context menu, file associations derived from the syntax file maps (openable, never default), the `cot` CLI on PATH, and taskbar jump-list recents. Binaries are unsigned (SmartScreen warning expected).

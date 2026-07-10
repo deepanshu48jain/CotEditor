@@ -47,11 +47,39 @@ class RecentFiles {
       MAX_RECENT_DOCUMENTS,
     )
     this.save()
+    this.refreshJumpList()
   }
 
   clear(): void {
     this.paths = []
     this.save()
+    this.refreshJumpList()
+  }
+
+  /** Mirror the list into the taskbar jump list (packaged builds only). */
+  refreshJumpList(): void {
+    if (!app.isPackaged) return
+    try {
+      app.setJumpList([
+        { type: 'recent' },
+        {
+          type: 'tasks',
+          items: [
+            {
+              type: 'task',
+              title: 'New Document',
+              program: process.execPath,
+              args: '--new',
+              iconPath: process.execPath,
+              iconIndex: 0,
+              description: 'Open a new untitled document',
+            },
+          ],
+        },
+      ])
+    } catch {
+      // jump lists can fail on stripped-down shells; never block a save
+    }
   }
 
   private save(): void {

@@ -14,7 +14,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 | 12 | Autosave, Session Restore, Window Persistence | M | done |
 | 13 | Scripting Host + Script Console + `cot` CLI | L | done |
 | 14 | Tree-sitter Highlighting | L | done |
-| 15 | Windows Platform Integration & Distribution | M | pending |
+| 15 | Windows Platform Integration & Distribution | M | done |
 | 16 | 7.1 Features + Help/About/What's New | M | pending |
 | 17 | Polish, Parity QA, Performance | L | pending |
 
@@ -142,7 +142,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 ---
 
-## Phase 15 — Windows Platform Integration & Distribution (M) — **pending**
+## Phase 15 — Windows Platform Integration & Distribution (M) — **done**
 
 **Work items:**
 - electron-builder NSIS: per-user install, Start Menu, PATH entry for `cot`, original icon set (no upstream CC BY-NC-ND assets).
@@ -152,7 +152,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 **Tests:** vitest for association generator; packaged-build smoke; manual installer checklist. Code signing out of scope.
 
-**Completion note:** —
+**Completion note:** Implemented and validated with a real build. `electron-builder.config.cjs` (NSIS x64, per-user default with dir choice, `resources/` as extraResources, `dist/CotEditor-Setup-0.1.0.exe` builds clean): file associations are derived at build time from the 70 syntax packages' file maps (140+ extensions, executables excluded, `role: Editor` so we never steal defaults; pure logic mirrored + tested in `src/shared/syntax/fileAssociations.ts`). `build/installer.nsh` adds the Explorer "Open with CotEditor" HKCU context menu and appends the cot CLI dir to the user PATH idempotently (WordReplace), both undone on uninstall; `cot.cmd` runs `cot.js` under the packaged app via `ELECTRON_RUN_AS_NODE` with a system-node fallback for dev. Original programmatic app icon (`scripts/generate-app-icon.ts` → `build/icon.ico`; no upstream CC BY-NC-ND artwork). Jump list (recent category + New Document task) refreshes from `RecentFiles` in packaged builds. Second-instance/cold-start argv opens landed in Phase 13. `e2e/packaged.spec.ts` smoke-tests the packaged exe (launch, edit, 70 syntaxes + 13 themes resolve from `process.resourcesPath`) and self-skips when dist is absent. Code signing remains out of scope (SmartScreen warning expected). 4 unit + 1 packaged e2e (552 unit green).
 
 ---
 
