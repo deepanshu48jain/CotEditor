@@ -62,6 +62,8 @@ function getCounterWorker(): Worker {
 export function useEditorCounts(
   session: DocumentSession | null,
   selection: EditorSelectionSnapshot | null,
+  /** request every count regardless of status-bar settings (document inspector open) */
+  requireAll = false,
 ): CountsState {
   const [counts, setCounts] = useState<CountsState>(EMPTY_COUNTS)
   /** seq of this hook's latest request; replies with any other seq are stale (or another hook's) */
@@ -69,12 +71,12 @@ export function useEditorCounts(
   const sessionRef = useRef<DocumentSession | null>(null)
 
   const settings = useSettingsStore((s) => s.settings)
-  const needLines = settings.showStatusBarLines
-  const needChars = settings.showStatusBarChars
-  const needWords = settings.showStatusBarWords
-  const needLocation = settings.showStatusBarLocation
-  const needLine = settings.showStatusBarLine
-  const needColumn = settings.showStatusBarColumn
+  const needLines = settings.showStatusBarLines || requireAll
+  const needChars = settings.showStatusBarChars || requireAll
+  const needWords = settings.showStatusBarWords || requireAll
+  const needLocation = settings.showStatusBarLocation || requireAll
+  const needLine = settings.showStatusBarLine || requireAll
+  const needColumn = settings.showStatusBarColumn || requireAll
 
   const version = session?.version ?? -1
 

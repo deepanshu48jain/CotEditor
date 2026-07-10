@@ -7,7 +7,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 | Phase | Title | Size | Status |
 | --- | --- | --- | --- |
 | 7 | Folder Sidebar / File Browser | XL | done |
-| 8 | Document Inspector + Character Inspector | M | pending |
+| 8 | Document Inspector + Character Inspector | M | done |
 | 9 | Edit/Format Command Parity Batch | M | pending |
 | 10 | Settings Completion (Syntax/Theme/Key Bindings/Snippets/Mode editors) | XL | pending |
 | 11 | Print Layout | M | pending |
@@ -39,7 +39,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 ---
 
-## Phase 8 — Document Inspector + Character Inspector (M) — **pending**
+## Phase 8 — Document Inspector + Character Inspector (M) — **done**
 
 **Goal:** Replace placeholder Document pane with upstream's sections; add Inspect Character popover.
 
@@ -50,7 +50,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 **Tests:** `tests/unicode-inspect.test.ts`; extend `e2e/document.spec.ts`.
 
-**Completion note:** —
+**Completion note:** Implemented as planned. UCD pipeline: `scripts/generate-ucd-data.ts` (`npm run resources:ucd`) builds `resources/ucd.json` (1.4 MB, Unicode 17.0.0 — 40,535 named code points + 20 algorithmic ranges + 346 blocks) from `.ucd-cache/`; `src/main/unicode/ucd.ts` does lazy lookup with Hangul-syllable name composition and CJK range names; `ucdHandlers.ts` serves `ucd:inspect` + `text:byte-count`. `DocumentMeta` gained `createdAt`/`modifiedAt` (set on open/save/revert/reinterpret). `DocumentInspector.tsx` replaces the placeholder with Document/Text Settings/Count/Character sections; counts are forced on while the pane is visible (`useEditorCounts` `requireAll` flag); single-grapheme detection in `src/shared/text/singleCharacter.ts`. `CharacterInspectorPopover.tsx` anchors at the selection via `coordsAtPos` (Text > Inspect Character, Alt+Ctrl+I). 13 unit tests + 2 e2e; full suites green (488 unit / 29 e2e).
 
 ---
 

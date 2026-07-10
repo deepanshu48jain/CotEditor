@@ -2,6 +2,10 @@ import { Cmd } from '@renderer/commands/commandIds'
 import { registerCommands } from '@renderer/commands/registry'
 import type { CommandState } from '@renderer/commands/registry'
 import { useInspectorStore, type InspectorTab } from '@renderer/app/stores/inspectorStore'
+import {
+  canInspectCharacter,
+  showCharacterInspector,
+} from '@renderer/panels/CharacterInspectorPopover'
 
 /**
  * View-menu commands driving the right-hand inspector (Swift:
@@ -31,6 +35,10 @@ export function registerInspectorCommands(): () => void {
     [Cmd.view.showWarningsInspector]: {
       run: () => useInspectorStore.getState().show('warnings'),
       state: () => paneState('warnings'),
+    },
+    [Cmd.text.inspectCharacter]: {
+      run: () => showCharacterInspector(),
+      isEnabled: () => canInspectCharacter(),
     },
   })
 }

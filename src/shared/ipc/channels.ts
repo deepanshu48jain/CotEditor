@@ -243,6 +243,20 @@ export type ReplacementsCreateResult =
   | { ok: true; name: string }
   | { ok: false; error: string }
 
+/** one Unicode scalar's Character Database details (Invoke.ucdInspect result rows) */
+export interface ScalarInfo {
+  char: string
+  codePoint: number
+  /** formatted 'U+0041' */
+  display: string
+  name: string
+  block: string
+  /** general category display name, e.g. 'Uppercase Letter' */
+  category: string
+  /** general category code, e.g. 'Lu' */
+  categoryCode: string
+}
+
 /** what a folder-browser row points at; symlinks/.lnk shortcuts carry their resolved kind */
 export type FolderEntryKind = 'file' | 'directory'
 

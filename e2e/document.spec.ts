@@ -95,6 +95,58 @@ test('line ending picker changes the document line ending', async () => {
   await app.close()
 })
 
+test('document inspector shows file info, counts, and character details', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  const editor = window.locator('.cm-content')
+  await editor.waitFor()
+  await editor.click()
+  await window.keyboard.type('Hello')
+
+  // open the inspector on the Document pane via the View menu
+  await window.getByRole('menuitem', { name: 'View', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Inspector' }).click()
+  await window.getByRole('menuitemcheckbox', { name: 'Document Inspector' }).click()
+
+  const inspector = window.getByRole('complementary', { name: 'Inspector' })
+  await expect(inspector).toBeVisible()
+  await expect(inspector).toContainText('Text Settings')
+  await expect(inspector).toContainText('utf-8')
+  await expect(inspector).toContainText('Not saved')
+  // live counts (all counts forced on while the Document pane is visible)
+  await expect(inspector).toContainText('Characters')
+  await expect(inspector.getByText('5', { exact: true }).first()).toBeVisible()
+
+  // select the H: the Character section shows its Unicode details
+  await window.keyboard.press('Control+a')
+  await window.keyboard.press('ArrowLeft')
+  await window.keyboard.press('Shift+ArrowRight')
+  await expect(inspector).toContainText('U+0048')
+  await expect(inspector).toContainText('LATIN CAPITAL LETTER H')
+  await expect(inspector).toContainText('Basic Latin')
+  await app.close()
+})
+
+test('Inspect Character opens the popover for the selection', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  const editor = window.locator('.cm-content')
+  await editor.waitFor()
+  await editor.click()
+  await window.keyboard.type('A')
+  await window.keyboard.press('Shift+ArrowLeft')
+
+  await window.getByRole('menuitem', { name: 'Text', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Inspect Character' }).click()
+
+  const popover = window.getByRole('dialog', { name: 'Character Inspector' })
+  await expect(popover).toBeVisible()
+  await expect(popover).toContainText('LATIN CAPITAL LETTER A')
+  await expect(popover).toContainText('U+0041')
+  await expect(popover).toContainText('Uppercase Letter')
+  await app.close()
+})
+
 test('closing a dirty document asks for confirmation (discard)', async () => {
   const app = await launchApp()
   const window = await app.firstWindow()

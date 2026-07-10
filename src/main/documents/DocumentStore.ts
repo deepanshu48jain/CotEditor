@@ -143,6 +143,8 @@ class DocumentStore {
       dirty: false,
       readOnly: false,
       fileSize: null,
+      createdAt: null,
+      modifiedAt: null,
       syntaxName: null,
     }
     this.records.set(meta.docId, { meta, windowId, savedByteLength: null, rawText: '' })
@@ -183,6 +185,8 @@ class DocumentStore {
       dirty: false,
       readOnly: await this.isReadOnly(path),
       fileSize: info.size,
+      createdAt: info.birthtimeMs || null,
+      modifiedAt: info.mtimeMs,
       syntaxName: null,
     }
     this.records.set(meta.docId, { meta, windowId, savedByteLength: buf.length, rawText })
@@ -231,11 +235,16 @@ class DocumentStore {
     meta.readOnly = false
     meta.fileSize = bytes.length
     record.savedByteLength = bytes.length
+    meta.modifiedAt = Date.now()
     // the on-disk text now carries a single, uniform line ending, so a fresh
     // scan of it reports no inconsistencies (matches CotEditor rescanning on save)
     record.rawText = denormalize(request.text, meta.lineEnding)
     // (re)watch the saved path and refresh the snapshot to the just-written mtime
     const written = await stat(path).catch(() => null)
+    if (written) {
+      meta.modifiedAt = written.mtimeMs
+      meta.createdAt = written.birthtimeMs || meta.createdAt
+    }
     fileWatcher.watch(meta.docId, path, {
       mtimeMs: written?.mtimeMs ?? Date.now(),
       size: written?.size ?? bytes.length,
@@ -269,6 +278,8 @@ class DocumentStore {
     meta.dirty = false
     meta.readOnly = await this.isReadOnly(meta.path)
     meta.fileSize = info.size
+    meta.createdAt = info.birthtimeMs || meta.createdAt
+    meta.modifiedAt = info.mtimeMs
     record.savedByteLength = buf.length
     record.rawText = rawText
     fileWatcher.watch(meta.docId, meta.path, { mtimeMs: info.mtimeMs, size: info.size })
@@ -312,6 +323,8 @@ class DocumentStore {
     meta.dirty = false
     meta.readOnly = await this.isReadOnly(meta.path)
     meta.fileSize = info.size
+    meta.createdAt = info.birthtimeMs || meta.createdAt
+    meta.modifiedAt = info.mtimeMs
     record.savedByteLength = buf.length
     record.rawText = rawText
     fileWatcher.watch(meta.docId, meta.path, { mtimeMs: info.mtimeMs, size: info.size })

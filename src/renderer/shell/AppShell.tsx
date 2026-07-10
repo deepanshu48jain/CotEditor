@@ -30,6 +30,7 @@ import { registerMultipleReplaceCommands } from '@renderer/app/multipleReplaceCo
 import { registerFileBrowserCommands } from '@renderer/app/fileBrowserCommands'
 import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
 import { EncodingChangeDialog } from '@renderer/panels/EncodingChangeDialog'
+import { CharacterInspectorHost } from '@renderer/panels/CharacterInspectorPopover'
 import { FindPanelHost } from '@renderer/find/FindPanelHost'
 import { MultipleReplacePanel } from '@renderer/find/MultipleReplacePanel'
 import { useSyntaxThemeStore } from '@renderer/app/stores/syntaxThemeStore'
@@ -74,12 +75,25 @@ function DocumentArea() {
 
   const session = activeDocId ? getSession(activeDocId) : null
   const meta = activeDocId ? (metas[activeDocId] ?? null) : null
-  const counts = useEditorCounts(session, selection)
-  const { highlightExtension, outline, getSyntax } = useSyntaxHighlighting(session, meta)
-
   const inspectorVisible = useInspectorStore((s) => s.visible)
   const inspectorTab = useInspectorStore((s) => s.tab)
   const setInspectorTab = useInspectorStore((s) => s.setTab)
+
+  // the Document inspector shows every count regardless of status-bar settings
+  const counts = useEditorCounts(
+    session,
+    selection,
+    inspectorVisible && inspectorTab === 'document',
+  )
+  const { highlightExtension, outline, getSyntax } = useSyntaxHighlighting(session, meta)
+
+  // primary-selection text for the inspector's Character section (capped:
+  // details only render for single graphemes, so long selections are irrelevant)
+  const mainRange = selection?.ranges[0]
+  const selectedText =
+    session && mainRange && mainRange.to > mainRange.from && mainRange.to - mainRange.from <= 64
+      ? session.doc.sliceString(mainRange.from, mainRange.to)
+      : ''
 
   // per-document detected indent style overlaid on the live global settings
   const overrideRef = useRef<DetectedIndentStyle | null>(null)
@@ -158,6 +172,8 @@ function DocumentArea() {
           items={outline}
           meta={meta}
           docId={meta.docId}
+          counts={counts}
+          selectedText={selectedText}
           activeTab={inspectorTab}
           onSelectTab={setInspectorTab}
           onSelectItem={jumpTo}
@@ -246,6 +262,7 @@ export function AppShell() {
       <MenuHost />
       <QuickActions open={quickActionsOpen} onClose={() => setQuickActionsOpen(false)} />
       <EncodingChangeDialog />
+      <CharacterInspectorHost />
       <FindPanelHost />
       <MultipleReplacePanel />
       <WindowChrome

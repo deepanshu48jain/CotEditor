@@ -63,7 +63,7 @@ Status values:
 | Light editor | Partial | Chrome/editor theme is in place; visual baseline approval is pending. |
 | Dark editor | Partial | Dark tokens and theme handling exist; visual baseline approval is pending. |
 | File browser | Implemented | Lazy sidebar tree with folder operations (create/rename/duplicate/Recycle-Bin delete), filter, hidden-file toggle, symlink/.lnk aliases, image preview, live external-change refresh. Open-in-new-window preference and visual baseline approval pending. |
-| Tools/inspector | Partial | Document, Outline, and Warnings inspector panes exist. |
+| Tools/inspector | Implemented | Document pane (file info, text settings, live counts, character details), Outline, and Warnings panes are all functional. Visual baseline approval pending. |
 | Vertical orientation | Partial | Setting/menu exists; full vertical text layout is not equivalent to Cocoa text system. |
 | Settings window | Partial | Multi-pane settings window exists. |
 | Toolbar/navigation/status bars | Partial | Main bars exist; toolbar customization and some live command states remain pending. |
@@ -78,7 +78,7 @@ Status values:
 | File browser filter and symlink/alias behavior | Implemented | Filter over loaded tree levels; NTFS symlinks/junctions and Explorer `.lnk` shortcuts resolve as aliases with target badges. |
 | Settings import/export stability | Implemented | Archive import/export added for this port. |
 | Default extension by syntax | Missing | Save dialog should consult syntax file mappings. |
-| Unicode 17 character inspector data | Partial | UCD inspect IPC exists; polished popover/window remains pending. |
+| Unicode 17 character inspector data | Implemented | Bundled UCD 17.0.0 table (names/blocks/categories, Hangul + CJK algorithmic names); Document-inspector Character section and Inspect Character popover consume it. |
 | Modern CSS color code editing | Missing | Needs color parser/editor command. |
 | Multiple replace TSV/JSON import polish | Partial | Multiple replace manager exists; TSV import and exact upstream edge cases need tests. |
 | Incompatible-character warning sorting/rescan | Partial | Warnings inspector exists; sorting/rescan parity needs verification. |

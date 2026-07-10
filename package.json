@@ -18,6 +18,7 @@
     "e2e": "playwright test",
     "resources": "tsx scripts/copy-cot-resources.ts && npm run resources:legacy",
     "resources:legacy": "tsx scripts/fetch-legacy-syntaxes.ts && tsx scripts/convert-legacy-yaml.ts",
+    "resources:ucd": "tsx scripts/generate-ucd-data.ts",
     "validate:syntaxes": "tsx scripts/validate-syntax-regexes.ts",
     "package": "electron-vite build && electron-builder --win"
   },

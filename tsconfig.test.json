@@ -27,6 +27,7 @@
     "src/shared/**/*",
     "src/main/documents/**/*",
     "src/main/userdata/**/*",
+    "src/main/unicode/**/*",
     "src/main/resources.ts"
   ]
 }

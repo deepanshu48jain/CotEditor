@@ -45,6 +45,10 @@ export interface DocumentMeta {
   readOnly: boolean
   /** on-disk size in bytes at last open/save */
   fileSize: number | null
+  /** file creation time (epoch ms) at last open/save, null for untitled */
+  createdAt: number | null
+  /** file modification time (epoch ms) at last open/save, null for untitled */
+  modifiedAt: number | null
   syntaxName: string | null
 }
 
