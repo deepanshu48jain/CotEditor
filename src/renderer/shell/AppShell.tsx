@@ -30,6 +30,7 @@ import { registerMultipleReplaceCommands } from '@renderer/app/multipleReplaceCo
 import { registerFileBrowserCommands } from '@renderer/app/fileBrowserCommands'
 import { registerSnippetCommands } from '@renderer/app/snippetCommands'
 import { registerPrintCommands } from '@renderer/app/printCommands'
+import { registerAutosavePusher, restoreSessionDocuments } from '@renderer/app/autosave'
 import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
 import { EncodingChangeDialog } from '@renderer/panels/EncodingChangeDialog'
 import { CharacterInspectorHost } from '@renderer/panels/CharacterInspectorPopover'
@@ -235,9 +236,14 @@ export function AppShell() {
       registerFileBrowserCommands(),
       registerSnippetCommands(),
       registerPrintCommands(),
+      registerAutosavePusher(),
     ]
     const disposeKeymap = installKeymap()
-    if (useDocStore.getState().docIds.length === 0) void newUntitledDocument()
+    // restore the previous session (files + autosaved buffers); fall back to
+    // a fresh untitled document when there is nothing to restore
+    void restoreSessionDocuments().then((restored) => {
+      if (!restored && useDocStore.getState().docIds.length === 0) void newUntitledDocument()
+    })
     const openQuickActions = () => setQuickActionsOpen(true)
     window.addEventListener('cot:show-quick-actions', openQuickActions)
     return () => {

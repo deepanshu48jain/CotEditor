@@ -1,6 +1,7 @@
-import { app, BrowserWindow, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { Push, type Appearance, type WindowState } from '@shared/ipc/channels'
+import { sessionStore } from './SessionStore'
 
 const MIN_OPACITY = 0.2
 
@@ -53,9 +54,24 @@ class WindowManager {
   }
 
   createDocumentWindow(): BrowserWindow {
+    // restore the last session's bounds when they still fit a display
+    const saved = sessionStore.load().bounds
+    const savedVisible =
+      saved !== null &&
+      screen.getAllDisplays().some((display) => {
+        const area = display.workArea
+        return (
+          saved.x < area.x + area.width &&
+          saved.x + saved.width > area.x &&
+          saved.y < area.y + area.height &&
+          saved.y + saved.height > area.y
+        )
+      })
+
     const win = new BrowserWindow({
-      width: 700,
-      height: 620,
+      width: savedVisible ? saved.width : 700,
+      height: savedVisible ? saved.height : 620,
+      ...(savedVisible ? { x: saved.x, y: saved.y } : {}),
       minWidth: 360,
       minHeight: 280,
       frame: false,
@@ -77,6 +93,13 @@ class WindowManager {
     win.once('ready-to-show', () => win.show())
 
     const push = () => this.pushState(win)
+    const rememberBounds = () => {
+      if (!win.isDestroyed() && !win.isMaximized() && !win.isFullScreen()) {
+        sessionStore.setBounds(win.getBounds())
+      }
+    }
+    win.on('resize', rememberBounds)
+    win.on('move', rememberBounds)
     win.on('maximize', push)
     win.on('unmaximize', push)
     win.on('blur', push)

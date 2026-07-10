@@ -65,6 +65,10 @@ export const Invoke = {
   docRevert: 'doc:revert',
   /** re-read a document from disk, discarding buffer changes (external-change "Update") */
   docReloadFromDisk: 'doc:reload-from-disk',
+  /** push the dirty buffer text for crash-safe autosave ({ docId, text }) */
+  docAutosave: 'doc:autosave',
+  /** documents to restore at launch: session files + autosaved buffers ( -> SessionRestoreItem[]) */
+  sessionPending: 'session:pending',
   docRecents: 'doc:recents',
   docClearRecents: 'doc:clear-recents',
   docShowInExplorer: 'doc:show-in-explorer',
@@ -281,6 +285,15 @@ export type ReplacementsWriteResult = { ok: true } | { ok: false; error: string 
 export type ReplacementsCreateResult =
   | { ok: true; name: string }
   | { ok: false; error: string }
+
+/** one document to restore at launch (Invoke.sessionPending result rows) */
+export interface SessionRestoreItem {
+  meta: DocumentMeta
+  /** the on-disk (or empty, for untitled) text the document record was created with */
+  text: string
+  /** unsaved buffer content recovered from autosave; apply over `text` and mark dirty */
+  autosaveText: string | null
+}
 
 /** where a syntax/theme comes from: bundled read-only, bundled with a user override, or user-created */
 export type UserDataOrigin = 'bundled' | 'customized' | 'user'

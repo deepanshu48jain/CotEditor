@@ -11,6 +11,10 @@ import {
 } from '@shared/documents/types'
 import { DocumentOpenError, documentStore } from '../documents/DocumentStore'
 import { recentFiles } from '../documents/RecentFiles'
+import { autosaveService, type AutosaveEntry } from '../documents/AutosaveService'
+import { sessionStore } from '../windows/SessionStore'
+import { settingsService } from '../userdata/SettingsService'
+import type { SessionRestoreItem } from '@shared/ipc/channels'
 
 export type CloseConfirmation = 'save' | 'cancel' | 'discard'
 
@@ -62,10 +66,90 @@ async function openGuarded(win: BrowserWindow, path: string): Promise<DocumentOp
   }
 }
 
+/** mirror the open saved documents into the session file (relaunch restore) */
+function syncSession(): void {
+  sessionStore.setFilePaths(documentStore.openFilePaths())
+}
+
+/** the launch restore runs once, for the first window that asks */
+let sessionRestoreConsumed = false
+
+/** build the launch restore list: session file paths + autosaved dirty buffers */
+async function pendingRestores(windowId: number): Promise<SessionRestoreItem[]> {
+  const items: SessionRestoreItem[] = []
+  const autosaves = autosaveService.pending()
+  const byPath = new Map(
+    autosaves
+      .filter(({ entry }) => entry.path !== null)
+      .map(({ docId, entry }) => [entry.path!.toLowerCase(), { docId, entry }]),
+  )
+
+  const keepsWindows = settingsService.get('quitAlwaysKeepsWindows')
+  const sessionPaths = keepsWindows ? sessionStore.load().filePaths : []
+  // files with an autosaved buffer restore even without the session setting
+  const restorePaths = new Set(sessionPaths.map((p) => p.toLowerCase()))
+  for (const key of byPath.keys()) restorePaths.add(key)
+  const orderedPaths = [
+    ...sessionPaths,
+    ...[...byPath.values()]
+      .map(({ entry }) => entry.path!)
+      .filter((p) => !sessionPaths.some((s) => s.toLowerCase() === p.toLowerCase())),
+  ]
+
+  for (const path of orderedPaths) {
+    try {
+      const result = await documentStore.openPath(windowId, path)
+      const autosave = byPath.get(path.toLowerCase())
+      items.push({
+        meta: result.meta,
+        text: result.text,
+        autosaveText: autosave ? autosave.entry.text : null,
+      })
+      if (autosave) autosaveService.clear(autosave.docId)
+    } catch {
+      // file vanished or unreadable: drop it from the session silently
+    }
+  }
+
+  // untitled autosaves become fresh untitled documents carrying their text
+  for (const { docId, entry } of autosaves) {
+    if (entry.path !== null) continue
+    const meta = documentStore.newUntitled(windowId)
+    items.push({ meta, text: '', autosaveText: entry.text })
+    autosaveService.clear(docId)
+  }
+
+  syncSession()
+  return items
+}
+
 export function registerDocumentHandlers(): void {
   ipcMain.handle(Invoke.docNew, (event) => {
     const win = senderWindow(event)
     return win ? documentStore.newUntitled(win.id) : null
+  })
+
+  ipcMain.handle(Invoke.sessionPending, async (event): Promise<SessionRestoreItem[]> => {
+    const win = senderWindow(event)
+    if (!win || sessionRestoreConsumed) return []
+    sessionRestoreConsumed = true
+    return pendingRestores(win.id)
+  })
+
+  ipcMain.handle(Invoke.docAutosave, (_event, payload) => {
+    const { docId, text } = payload as { docId: string; text: string }
+    const meta = documentStore.metaFor(docId)
+    if (!meta || !settingsService.get('enablesAutosaveInPlace')) return
+    const entry: AutosaveEntry = {
+      path: meta.path,
+      displayName: meta.displayName,
+      encoding: meta.encoding,
+      lineEnding: meta.lineEnding,
+      syntaxName: meta.syntaxName,
+      text,
+      savedAt: Date.now(),
+    }
+    autosaveService.record(docId, entry)
   })
 
   ipcMain.handle(Invoke.docOpenDialog, async (event): Promise<DocumentOpenResult[]> => {
@@ -88,15 +172,26 @@ export function registerDocumentHandlers(): void {
     const win = senderWindow(event)
     if (!win) return null
     const { path } = payload as { path: string }
-    return openGuarded(win, path)
+    const result = await openGuarded(win, path)
+    syncSession()
+    return result
   })
 
-  ipcMain.handle(Invoke.docSave, (_event, payload) =>
-    documentStore.save(payload as DocumentSaveRequest),
-  )
+  ipcMain.handle(Invoke.docSave, async (_event, payload) => {
+    const request = payload as DocumentSaveRequest
+    const result = await documentStore.save(request)
+    if (result.ok) {
+      autosaveService.clear(request.docId)
+      syncSession()
+    }
+    return result
+  })
 
   ipcMain.handle(Invoke.docClose, (_event, payload) => {
-    documentStore.close((payload as { docId: string }).docId)
+    const { docId } = payload as { docId: string }
+    documentStore.close(docId)
+    autosaveService.clear(docId)
+    syncSession()
   })
 
   ipcMain.handle(Invoke.docSetDirty, (_event, payload) => {
@@ -109,9 +204,11 @@ export function registerDocumentHandlers(): void {
     if (LINE_ENDINGS.has(lineEnding)) documentStore.setLineEnding(docId, lineEnding)
   })
 
-  ipcMain.handle(Invoke.docRevert, (_event, payload) =>
-    documentStore.revert((payload as { docId: string }).docId),
-  )
+  ipcMain.handle(Invoke.docRevert, (_event, payload) => {
+    const { docId } = payload as { docId: string }
+    autosaveService.clear(docId)
+    return documentStore.revert(docId)
+  })
 
   // external-change "Update": re-read from disk (same as revert, no confirmation)
   ipcMain.handle(Invoke.docReloadFromDisk, (_event, payload) =>

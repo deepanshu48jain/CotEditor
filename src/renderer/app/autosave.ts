@@ -1,0 +1,69 @@
+import { Invoke } from '@shared/ipc/channels'
+import type { SessionRestoreItem } from '@shared/ipc/channels'
+import { cotInvoke } from '@renderer/app/useWindowState'
+import { getSession, useDocStore } from '@renderer/app/stores/docStore'
+
+/**
+ * Renderer half of crash-safe autosave + launch session restore. A short
+ * cadence pushes the text of every dirty document to main, which persists it
+ * atomically (AutosaveService); the doc-version bookkeeping ensures a buffer
+ * is re-pushed only after it actually changed.
+ */
+
+const AUTOSAVE_INTERVAL_MS = 4000
+
+export function registerAutosavePusher(): () => void {
+  /** docId -> last session version pushed */
+  const pushed = new Map<string, number>()
+
+  const timer = window.setInterval(() => {
+    const { docIds, contentDirty, metaDirty } = useDocStore.getState()
+    for (const docId of docIds) {
+      if (!(contentDirty[docId] ?? false) && !(metaDirty[docId] ?? false)) {
+        pushed.delete(docId)
+        continue
+      }
+      const session = getSession(docId)
+      if (!session) continue
+      if (pushed.get(docId) === session.version) continue
+      pushed.set(docId, session.version)
+      void cotInvoke(Invoke.docAutosave, { docId, text: session.getText() })
+    }
+  }, AUTOSAVE_INTERVAL_MS)
+
+  return () => window.clearInterval(timer)
+}
+
+/** Push every dirty buffer once, right now (window close with keep-windows on). */
+export async function autosaveAllDirty(): Promise<void> {
+  const { docIds, contentDirty, metaDirty } = useDocStore.getState()
+  await Promise.all(
+    docIds
+      .filter((docId) => (contentDirty[docId] ?? false) || (metaDirty[docId] ?? false))
+      .map((docId) => {
+        const session = getSession(docId)
+        return session
+          ? cotInvoke(Invoke.docAutosave, { docId, text: session.getText() })
+          : Promise.resolve()
+      }),
+  )
+}
+
+/**
+ * Ask main for the launch restore list (session files + autosaved buffers)
+ * and materialize each as an open document. Buffers recovered from autosave
+ * replace the on-disk text and stay dirty.
+ *
+ * @returns true when at least one document was restored
+ */
+export async function restoreSessionDocuments(): Promise<boolean> {
+  const items = (await cotInvoke(Invoke.sessionPending)) as SessionRestoreItem[]
+  for (const item of items) {
+    useDocStore.getState().addDocument(item.meta, item.text)
+    if (item.autosaveText !== null && item.autosaveText !== item.text) {
+      // an edit (not markSaved) so the restored buffer reads as unsaved work
+      getSession(item.meta.docId)?.replaceAll(item.autosaveText)
+    }
+  }
+  return items.length > 0
+}

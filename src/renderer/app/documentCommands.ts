@@ -9,6 +9,8 @@ import { registerCommands } from '@renderer/commands/registry'
 import { registerDynamicMenu } from '@renderer/commands/resolveMenu'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { activeMeta, activeSession, getSession, isDocDirty, useDocStore } from '@renderer/app/stores/docStore'
+import { useSettingsStore } from '@renderer/app/stores/settingsStore'
+import { autosaveAllDirty } from '@renderer/app/autosave'
 import type { ResolvedMenuEntry } from '@renderer/ui/Menu/model'
 
 /** Phase 2: document lifecycle commands, line-ending menu, recents, safe close. */
@@ -94,8 +96,19 @@ async function revertActive(): Promise<void> {
   useDocStore.getState().markMetaDirty(meta.docId, false)
 }
 
-/** window close (traffic light, Alt+F4): resolve every dirty document first */
+/**
+ * Window close (traffic light, Alt+F4). With autosave-in-place and
+ * keep-windows on (the defaults, matching macOS behavior), quitting never
+ * prompts: dirty buffers are autosaved and restored on the next launch.
+ * Otherwise every dirty document is resolved with a save prompt first.
+ */
 async function handleWindowCloseRequest(): Promise<void> {
+  const settings = useSettingsStore.getState().settings
+  if (settings.quitAlwaysKeepsWindows && settings.enablesAutosaveInPlace) {
+    await autosaveAllDirty()
+    void cotInvoke(Invoke.winDestroy)
+    return
+  }
   const { docIds } = useDocStore.getState()
   for (const docId of [...docIds]) {
     useDocStore.getState().setActive(docId)

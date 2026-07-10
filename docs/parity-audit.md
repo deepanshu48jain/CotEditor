@@ -41,9 +41,9 @@ Status values:
 
 | Pane | Status | Notes |
 | --- | --- | --- |
-| General | Partial | Launch/document conflict settings are editable. Relaunch/session behavior still needs integration. |
+| General | Implemented | Launch/document conflict settings are editable; keep-windows relaunch restore and autosave-in-place are integrated. |
 | Appearance | Partial | Fonts, appearance, opacity, and theme settings are editable. Live per-document font application needs broad verification. |
-| Window | Partial | View/status bar options are editable and many already apply live. Window size persistence remains pending. |
+| Window | Implemented | View/status bar options apply live; window size/position persists and restores across launches. |
 | Edit | Partial | Indentation, trimming, comments, links, and brace/selection highlighting settings are editable. |
 | Format | Partial | Default line ending, encoding, syntax, hidden syntaxes, and character-count options are editable. |
 | Snippets | Implemented | Table editor with name/scope/shortcut/format; Insert Snippet menu and shortcut insertion with CURSOR/SELECTION variables. |

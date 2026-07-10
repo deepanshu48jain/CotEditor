@@ -118,6 +118,19 @@ interface DocumentRecord {
 class DocumentStore {
   private readonly records = new Map<string, DocumentRecord>()
 
+  /** absolute paths of all open saved documents, in open order (session persistence) */
+  openFilePaths(): string[] {
+    return [...this.records.values()]
+      .map((record) => record.meta.path)
+      .filter((path): path is string => path !== null)
+  }
+
+  /** meta of one open document, or null (autosave bookkeeping) */
+  metaFor(docId: string): DocumentMeta | null {
+    const record = this.records.get(docId)
+    return record ? { ...record.meta } : null
+  }
+
   constructor() {
     // the watcher is the sole source of external-change notifications
     fileWatcher.onChange((docId, kind) => void this.handleExternalChange(docId, kind))

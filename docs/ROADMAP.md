@@ -11,7 +11,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 | 9 | Edit/Format Command Parity Batch | M | done |
 | 10 | Settings Completion (Syntax/Theme/Key Bindings/Snippets/Mode editors) | XL | done |
 | 11 | Print Layout | M | done |
-| 12 | Autosave, Session Restore, Window Persistence | M | pending |
+| 12 | Autosave, Session Restore, Window Persistence | M | done |
 | 13 | Scripting Host + Script Console + `cot` CLI | L | pending |
 | 14 | Tree-sitter Highlighting | L | pending |
 | 15 | Windows Platform Integration & Distribution | M | pending |
@@ -102,16 +102,16 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 ---
 
-## Phase 12 — Autosave, Session Restore, Window Persistence (M) — **pending**
+## Phase 12 — Autosave, Session Restore, Window Persistence (M) — **done**
 
 **Work items:**
 - `src/main/documents/AutosaveService.ts`: debounced atomic writes of dirty buffers to `userData/Autosave/` + JSON sidecar (path/encoding/line-ending/syntax/selection).
 - `src/main/windows/SessionStore.ts`: window bounds, sidebar/inspector widths, tabs, active tab, split layout; restore per General setting; crash-restore prompt.
 - Reuse existing external-change conflict flow for autosave-vs-disk conflicts.
 
-**Tests:** `tests/autosave.test.ts`, `tests/session-store.test.ts`; `e2e/session.spec.ts` (relaunch).
+**Tests:** `tests/autosave-session.test.ts`; `e2e/session.spec.ts` (relaunch).
 
-**Completion note:** —
+**Completion note:** Implemented. `AutosaveService` persists dirty buffers atomically to `<userData>/Autosave/<docId>.json` (renderer pushes on a 4s cadence via `doc:autosave`, version-gated; cleared on save/revert/tab close). `SessionStore` writes `session.json` live (debounced): window bounds (restored when they still fit a display) and open file paths (synced on every open/save/close). Launch restore: `session:pending` opens session files + recovers autosaved buffers (path'd ones re-applied dirty over the on-disk text, untitled ones recreated), consumed once by the first window; AppShell falls back to a fresh untitled only when nothing restores. Matching upstream autosave-in-place semantics, window/app close with the default `quitAlwaysKeepsWindows` + `enablesAutosaveInPlace` no longer prompts — dirty work autosaves and restores next launch; tab close (Ctrl+W) still prompts. 5 unit + 2 relaunch e2e (533 unit / 37 e2e green).
 
 ---
 

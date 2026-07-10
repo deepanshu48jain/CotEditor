@@ -9,6 +9,7 @@ import { registerReplacementHandlers } from './ipc/replacementHandlers'
 import { registerFolderHandlers } from './ipc/folderHandlers'
 import { registerUcdHandlers } from './ipc/ucdHandlers'
 import { registerPrintHandlers } from './ipc/printHandlers'
+import { sessionStore } from './windows/SessionStore'
 
 app.disableHardwareAcceleration()
 app.commandLine.appendSwitch('disable-gpu')
@@ -38,4 +39,8 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   app.quit()
+})
+
+app.on('before-quit', () => {
+  sessionStore.flush()
 })
