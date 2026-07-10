@@ -16,10 +16,13 @@ interface TabBarProps {
 /** macOS-style window tab bar; shown via View > Show Tab Bar or when several tabs exist. */
 export function TabBar({ tabs, onSelect, onClose }: TabBarProps) {
   return (
-    <div className={styles.tabBar} data-testid="tab-bar">
+    <div className={styles.tabBar} data-testid="tab-bar" role="tablist" aria-label="Document Tabs">
       {tabs.map((tab) => (
         <div
           key={tab.id}
+          role="tab"
+          aria-selected={tab.active}
+          aria-label={tab.title}
           className={`${styles.tab} ${tab.active ? styles.active : ''}`}
           onClick={() => onSelect?.(tab.id)}
         >

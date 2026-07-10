@@ -33,22 +33,24 @@ describe('readFolderEntries', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('lists files and directories intermixed, sorted case-insensitively and numerically', async () => {
+  it('lists directories first, then files, sorted case-insensitively and numerically', async () => {
     writeFileSync(join(dir, 'beta.txt'), '')
     writeFileSync(join(dir, 'item10.txt'), '')
     writeFileSync(join(dir, 'item2.txt'), '')
     mkdirSync(join(dir, 'Alpha'))
+    mkdirSync(join(dir, 'zeta'))
     const result = await readFolderEntries(dir)
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.entries.map((e) => e.name)).toEqual([
       'Alpha',
+      'zeta',
       'beta.txt',
       'item2.txt',
       'item10.txt',
     ])
     expect(result.entries[0]?.kind).toBe('directory')
-    expect(result.entries[1]?.kind).toBe('file')
+    expect(result.entries[2]?.kind).toBe('file')
     expect(result.truncated).toBe(false)
   })
 

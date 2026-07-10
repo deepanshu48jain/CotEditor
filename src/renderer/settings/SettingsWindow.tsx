@@ -213,11 +213,14 @@ function SelectField<K extends keyof Settings, V extends string>({
   id,
   label,
   options,
+  labels,
 }: {
   settings: Settings
   id: K
   label: string
   options: readonly V[]
+  /** human titles per option value; falls back to the raw value */
+  labels?: Partial<Record<V, string>>
 }) {
   return (
     <label className={styles.fieldRow}>
@@ -225,7 +228,7 @@ function SelectField<K extends keyof Settings, V extends string>({
       <select value={String(settings[id])} onChange={(event) => setSetting(id, event.currentTarget.value as Settings[K])}>
         {options.map((option) => (
           <option key={option} value={option}>
-            {option}
+            {labels?.[option] ?? option}
           </option>
         ))}
       </select>
@@ -310,6 +313,11 @@ function GeneralPane({ settings }: { settings: Settings }) {
           id="noDocumentOnLaunchOption"
           label="When no document is open"
           options={['untitledDocument', 'openPanel', 'none']}
+          labels={{
+            untitledDocument: 'Create New Document',
+            openPanel: 'Show Open Dialog',
+            none: 'Do Nothing',
+          }}
         />
         <BoolField settings={settings} id="enablesAutosaveInPlace" label="Autosave documents in place" />
         <SelectField<keyof Settings, DocumentConflictOption>
@@ -317,6 +325,11 @@ function GeneralPane({ settings }: { settings: Settings }) {
           id="documentConflictOption"
           label="When file changes on disk"
           options={['ignore', 'notify', 'revert']}
+          labels={{
+            ignore: "Keep CotEditor's edition",
+            notify: 'Ask how to resolve',
+            revert: 'Update to modified edition',
+          }}
         />
         <BoolField settings={settings} id="suppressesInconsistentLineEndingAlert" label="Suppress inconsistent line ending alerts" />
       </Section>
@@ -344,6 +357,7 @@ function AppearancePane({ settings }: { settings: Settings }) {
           id="documentAppearance"
           label="Appearance"
           options={['system', 'light', 'dark']}
+          labels={{ system: 'Use System Setting', light: 'Light', dark: 'Dark' }}
         />
         <BoolField settings={settings} id="prefersOpaqueBarBackground" label="Use opaque bar backgrounds" />
         <NumberField settings={settings} id="windowAlpha" label="Window opacity" min={0.2} max={1} step={0.05} />
@@ -377,6 +391,7 @@ function WindowPane({ settings }: { settings: Settings }) {
           id="writingDirection"
           label="Writing direction"
           options={['ltr', 'rtl', 'vertical']}
+          labels={{ ltr: 'Left to Right', rtl: 'Right to Left', vertical: 'Vertical' }}
         />
         <NumberField settings={settings} id="overscrollRate" label="Overscroll" min={0} max={1} step={0.05} />
       </Section>
@@ -423,6 +438,7 @@ function FormatPane({ settings }: { settings: Settings }) {
           id="lineEnding"
           label="Default line ending"
           options={['lf', 'crlf', 'cr']}
+          labels={{ lf: 'LF — macOS / Unix', crlf: 'CRLF — Windows', cr: 'CR — Classic Mac OS' }}
         />
         <TextField settings={settings} id="encoding" label="Default encoding" />
         <BoolField settings={settings} id="saveUTF8BOM" label="Save UTF-8 with BOM" />
@@ -436,12 +452,27 @@ function FormatPane({ settings }: { settings: Settings }) {
           id="countUnit"
           label="Count unit"
           options={['graphemeCluster', 'unicodeScalar', 'utf16', 'byte']}
+          labels={{
+            graphemeCluster: 'Grapheme cluster',
+            unicodeScalar: 'Unicode scalar',
+            utf16: 'UTF-16',
+            byte: 'Byte',
+          }}
         />
         <SelectField<keyof Settings, UnicodeNormalizationForm>
           settings={settings}
           id="countNormalizationForm"
           label="Normalization"
           options={['nfd', 'nfc', 'nfkd', 'nfkc', 'nfkcCaseFold', 'modifiedNFD', 'modifiedNFC']}
+          labels={{
+            nfd: 'NFD',
+            nfc: 'NFC',
+            nfkd: 'NFKD',
+            nfkc: 'NFKC',
+            nfkcCaseFold: 'NFKC Casefold',
+            modifiedNFD: 'Modified NFD',
+            modifiedNFC: 'Modified NFC',
+          }}
         />
         <BoolField settings={settings} id="countNormalizes" label="Normalize before counting" />
         <BoolField settings={settings} id="countIgnoresNewlines" label="Ignore newlines" />
@@ -479,7 +510,21 @@ const PRINT_INFO_OPTIONS: PrintInfoType[] = [
   'pageNumber',
   'lastModifiedDate',
 ]
+const PRINT_INFO_LABELS: Record<PrintInfoType, string> = {
+  none: 'None',
+  syntaxName: 'Syntax Name',
+  documentName: 'Document Name',
+  filePath: 'File Path',
+  printDate: 'Print Date',
+  pageNumber: 'Page Number',
+  lastModifiedDate: 'Last Modified Date',
+}
 const ALIGN_OPTIONS: PrintAlignmentType[] = ['left', 'center', 'right']
+const ALIGN_LABELS: Record<PrintAlignmentType, string> = {
+  left: 'Left',
+  center: 'Center',
+  right: 'Right',
+}
 
 function PrintPane({ settings }: { settings: Settings }) {
   return (
@@ -489,14 +534,14 @@ function PrintPane({ settings }: { settings: Settings }) {
       <BoolField settings={settings} id="printsLineNumbers" label="Print line numbers" />
       <BoolField settings={settings} id="printsInvisibles" label="Print invisible characters" />
       <BoolField settings={settings} id="printHeaderAndFooter" label="Print header and footer" />
-      <SelectField<keyof Settings, PrintInfoType> settings={settings} id="primaryHeaderContent" label="Primary header" options={PRINT_INFO_OPTIONS} />
-      <SelectField<keyof Settings, PrintAlignmentType> settings={settings} id="primaryHeaderAlignment" label="Primary header alignment" options={ALIGN_OPTIONS} />
-      <SelectField<keyof Settings, PrintInfoType> settings={settings} id="secondaryHeaderContent" label="Secondary header" options={PRINT_INFO_OPTIONS} />
-      <SelectField<keyof Settings, PrintAlignmentType> settings={settings} id="secondaryHeaderAlignment" label="Secondary header alignment" options={ALIGN_OPTIONS} />
-      <SelectField<keyof Settings, PrintInfoType> settings={settings} id="primaryFooterContent" label="Primary footer" options={PRINT_INFO_OPTIONS} />
-      <SelectField<keyof Settings, PrintAlignmentType> settings={settings} id="primaryFooterAlignment" label="Primary footer alignment" options={ALIGN_OPTIONS} />
-      <SelectField<keyof Settings, PrintInfoType> settings={settings} id="secondaryFooterContent" label="Secondary footer" options={PRINT_INFO_OPTIONS} />
-      <SelectField<keyof Settings, PrintAlignmentType> settings={settings} id="secondaryFooterAlignment" label="Secondary footer alignment" options={ALIGN_OPTIONS} />
+      <SelectField<keyof Settings, PrintInfoType> settings={settings} id="primaryHeaderContent" label="Primary header" options={PRINT_INFO_OPTIONS} labels={PRINT_INFO_LABELS} />
+      <SelectField<keyof Settings, PrintAlignmentType> settings={settings} id="primaryHeaderAlignment" label="Primary header alignment" options={ALIGN_OPTIONS} labels={ALIGN_LABELS} />
+      <SelectField<keyof Settings, PrintInfoType> settings={settings} id="secondaryHeaderContent" label="Secondary header" options={PRINT_INFO_OPTIONS} labels={PRINT_INFO_LABELS} />
+      <SelectField<keyof Settings, PrintAlignmentType> settings={settings} id="secondaryHeaderAlignment" label="Secondary header alignment" options={ALIGN_OPTIONS} labels={ALIGN_LABELS} />
+      <SelectField<keyof Settings, PrintInfoType> settings={settings} id="primaryFooterContent" label="Primary footer" options={PRINT_INFO_OPTIONS} labels={PRINT_INFO_LABELS} />
+      <SelectField<keyof Settings, PrintAlignmentType> settings={settings} id="primaryFooterAlignment" label="Primary footer alignment" options={ALIGN_OPTIONS} labels={ALIGN_LABELS} />
+      <SelectField<keyof Settings, PrintInfoType> settings={settings} id="secondaryFooterContent" label="Secondary footer" options={PRINT_INFO_OPTIONS} labels={PRINT_INFO_LABELS} />
+      <SelectField<keyof Settings, PrintAlignmentType> settings={settings} id="secondaryFooterAlignment" label="Secondary footer alignment" options={ALIGN_OPTIONS} labels={ALIGN_LABELS} />
     </Section>
   )
 }

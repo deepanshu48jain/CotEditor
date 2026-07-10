@@ -92,11 +92,17 @@ async function classifyEntry(dir: string, name: string): Promise<FolderEntry | n
   return { name, path, kind: 'file', isAlias: false, aliasTarget: null, hidden }
 }
 
-/** Finder-style ordering: case-insensitive, numeric-aware, files and folders intermixed */
+/** case-insensitive, numeric-aware name ordering */
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
+/** CotEditor's file-browser ordering: folders first (aliases by target kind), then by name */
 export function sortEntries(entries: FolderEntry[]): FolderEntry[] {
-  return entries.sort((a, b) => collator.compare(a.name, b.name) || a.name.localeCompare(b.name))
+  return entries.sort(
+    (a, b) =>
+      Number(b.kind === 'directory') - Number(a.kind === 'directory') ||
+      collator.compare(a.name, b.name) ||
+      a.name.localeCompare(b.name),
+  )
 }
 
 /** List a directory's classified, sorted entries (no watch side effects). */
