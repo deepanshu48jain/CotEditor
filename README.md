@@ -109,8 +109,9 @@ open-source projects can use [SignPath's free OSS signing](https://signpath.org/
   equivalent of the Cocoa text system's vertical orientation.
 - Tree-sitter covers 25 languages (LaTeX, Makefile, and Markdown grammars are
   compiled from pinned sources by `npm run resources:treesitter:extra`;
-  Markdown combines the split block + inline grammars via injection). Files
-  above ~2 MB always use the regex engine.
+  Markdown combines the split block + inline grammars via injection). Editing
+  re-parses incrementally (`tree.edit`), so only a document's first parse
+  scales with its size; above ~10 MB the windowed regex engine takes over.
 - Print page-number header/footer fields render as a dash (not resolvable from
   the DOM).
 

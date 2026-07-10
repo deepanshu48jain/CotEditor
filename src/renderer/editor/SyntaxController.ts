@@ -3,6 +3,7 @@ import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import type { Syntax } from '@shared/syntax/model'
 import type { MergedHighlight, OutlineItem } from '@shared/syntax/highlightParser'
 import { treeSitterModuleFor, TREE_SITTER_INJECTIONS } from '@shared/syntax/treeSitter/languages'
+import type { ChangedRange } from '@shared/syntax/treeSitter/incremental'
 import { Invoke } from '@shared/ipc/channels'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { getSetting } from '@renderer/app/stores/settingsStore'
@@ -21,9 +22,12 @@ import type {
  * {@link syntaxViewPlugin}; it observes changes and (by default) dispatches
  * highlights into the bound view.
  *
- * Phase 3 does a full-document parse under {@link FULL_PARSE_CUTOFF}; above it,
- * if a viewport source is supplied, only the visible range (+margin) is parsed.
- * Scroll-driven re-parsing of large documents is deferred to a later phase.
+ * Documents under {@link FULL_PARSE_CUTOFF} are parsed whole; above it, if a
+ * viewport source is supplied, only the visible range (+margin) is classified
+ * and scrolling the primary pane re-schedules a refresh. The tree-sitter path
+ * re-parses incrementally: the worker keeps the previous tree and the
+ * controller ships the edit deltas since the last request (`tsPending`), so
+ * typing costs O(change) — only a document's first parse scales with its size.
  */
 
 const HIGHLIGHT_DEBOUNCE_MS = 50
@@ -32,12 +36,14 @@ const OUTLINE_DEBOUNCE_MS = 300
 const FULL_PARSE_CUTOFF = 1_000_000
 const VIEWPORT_MARGIN = 20_000
 /**
- * tree-sitter parses + classifies the whole document; the classify walk is
- * ~1.5 ms/KB, so above this size the regex engine (faster on large files, and
- * viewport-limited) takes over. Small-to-medium files — the common case —
- * stay on tree-sitter where it is both fast and more precise.
+ * Above this size the regex engine takes over. With incremental re-parsing
+ * (the worker keeps the tree; a keystroke re-parse is ~30× cheaper than a
+ * full one — ~340 ms at 10 MB, off the UI thread) and viewport-windowed
+ * classification, only a document's FIRST parse scales with its size
+ * (~0.5 s/MB). Beyond the cutoff — logs, dumps, minified bundles — the
+ * windowed regex engine is the better engine anyway.
  */
-const TREE_SITTER_CUTOFF = 2_000_000
+const TREE_SITTER_CUTOFF = 10_000_000
 
 /** grammar bytes cache (per renderer; shared by every document controller) */
 const grammarBytes = new Map<string, Promise<Uint8Array | null>>()
@@ -92,6 +98,10 @@ export class SyntaxController {
   private readonly sentGrammars = new Set<string>()
   /** edits accumulated since the in-flight highlight request, to map its spans forward */
   private highlightPending: ChangeDesc | null = null
+  /** edits accumulated since the last posted tree-sitter request (drives `tree.edit()`) */
+  private tsPending: ChangeDesc | null = null
+  /** module of the tree the worker has cached, or null when a full parse is needed */
+  private workerTreeModule: string | null = null
 
   private highlightTimer: ReturnType<typeof setTimeout> | null = null
   private outlineTimer: ReturnType<typeof setTimeout> | null = null
@@ -129,6 +139,7 @@ export class SyntaxController {
         // the tree-sitter engine could not handle this grammar: regex from now on
         if (this.lastTsModule !== null) failedModules.add(this.lastTsModule)
         this.highlightPending = null
+        this.workerTreeModule = null // the worker dropped its cached tree too
         this.scheduleHighlight(0)
         return
       }
@@ -197,13 +208,25 @@ export class SyntaxController {
     // Only the primary view drives re-parsing: sibling panes receive the same
     // edit mirrored through the session, so counting them would map the pending
     // spans through the same change more than once.
-    if (!update.docChanged || update.view !== this.primaryView) return
+    if (update.view !== this.primaryView) return
+    if (!update.docChanged) {
+      // scrolling a windowed (large) document: refresh spans for the new
+      // viewport — with the worker's cached tree this is parse-free
+      if (update.viewportChanged && update.state.doc.length > FULL_PARSE_CUTOFF) {
+        this.scheduleHighlight()
+      }
+      return
+    }
     if (this.pendingHighlightSeq !== null) {
       this.highlightPending =
         this.highlightPending === null
           ? update.changes.desc
           : this.highlightPending.composeDesc(update.changes.desc)
     }
+    this.tsPending =
+      this.tsPending === null
+        ? update.changes.desc
+        : this.tsPending.composeDesc(update.changes.desc)
     this.scheduleHighlight()
     this.scheduleOutline()
   }
@@ -242,6 +265,8 @@ export class SyntaxController {
       // no syntax (e.g. Plain Text): clear any decorations
       this.pendingHighlightSeq = null
       this.highlightPending = null
+      this.tsPending = null
+      this.workerTreeModule = null
       this.deliverSpans([])
       return
     }
@@ -272,6 +297,12 @@ export class SyntaxController {
       void this.runTreeSitterHighlight(seq, module, text, from, to)
       return
     }
+    if (module === null || failedModules.has(module)) {
+      // no tree-sitter consumer for this syntax: stop accumulating deltas
+      // (the toggle/cutoff cases keep them — the cached tree stays reusable)
+      this.tsPending = null
+      this.workerTreeModule = null
+    }
 
     this.getWorker().postMessage({ seq, syntax, text, from, to } satisfies HighlightInMessage)
   }
@@ -284,6 +315,20 @@ export class SyntaxController {
     from: number,
     to: number,
   ): Promise<void> {
+    // Capture the edit deltas SYNCHRONOUSLY (before any await): they map the
+    // worker's cached text to this exact snapshot. `[]` = unchanged text
+    // (viewport refresh); `undefined` = no usable cache, full parse.
+    let edits: ChangedRange[] | undefined
+    if (this.workerTreeModule === module) {
+      const captured: ChangedRange[] = []
+      this.tsPending?.iterChangedRanges((fromA, toA, fromB, toB) => {
+        captured.push({ fromA, toA, fromB, toB })
+      })
+      edits = captured
+    }
+    this.tsPending = null
+    this.workerTreeModule = module
+
     const injectionModule = TREE_SITTER_INJECTIONS[module]?.module ?? null
     const needsCore = !this.sentCore
     const needsGrammar = !this.sentGrammars.has(module)
@@ -293,7 +338,12 @@ export class SyntaxController {
       needsGrammar ? fetchGrammar(module) : Promise.resolve(null),
       needsInjection ? fetchGrammar(injectionModule) : Promise.resolve(null),
     ])
-    if (seq !== this.pendingHighlightSeq) return // superseded while fetching
+    if (seq !== this.pendingHighlightSeq) {
+      // superseded while fetching: the captured edits never reach the worker,
+      // so its cached tree no longer lines up — force a full parse next time
+      this.workerTreeModule = null
+      return
+    }
     if (
       (needsCore && core === null) ||
       (needsGrammar && grammar === null) ||
@@ -301,6 +351,7 @@ export class SyntaxController {
     ) {
       // grammar not bundled after all: regex, permanently
       failedModules.add(module)
+      this.workerTreeModule = null
       this.scheduleHighlight(0)
       return
     }
@@ -315,6 +366,7 @@ export class SyntaxController {
       text,
       from,
       to,
+      ...(edits !== undefined ? { edits } : {}),
       ...(needsCore && core ? { coreWasm: core.buffer as ArrayBuffer } : {}),
       ...(needsGrammar && grammar ? { grammarWasm: grammar.buffer as ArrayBuffer } : {}),
       ...(needsInjection && injection ? { injectionWasm: injection.buffer as ArrayBuffer } : {}),

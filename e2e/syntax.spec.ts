@@ -56,6 +56,12 @@ test('tree-sitter highlights a JavaScript document', async () => {
   await expect(window.locator('.cm-cot-keywords').first()).toBeVisible({ timeout: 15_000 })
   await expect(window.locator('.cm-cot-strings').first()).toBeVisible()
   await expect(window.locator('.cm-cot-comments').first()).toBeVisible()
+
+  // typing after the first parse goes through the incremental (tree.edit) path
+  await editor.click()
+  await window.keyboard.press('End')
+  await window.keyboard.type('\nlet n = 3.14')
+  await expect(window.locator('.cm-cot-numbers').first()).toBeVisible({ timeout: 15_000 })
   await app.close()
 })
 
@@ -77,6 +83,12 @@ test('tree-sitter highlights Markdown with inline injection', async () => {
   await expect(window.locator('.cm-cot-attributes').first()).toBeVisible()
   await expect(window.locator('.cm-cot-commands').first()).toBeVisible()
   await expect(window.locator('.cm-cot-strings').first()).toBeVisible()
+
+  // typing after the first parse goes through the incremental (tree.edit) path
+  await editor.click()
+  await window.keyboard.press('Control+End')
+  await window.keyboard.type('\n\n---\n')
+  await expect(window.locator('.cm-cot-keywords').first()).toBeVisible({ timeout: 15_000 })
   await app.close()
 })
 

@@ -13,6 +13,11 @@ import {
   mergeInjectionSpans,
   type InjectionNode,
 } from '@shared/syntax/treeSitter/injection'
+import {
+  appliedLength,
+  computeTreeEdits,
+  type ChangedRange,
+} from '@shared/syntax/treeSitter/incremental'
 import { TREE_SITTER_INJECTIONS } from '@shared/syntax/treeSitter/languages'
 
 /**
@@ -63,6 +68,13 @@ export interface TreeSitterRequest {
   grammarWasm?: ArrayBuffer
   /** injected grammar's bytes (first request only), e.g. markdown_inline for markdown */
   injectionWasm?: ArrayBuffer
+  /**
+   * Changed ranges between the previous request's text and this one, for
+   * incremental re-parsing against the worker's cached tree. `[]` means the
+   * text is unchanged (viewport-only refresh: re-classify without parsing);
+   * `undefined` forces a fresh full parse.
+   */
+  edits?: ChangedRange[]
 }
 
 export type HighlightInMessage = HighlightRequest | OutlineRequest | TreeSitterRequest
@@ -114,6 +126,14 @@ let parserInit: Promise<void> | null = null
 const languages = new Map<string, Parser.Language>()
 let tsParser: Parser | null = null
 
+/**
+ * The previous request's tree and text, kept for incremental re-parsing
+ * (`tree.edit()` + parse-with-old-tree costs O(edit), not O(document)) and
+ * for parse-free re-classification when only the viewport moved. One entry —
+ * the worker serves a single document, which has one syntax at a time.
+ */
+let treeCache: { module: string; tree: Parser.Tree; text: string } | null = null
+
 async function ensureEngine(coreWasm: ArrayBuffer | undefined): Promise<Parser> {
   if (tsParser) return tsParser
   parserInit ??= Parser.init(
@@ -122,6 +142,35 @@ async function ensureEngine(coreWasm: ArrayBuffer | undefined): Promise<Parser> 
   await parserInit
   tsParser = new Parser()
   return tsParser
+}
+
+/** parse the request's text: incrementally against the cache when possible */
+function parseWithCache(parser: Parser, message: TreeSitterRequest): Parser.Tree {
+  const cached =
+    message.edits !== undefined &&
+    treeCache !== null &&
+    treeCache.module === message.module &&
+    appliedLength(treeCache.text.length, message.edits) === message.text.length
+      ? treeCache
+      : null
+
+  let tree: Parser.Tree
+  if (cached && message.edits!.length === 0) {
+    tree = cached.tree // text unchanged: viewport-only refresh
+  } else if (cached) {
+    for (const edit of computeTreeEdits(cached.text, message.text, message.edits!)) {
+      cached.tree.edit(edit)
+    }
+    tree = parser.parse(message.text, cached.tree)
+    if (!tree) throw new Error('parse failed')
+    cached.tree.delete()
+  } else {
+    tree = parser.parse(message.text)
+    if (!tree) throw new Error('parse failed')
+    if (treeCache !== null) treeCache.tree.delete()
+  }
+  treeCache = { module: message.module, tree, text: message.text }
+  return tree
 }
 
 async function runTreeSitter(message: TreeSitterRequest): Promise<HighlightReply> {
@@ -142,47 +191,51 @@ async function runTreeSitter(message: TreeSitterRequest): Promise<HighlightReply
       )
     }
     parser.setLanguage(language)
-    const tree = parser.parse(message.text)
-    if (!tree) throw new Error('parse failed')
+    const tree = parseWithCache(parser, message)
     const from = message.from ?? 0
     const to = message.to ?? message.text.length
-    try {
-      let spans = classifyTree(tree.walk() as unknown as ClassifyCursor, from, to, message.module)
-      if (injection) {
-        // second pass: re-parse each host node's text with the injected grammar
-        const inlineLanguage = languages.get(injection.module)!
-        const hosts = collectInjectionHosts(
-          tree.rootNode as unknown as InjectionNode,
-          injection,
-          message.text,
-          from,
-          to,
-        )
-        const injected: MergedHighlight[] = []
-        parser.setLanguage(inlineLanguage)
-        for (const host of hosts) {
-          const hostTree = parser.parse(host.text)
-          if (!hostTree) continue
-          try {
-            for (const span of classifyTree(
-              hostTree.walk() as unknown as ClassifyCursor,
-              0,
-              host.text.length,
-              injection.module,
-            )) {
-              injected.push({ from: span.from + host.start, to: span.to + host.start, type: span.type })
-            }
-          } finally {
-            hostTree.delete()
+    let spans = classifyTree(tree.walk() as unknown as ClassifyCursor, from, to, message.module)
+    if (injection) {
+      // second pass: re-parse each host node's text with the injected grammar
+      const inlineLanguage = languages.get(injection.module)!
+      const hosts = collectInjectionHosts(
+        tree.rootNode as unknown as InjectionNode,
+        injection,
+        message.text,
+        from,
+        to,
+      )
+      const injected: MergedHighlight[] = []
+      parser.setLanguage(inlineLanguage)
+      for (const host of hosts) {
+        const hostTree = parser.parse(host.text)
+        if (!hostTree) continue
+        try {
+          for (const span of classifyTree(
+            hostTree.walk() as unknown as ClassifyCursor,
+            0,
+            host.text.length,
+            injection.module,
+          )) {
+            injected.push({ from: span.from + host.start, to: span.to + host.start, type: span.type })
           }
+        } finally {
+          hostTree.delete()
         }
-        spans = mergeInjectionSpans(spans, injected)
       }
-      return { seq: message.seq, spans }
-    } finally {
-      tree.delete()
+      spans = mergeInjectionSpans(spans, injected)
     }
+    return { seq: message.seq, spans }
   } catch {
+    // drop the cache: after a failure its tree may not match the document
+    if (treeCache !== null) {
+      try {
+        treeCache.tree.delete()
+      } catch {
+        /* engine state is unknown after a failure */
+      }
+      treeCache = null
+    }
     return { seq: message.seq, spans: [], tsFailed: true }
   }
 }
