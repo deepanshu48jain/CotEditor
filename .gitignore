@@ -8,6 +8,7 @@ resources/themes/
 resources/SyntaxMap.json
 .legacy-syntax-cache/
 .ucd-cache/
+build/signing/
 *.tsbuildinfo
 *.local
 .DS_Store

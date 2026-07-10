@@ -50,6 +50,31 @@ function collectFileAssociations() {
   return [...byExt.values()]
 }
 
+/**
+ * Optional Authenticode signing. When build/signing/coteditor-selfsigned.pfx
+ * exists (created once by `npm run signing:cert`), the app executable, the
+ * uninstaller, and the installer are all signed with it. Free — no CA
+ * certificate needed; `npm run signing:trust` makes the signature fully
+ * trusted on this machine. A CA-issued certificate drops in via
+ * COTEDITOR_SIGN_PFX / COTEDITOR_SIGN_PASSWORD; COTEDITOR_SIGN_DISABLE=1
+ * skips signing entirely (e.g. offline builds, since timestamping needs
+ * network access).
+ */
+function signtoolOptions() {
+  if (process.env.COTEDITOR_SIGN_DISABLE === '1') return null
+  const certificateFile =
+    process.env.COTEDITOR_SIGN_PFX || join(__dirname, 'build', 'signing', 'coteditor-selfsigned.pfx')
+  if (!existsSync(certificateFile)) return null
+  return {
+    certificateFile,
+    certificatePassword: process.env.COTEDITOR_SIGN_PASSWORD || 'coteditor-local',
+    signingHashAlgorithms: ['sha256'],
+    rfc3161TimeStampServer: process.env.COTEDITOR_SIGN_TSA || 'http://timestamp.digicert.com',
+  }
+}
+
+const signing = signtoolOptions()
+
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId: 'com.coteditor.windows-port',
@@ -68,6 +93,7 @@ module.exports = {
   icon: 'build/icon.ico',
   win: {
     target: [{ target: 'nsis', arch: ['x64'] }],
+    ...(signing ? { signtoolOptions: signing } : {}),
   },
   fileAssociations: collectFileAssociations(),
   nsis: {

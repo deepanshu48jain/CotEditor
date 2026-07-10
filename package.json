@@ -23,7 +23,9 @@
     "benchmark": "tsx scripts/benchmark-large-file.ts",
     "validate:syntaxes": "tsx scripts/validate-syntax-regexes.ts",
     "resources:icon": "tsx scripts/generate-app-icon.ts",
-    "package": "electron-vite build && electron-builder --win --config electron-builder.config.cjs"
+    "package": "electron-vite build && electron-builder --win --config electron-builder.config.cjs",
+    "signing:cert": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-signing-cert.ps1",
+    "signing:trust": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/trust-signing-cert.ps1"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "^6.20.3",
