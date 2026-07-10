@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ALL_COMMAND_IDS } from '@renderer/commands/commandIds'
 import { COMMAND_TITLES } from '@renderer/commands/commandTitles'
-import { COMMAND_ACCELERATORS } from '@renderer/commands/menuSpec'
+import { effectiveAccelerator } from '@renderer/commands/keymap'
 import {
   executeCommand,
   isCommandEnabled,
@@ -30,7 +30,7 @@ export function QuickActions({ open, onClose }: QuickActionsProps) {
       .map((id) => ({
         id,
         title: COMMAND_TITLES[id] ?? id,
-        accelerator: COMMAND_ACCELERATORS[id],
+        accelerator: effectiveAccelerator(id),
       }))
       .filter((entry) => {
         if (needle === '') return true

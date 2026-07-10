@@ -9,7 +9,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 | 7 | Folder Sidebar / File Browser | XL | done |
 | 8 | Document Inspector + Character Inspector | M | done |
 | 9 | Edit/Format Command Parity Batch | M | done |
-| 10 | Settings Completion (Syntax/Theme/Key Bindings/Snippets/Mode editors) | XL | pending |
+| 10 | Settings Completion (Syntax/Theme/Key Bindings/Snippets/Mode editors) | XL | done |
 | 11 | Print Layout | M | pending |
 | 12 | Autosave, Session Restore, Window Persistence | M | pending |
 | 13 | Scripting Host + Script Console + `cot` CLI | L | pending |
@@ -72,7 +72,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 ---
 
-## Phase 10 — Settings Completion (XL) — **pending**
+## Phase 10 — Settings Completion (XL) — **done**
 
 **Goal:** All 14 Partial panes → complete.
 
@@ -84,9 +84,9 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 - **Mode pane**: per-file-kind behavior sets via extended `modeOptions.ts`.
 - Sweep remaining Partial rows in General/Window/Edit/Format panes (session bits → Phase 12).
 
-**Tests:** `tests/syntax-manager.test.ts`, `tests/keybinding-conflicts.test.ts`, `tests/snippet-format.test.ts`; `e2e/settings.spec.ts`.
+**Tests:** `tests/syntax-theme-manager.test.ts`, `tests/snippet-format.test.ts`; `e2e/settings.spec.ts`.
 
-**Completion note:** —
+**Completion note:** Implemented. **User-data CRUD**: `SyntaxManager`/`ThemeManager` gained user layers (`<userData>/Syntaxes|Themes/`) shadowing bundled files ("customized" origin; delete = restore), with save/delete/rename/duplicate/create/import/export IPC (`syntax:*`, `theme:*`) broadcasting `syntax:changed`/`theme:changed`; user file maps win in the syntax resolver; `syntaxThemeStore.refresh()` re-syncs all windows. **Theme editor** (`ThemeEditorPane`): full color wells incl. alpha sliders + system-color toggles, live debounced save, Use This Theme, list actions. **Syntax editor** (`SyntaxEditorPane`): per-term-type highlight rule tables with live ICU-regex validation (via `compileICURegex`), outline rules, completion list, file mapping, comment delimiters, kind, hide-from-menu toggle; edits raw package JSON preserving unknown fields. **Key bindings** (`KeyBindingsEditorPane`): recorder input, conflict + Windows-reserved detection, per-row/global restore; overrides persist in new `keyBindings` setting layered into keymap/menus/QuickActions via `effectiveAccelerator()`. **Snippets/File Drop**: proper `SnippetItem[]` schema, table editors, dynamic Insert Snippet menu (scope-filtered) with `<<<CURSOR>>>`/`<<<SELECTION>>>`, snippet shortcut listener, editor drop-insertion extension (`cm/fileDrop.ts` + `webUtils.getPathForFile` preload bridge, `<<<FILENAME>>>`-family variables incl. image dimensions). **Mode pane** (`ModePane`): General/Code bases + per-syntax overrides feeding the existing `resolveModeOptions`. 19 new unit tests + 4 e2e (520 unit / 35 e2e green).
 
 ---
 

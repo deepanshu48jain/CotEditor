@@ -20,7 +20,7 @@ Status values:
 | Area | Upstream target | Windows port status | Notes |
 | --- | --- | --- | --- |
 | CotEditor > About | About window with project info | Implemented | Uses an Electron message box with unofficial-port attribution. |
-| CotEditor > Settings | Multi-pane settings window | Partial | Panes exist and edit the shared settings schema. Advanced editors for syntax/theme/key binding internals remain partial. |
+| CotEditor > Settings | Multi-pane settings window | Implemented | All panes functional, including the Mode pane and the full syntax/theme/key-binding/snippet editors. |
 | File > New/Open/Save/Close/Revert | Document lifecycle | Partial | Core flow exists. Empty-document replacement, multi-open tab grouping, conflict polish, and default extension by syntax need more work. |
 | File > Open Recent | Recent documents | Implemented | Uses local recent-file manager and clear command. |
 | File > Share | macOS Share sheet | Windows-adapted | Copies the current file path and reports completion. |
@@ -46,13 +46,13 @@ Status values:
 | Window | Partial | View/status bar options are editable and many already apply live. Window size persistence remains pending. |
 | Edit | Partial | Indentation, trimming, comments, links, and brace/selection highlighting settings are editable. |
 | Format | Partial | Default line ending, encoding, syntax, hidden syntaxes, and character-count options are editable. |
-| Snippets | Partial | JSON editor persists snippet data. CotEditor-style insertion-format UI is pending. |
-| File Drop | Partial | JSON editor persists file-drop rules. Drag/drop insertion integration needs completion. |
+| Snippets | Implemented | Table editor with name/scope/shortcut/format; Insert Snippet menu and shortcut insertion with CURSOR/SELECTION variables. |
+| File Drop | Implemented | Table editor with extension/scope rules; editor drop-insertion with FILENAME/RELATIVE-PATH/IMAGEWIDTH-family variables. |
 | Print | Partial | Print options are editable. Dedicated print preview/layout is pending. |
 | Find | Partial | Find and folder-find options are editable. Folder find UI is missing. |
-| Key Bindings | Partial | Current default key bindings are visible. Editing/import/export is pending. |
-| Syntax | Partial | Defaults and hidden syntax list are editable. Full syntax definition editor/import remains pending. |
-| Theme | Partial | Theme names are editable. Full theme editor/import remains pending. |
+| Key Bindings | Implemented | Shortcut recorder per command with conflict/reserved detection and restore; overrides persist in settings and apply live to keymap/menus. |
+| Syntax | Implemented | Full definition editor (highlight rules with live regex validation, outlines, completion, file mapping, comments, kind), user copies over bundled with restore, hide toggle, import/export. |
+| Theme | Implemented | Full color editor with alpha/system toggles, duplicate/rename/delete/restore, import/export, live application. |
 | Multiple Replace | Partial | Selected definition and result font size are editable. Definition editor exists separately. |
 | Donation/About | Windows-adapted | Private build shows About/attribution instead of Store donation UI. |
 

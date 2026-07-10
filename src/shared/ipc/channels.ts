@@ -87,10 +87,43 @@ export const Invoke = {
   syntaxGet: 'syntax:get',
   /** resolve a syntax name for a document ({ filename?, firstLine? } -> string | null) */
   syntaxResolve: 'syntax:resolve',
+  /** list syntaxes with their origin ( -> SyntaxListItem[]) */
+  syntaxListDetailed: 'syntax:list-detailed',
+  /** raw package JSON files of a syntax for the editor ({ name } -> SyntaxFilesPayload | null) */
+  syntaxGetFiles: 'syntax:get-files',
+  /** write a user syntax package ({ name, files } -> UserDataWriteResult) */
+  syntaxSave: 'syntax:save',
+  /** delete a user syntax; deleting a customized bundled one restores it ({ name } -> UserDataWriteResult) */
+  syntaxDelete: 'syntax:delete',
+  /** rename a user syntax ({ name, newName } -> UserDataWriteResult) */
+  syntaxRename: 'syntax:rename',
+  /** create a new empty user syntax ( -> UserDataCreateResult) */
+  syntaxCreate: 'syntax:create',
+  /** duplicate any syntax into a user copy ({ name } -> UserDataCreateResult) */
+  syntaxDuplicate: 'syntax:duplicate',
+  /** export a syntax package to a user-picked file ({ name } -> UserDataWriteResult) */
+  syntaxExportDialog: 'syntax:export-dialog',
+  /** import a .cotsyntax (or legacy single JSON) via dialog ( -> UserDataCreateResult) */
+  syntaxImportDialog: 'syntax:import-dialog',
+
   /** list the bundled theme names */
   themeList: 'theme:list',
   /** fetch a raw .cottheme JSON string by name ({ name } -> string | null) */
   themeGet: 'theme:get',
+  /** list themes with their origin ( -> ThemeListItem[]) */
+  themeListDetailed: 'theme:list-detailed',
+  /** write a user theme ({ name, json } -> UserDataWriteResult) */
+  themeSave: 'theme:save',
+  /** delete a user theme; deleting a customized bundled one restores it ({ name } -> UserDataWriteResult) */
+  themeDelete: 'theme:delete',
+  /** rename a user theme ({ name, newName } -> UserDataWriteResult) */
+  themeRename: 'theme:rename',
+  /** duplicate any theme into a user copy ({ name } -> UserDataCreateResult) */
+  themeDuplicate: 'theme:duplicate',
+  /** export a theme to a user-picked file ({ name } -> UserDataWriteResult) */
+  themeExportDialog: 'theme:export-dialog',
+  /** import a .cottheme via dialog ( -> UserDataCreateResult) */
+  themeImportDialog: 'theme:import-dialog',
 
   /** list the saved multiple-replace definition names (-> string[]) */
   replacementsList: 'replacements:list',
@@ -148,6 +181,10 @@ export const Push = {
   folderDirChanged: 'folder:dir-changed',
   /** a folder was opened as this window's browsing root (dialog, CLI, drag) */
   folderOpened: 'folder:opened',
+  /** the syntax library changed (user save/delete/rename): re-fetch lists and open syntaxes */
+  syntaxesChanged: 'syntax:changed',
+  /** the theme library changed (user save/delete/rename): re-fetch lists and re-apply */
+  themesChanged: 'theme:changed',
 } as const
 
 /** payload of Push.docExternalUpdate: fresh on-disk contents to replace the buffer with */
@@ -242,6 +279,33 @@ export type ReplacementsWriteResult = { ok: true } | { ok: false; error: string 
 export type ReplacementsCreateResult =
   | { ok: true; name: string }
   | { ok: false; error: string }
+
+/** where a syntax/theme comes from: bundled read-only, bundled with a user override, or user-created */
+export type UserDataOrigin = 'bundled' | 'customized' | 'user'
+
+export interface SyntaxListItem {
+  name: string
+  kind: 'general' | 'code'
+  origin: UserDataOrigin
+}
+
+export interface ThemeListItem {
+  name: string
+  origin: UserDataOrigin
+}
+
+/** raw JSON documents of a .cotsyntax package, as edited by the syntax editor */
+export interface SyntaxFilesPayload {
+  info: string
+  edit?: string
+  completion?: string
+  highlights?: string
+  outlines?: string
+}
+
+export type UserDataWriteResult = { ok: true } | { ok: false; error: string }
+
+export type UserDataCreateResult = { ok: true; name: string } | { ok: false; error: string }
 
 /** one Unicode scalar's Character Database details (Invoke.ucdInspect result rows) */
 export interface ScalarInfo {

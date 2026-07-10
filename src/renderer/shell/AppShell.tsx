@@ -28,6 +28,7 @@ import { registerEncodingCommands } from '@renderer/app/encodingCommands'
 import { registerFindCommands } from '@renderer/app/findCommands'
 import { registerMultipleReplaceCommands } from '@renderer/app/multipleReplaceCommands'
 import { registerFileBrowserCommands } from '@renderer/app/fileBrowserCommands'
+import { registerSnippetCommands } from '@renderer/app/snippetCommands'
 import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
 import { EncodingChangeDialog } from '@renderer/panels/EncodingChangeDialog'
 import { CharacterInspectorHost } from '@renderer/panels/CharacterInspectorPopover'
@@ -231,6 +232,7 @@ export function AppShell() {
       registerFindCommands(),
       registerMultipleReplaceCommands(),
       registerFileBrowserCommands(),
+      registerSnippetCommands(),
     ]
     const disposeKeymap = installKeymap()
     if (useDocStore.getState().docIds.length === 0) void newUntitledDocument()

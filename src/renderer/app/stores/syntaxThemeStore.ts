@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { Syntax } from '@shared/syntax/model'
 import { parseTheme, themeToCssVars } from '@shared/theme/model'
-import { Invoke } from '@shared/ipc/channels'
+import { Invoke, Push } from '@shared/ipc/channels'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { getSetting, setSetting, useSettingsStore } from '@renderer/app/stores/settingsStore'
 import { useDocStore } from '@renderer/app/stores/docStore'
@@ -48,6 +48,8 @@ export interface SyntaxThemeStore {
   setDocumentSyntax(docId: string, name: string | null): void
   /** publish discovered name lists (additive; `init` also fills these) */
   setLists(syntaxNames: string[], themeNames: string[]): void
+  /** re-fetch the libraries after a user-data change and re-apply the theme */
+  refresh(): Promise<void>
 }
 
 function injectSyntaxCss(): void {
@@ -99,6 +101,13 @@ export const useSyntaxThemeStore = create<SyntaxThemeStore>((set, get) => ({
         void applyTheme(next)
       }
     })
+
+    // user-library edits from any window (settings editors) re-sync this one
+    const bridge = (
+      window as unknown as { cot?: { on: (ch: string, cb: (p: unknown) => void) => () => void } }
+    ).cot
+    bridge?.on(Push.syntaxesChanged, () => void get().refresh())
+    bridge?.on(Push.themesChanged, () => void get().refresh())
   },
 
   setActiveTheme: (name) => {
@@ -131,4 +140,14 @@ export const useSyntaxThemeStore = create<SyntaxThemeStore>((set, get) => ({
   },
 
   setLists: (syntaxNames, themeNames) => set({ syntaxNames, themeNames }),
+
+  refresh: async () => {
+    syntaxCache.clear()
+    const [syntaxNames, themeNames] = await Promise.all([
+      cotInvoke(Invoke.syntaxList) as Promise<string[]>,
+      cotInvoke(Invoke.themeList) as Promise<string[]>,
+    ])
+    set({ syntaxNames, themeNames })
+    await applyTheme(get().activeTheme)
+  },
 }))

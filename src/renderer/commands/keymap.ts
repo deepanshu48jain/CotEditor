@@ -1,9 +1,12 @@
 import { COMMAND_ACCELERATORS } from './menuSpec'
 import { executeCommand } from './registry'
+import { getSetting, useSettingsStore } from '@renderer/app/stores/settingsStore'
 
 /**
  * Resolves keyboard events against command accelerators (capture phase).
- * User overrides from KeyBindings/Shortcuts.json are layered in Phase 8.
+ * User overrides from the `keyBindings` setting (commandId -> accelerator,
+ * '' = shortcut removed) layer over the storyboard defaults, matching
+ * CotEditor's KeyBindings/Shortcuts.plist behavior.
  */
 
 const CODE_TO_KEY: Record<string, string> = {
@@ -50,27 +53,51 @@ export function acceleratorFromEvent(event: KeyboardEvent): string | null {
 
 let acceleratorIndex: Map<string, string> | null = null
 
+/** normalize modifier order to Ctrl,Alt,Shift */
+export function normalizeAccelerator(accel: string): string {
+  const pieces = accel.split('+')
+  const key = pieces[pieces.length - 1] ?? ''
+  const mods = new Set(pieces.slice(0, -1))
+  return [
+    mods.has('Ctrl') ? 'Ctrl' : null,
+    mods.has('Alt') ? 'Alt' : null,
+    mods.has('Shift') ? 'Shift' : null,
+    key,
+  ]
+    .filter(Boolean)
+    .join('+')
+}
+
+/** commandId -> accelerator with user overrides applied ('' removals map to undefined) */
+export function effectiveAccelerator(commandId: string): string | undefined {
+  const override = getSetting('keyBindings')[commandId]
+  if (override !== undefined) return override === '' ? undefined : override
+  return COMMAND_ACCELERATORS[commandId]
+}
+
+/** every commandId with an effective accelerator (defaults + user additions) */
+function effectiveEntries(): Array<[string, string]> {
+  const overrides = getSetting('keyBindings')
+  const entries = new Map<string, string>()
+  for (const [commandId, accel] of Object.entries(COMMAND_ACCELERATORS)) {
+    entries.set(commandId, accel)
+  }
+  for (const [commandId, accel] of Object.entries(overrides)) {
+    if (accel === '') entries.delete(commandId)
+    else entries.set(commandId, accel)
+  }
+  return [...entries]
+}
+
 function buildIndex(): Map<string, string> {
   const index = new Map<string, string>()
-  for (const [commandId, accel] of Object.entries(COMMAND_ACCELERATORS)) {
-    // normalize modifier order to Ctrl,Alt,Shift
-    const pieces = accel.split('+')
-    const key = pieces[pieces.length - 1] ?? ''
-    const mods = new Set(pieces.slice(0, -1))
-    const normalized = [
-      mods.has('Ctrl') ? 'Ctrl' : null,
-      mods.has('Alt') ? 'Alt' : null,
-      mods.has('Shift') ? 'Shift' : null,
-      key,
-    ]
-      .filter(Boolean)
-      .join('+')
-    index.set(normalized, commandId)
+  for (const [commandId, accel] of effectiveEntries()) {
+    index.set(normalizeAccelerator(accel), commandId)
   }
   return index
 }
 
-/** invalidate after user key-binding changes (Phase 8) */
+/** invalidate after user key-binding changes */
 export function invalidateKeymap(): void {
   acceleratorIndex = null
 }
@@ -99,5 +126,12 @@ export function installKeymap(): () => void {
     }
   }
   window.addEventListener('keydown', onKeyDown, { capture: true })
-  return () => window.removeEventListener('keydown', onKeyDown, { capture: true })
+  // user overrides changed (this window or another): rebuild the index
+  const unsubscribe = useSettingsStore.subscribe((state, previous) => {
+    if (state.settings.keyBindings !== previous.settings.keyBindings) invalidateKeymap()
+  })
+  return () => {
+    window.removeEventListener('keydown', onKeyDown, { capture: true })
+    unsubscribe()
+  }
 }

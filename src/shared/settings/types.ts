@@ -74,6 +74,17 @@ export interface Modes {
   syntaxes?: Record<string, Partial<ModeOptions>>
 }
 
+/** a text snippet insertable from the menu or by shortcut (Swift: Snippet) */
+export interface SnippetItem {
+  name: string
+  /** syntax name the snippet applies to; undefined = all */
+  scope?: string
+  /** accelerator string, e.g. 'Ctrl+Shift+1'; undefined = menu-only */
+  shortcut?: string
+  /** insertion text; <<<CURSOR>>> marks the caret, <<<SELECTION>>> wraps the selection */
+  format: string
+}
+
 /** an item of the file-drop insertion snippets (Swift: FileDropItem) */
 export interface FileDropItem {
   format: string
@@ -182,7 +193,7 @@ export interface Settings {
   hiddenSyntaxes: string[]
 
   // Snippets
-  snippets: Record<string, string>[]
+  snippets: SnippetItem[]
   fileDropArray: FileDropItem[]
 
   // Print
@@ -261,6 +272,8 @@ export interface Settings {
   selectedMultipleReplaceSettingName: string | null
   unicodeHistory: string[]
   regexPatternSortHistory: string[]
+  /** user shortcut overrides: commandId -> accelerator ('' removes the default) */
+  keyBindings: Record<string, string>
 
   // Hidden settings
   /** file size in bytes above which opening shows an alert */

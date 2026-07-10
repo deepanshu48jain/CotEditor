@@ -16,6 +16,11 @@ import type {
   UnicodeNormalizationForm,
   WritingDirection,
 } from '@shared/settings/types'
+import { ThemeEditorPane } from './ThemeEditorPane'
+import { KeyBindingsEditorPane } from './KeyBindingsEditorPane'
+import { FileDropEditorPane, SnippetsEditorPane } from './SnippetsEditorPane'
+import { ModePane } from './ModePane'
+import { SyntaxEditorPane } from './SyntaxEditorPane'
 import styles from './SettingsWindow.module.css'
 
 type PaneId =
@@ -23,6 +28,7 @@ type PaneId =
   | 'appearance'
   | 'window'
   | 'edit'
+  | 'mode'
   | 'format'
   | 'snippets'
   | 'fileDrop'
@@ -39,6 +45,7 @@ const PANES: Array<{ id: PaneId; title: string }> = [
   { id: 'appearance', title: 'Appearance' },
   { id: 'window', title: 'Window' },
   { id: 'edit', title: 'Edit' },
+  { id: 'mode', title: 'Mode' },
   { id: 'format', title: 'Format' },
   { id: 'snippets', title: 'Snippets' },
   { id: 'fileDrop', title: 'File Drop' },
@@ -91,6 +98,12 @@ function Pane({ pane, settings }: { pane: PaneId; settings: Settings }) {
       return <WindowPane settings={settings} />
     case 'edit':
       return <EditPane settings={settings} />
+    case 'mode':
+      return (
+        <Section title="Mode">
+          <ModePane />
+        </Section>
+      )
     case 'format':
       return <FormatPane settings={settings} />
     case 'snippets':
@@ -440,10 +453,10 @@ function FormatPane({ settings }: { settings: Settings }) {
   )
 }
 
-function SnippetsPane({ settings }: { settings: Settings }) {
+function SnippetsPane({ settings: _settings }: { settings: Settings }) {
   return (
     <Section title="Snippets">
-      <JsonField settings={settings} id="snippets" label="Snippet definitions" />
+      <SnippetsEditorPane />
     </Section>
   )
 }
@@ -452,7 +465,7 @@ function FileDropPane({ settings }: { settings: Settings }) {
   return (
     <Section title="File Drop">
       <BoolField settings={settings} id="fileBrowserShowsHiddenFiles" label="Show hidden files in file browser" />
-      <JsonField settings={settings} id="fileDropArray" label="Drop insertion rules" />
+      <FileDropEditorPane />
     </Section>
   )
 }
@@ -511,45 +524,34 @@ function FindPane({ settings }: { settings: Settings }) {
 }
 
 function KeyBindingsPane() {
-  const rows = useMemo(
-    () =>
-      Object.entries(COMMAND_ACCELERATORS)
-        .map(([id, accelerator]) => ({ id, title: COMMAND_TITLES[id] ?? id, accelerator }))
-        .sort((a, b) => a.title.localeCompare(b.title)),
-    [],
-  )
-
   return (
     <Section title="Key Bindings">
-      <div className={styles.table} role="table">
-        {rows.map((row) => (
-          <div key={row.id} className={styles.tableRow} role="row">
-            <span>{row.title}</span>
-            <code>{row.accelerator}</code>
-          </div>
-        ))}
-      </div>
+      <KeyBindingsEditorPane />
     </Section>
   )
 }
 
 function SyntaxPane({ settings }: { settings: Settings }) {
   return (
-    <Section title="Syntax">
-      <TextField settings={settings} id="syntax" label="Default syntax" />
-      <CsvField settings={settings} id="hiddenSyntaxes" label="Hidden syntaxes" />
-      <NumberField settings={settings} id="maximumRecentSyntaxCount" label="Recent syntax count" min={0} max={30} />
-    </Section>
+    <>
+      <Section title="Syntax">
+        <TextField settings={settings} id="syntax" label="Default syntax" />
+        <NumberField settings={settings} id="maximumRecentSyntaxCount" label="Recent syntax count" min={0} max={30} />
+      </Section>
+      <SyntaxEditorPane />
+    </>
   )
 }
 
 function ThemePane({ settings }: { settings: Settings }) {
   return (
-    <Section title="Theme">
-      <TextField settings={settings} id="theme" label="Default theme" />
-      <BoolField settings={settings} id="pinsThemeAppearance" label="Pin theme appearance" />
-      <TextField settings={settings} id="printTheme" label="Print theme" />
-    </Section>
+    <>
+      <Section title="Theme">
+        <BoolField settings={settings} id="pinsThemeAppearance" label="Pin theme appearance" />
+        <TextField settings={settings} id="printTheme" label="Print theme" />
+      </Section>
+      <ThemeEditorPane />
+    </>
   )
 }
 

@@ -25,6 +25,7 @@ import type { Syntax } from '@shared/syntax/model'
 import { Invoke } from '@shared/ipc/channels'
 import { useSettingsStore } from '@renderer/app/stores/settingsStore'
 import { useUiStore } from '@renderer/app/stores/uiStore'
+import { useDocStore } from '@renderer/app/stores/docStore'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { DocumentSession, syncAnnotation } from './DocumentSession'
 import { editorTheme } from './cm/editorTheme'
@@ -41,6 +42,7 @@ import { braceFlash } from './cm/braceFlash'
 import { instanceHighlight } from './cm/instanceHighlight'
 import { completionExtension } from './cm/completion'
 import { multiCursorSupport } from './cm/multiCursor'
+import { fileDropExtension } from './cm/fileDrop'
 import { findHighlightExtension } from '@renderer/find/findHighlightField'
 import { setActiveView, clearActiveView } from './activeView'
 import { registerPaneView, unregisterPaneView } from './splitStore'
@@ -349,6 +351,12 @@ export function buildPaneExtensions(options: PaneExtensionOptions): Extension[] 
     compartments.hanging.of(hangingIndentExt(settings)),
     compartments.overscroll.of(overscroll(settings.overscrollRate)),
     compartments.links.of(linksExt(settings, onOpenLink)),
+    // file-drop insertion reads settings/meta live; no compartment needed
+    fileDropExtension({
+      getItems: () => getSettings().fileDropArray,
+      getSyntaxName: () => useDocStore.getState().metas[session.docId]?.syntaxName ?? null,
+      getDocumentPath: () => useDocStore.getState().metas[session.docId]?.path ?? null,
+    }),
     options.highlightExtension ?? [],
     findHighlightExtension, // find-match decorations (inert until the finder dispatches)
     options.updateListener ? EditorView.updateListener.of(options.updateListener) : [],

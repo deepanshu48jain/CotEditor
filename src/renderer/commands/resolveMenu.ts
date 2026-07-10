@@ -2,7 +2,7 @@ import type { DynamicMenuId, MenuNode, TopLevelMenu } from './types'
 import type { ResolvedMenuEntry } from '@renderer/ui/Menu/model'
 import type { MenuBarMenu } from '@renderer/shell/MenuBar'
 import { COMMAND_TITLES } from './commandTitles'
-import { COMMAND_ACCELERATORS } from './menuSpec'
+import { effectiveAccelerator } from './keymap'
 import { commandHasState, commandState, executeCommand, isCommandEnabled } from './registry'
 
 /** Dynamic submenu providers (line endings, encodings, syntaxes, themes, ...) registered per phase. */
@@ -40,7 +40,7 @@ function resolveItem(command: string, titleOverride?: string): ResolvedMenuEntry
     kind: 'item',
     id: command,
     title: titleOverride ?? COMMAND_TITLES[command] ?? command,
-    accelerator: COMMAND_ACCELERATORS[command],
+    accelerator: effectiveAccelerator(command),
     enabled: isCommandEnabled(command),
     state: commandHasState(command) ? commandState(command) : undefined,
     onSelect: () => void executeCommand(command),

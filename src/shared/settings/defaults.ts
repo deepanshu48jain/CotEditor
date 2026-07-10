@@ -327,6 +327,7 @@ export const DEFAULT_SETTINGS: Settings = {
   selectedMultipleReplaceSettingName: null,
   unicodeHistory: [],
   regexPatternSortHistory: [],
+  keyBindings: {},
 
   // Hidden settings
   largeFileAlertThreshold: 200 * 1024 * 1024,
