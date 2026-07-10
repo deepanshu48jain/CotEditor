@@ -109,6 +109,21 @@ export const Invoke = {
   ucdInspect: 'ucd:inspect',
   /** byte length of a text in a target encoding ({ text, encoding } -> number | null if unencodable) */
   textByteCount: 'text:byte-count',
+
+  /** pick a folder via dialog and open it as this window's browsing root (-> FolderOpenResult | null) */
+  folderOpenDialog: 'folder:open-dialog',
+  /** open a specific folder path as this window's browsing root ({ path } -> FolderOpenResult | null) */
+  folderOpenPath: 'folder:open-path',
+  /** stop browsing (drops all folder watches for this window) */
+  folderClose: 'folder:close',
+  /** list a directory's entries, registering a live watch on it ({ path } -> FolderReadResult) */
+  folderReadDir: 'folder:read-dir',
+  /** drop the live watch of a collapsed directory ({ path }) */
+  folderUnwatchDir: 'folder:unwatch-dir',
+  /** file operation in the browsed folder ({ op, path, ... } -> FolderOpResult) */
+  folderFileOp: 'folder:file-op',
+  /** read an image file as a data URL for the preview pane ({ path } -> string | null) */
+  folderReadImage: 'folder:read-image',
 } as const
 
 /** main -> renderer */
@@ -129,6 +144,10 @@ export const Push = {
   docExternalConflict: 'doc:external-conflict',
   /** file changed on disk and the conflict policy is "ignore": a subtle indicator hook */
   docExternalChanged: 'doc:external-changed',
+  /** contents of a watched directory in the browsed folder changed: re-read it */
+  folderDirChanged: 'folder:dir-changed',
+  /** a folder was opened as this window's browsing root (dialog, CLI, drag) */
+  folderOpened: 'folder:opened',
 } as const
 
 /** payload of Push.docExternalUpdate: fresh on-disk contents to replace the buffer with */
@@ -223,3 +242,50 @@ export type ReplacementsWriteResult = { ok: true } | { ok: false; error: string 
 export type ReplacementsCreateResult =
   | { ok: true; name: string }
   | { ok: false; error: string }
+
+/** what a folder-browser row points at; symlinks/.lnk shortcuts carry their resolved kind */
+export type FolderEntryKind = 'file' | 'directory'
+
+export interface FolderEntry {
+  /** entry name as shown (with extension) */
+  name: string
+  /** absolute path of the entry itself (for symlinks/.lnk: the link file) */
+  path: string
+  kind: FolderEntryKind
+  /** true for NTFS symlinks/junctions and resolved .lnk shortcuts */
+  isAlias: boolean
+  /** absolute target path when isAlias (open/browse this instead) */
+  aliasTarget: string | null
+  /** dotfiles (hidden unless Show Hidden Files) */
+  hidden: boolean
+}
+
+export interface FolderOpenResult {
+  /** absolute root path of the browsed folder */
+  root: string
+  /** display name (folder base name) */
+  name: string
+}
+
+export type FolderReadResult =
+  | { ok: true; path: string; entries: FolderEntry[]; truncated: boolean }
+  | { ok: false; path: string; error: string }
+
+export type FolderFileOpRequest =
+  | { op: 'createFile'; dir: string }
+  | { op: 'createFolder'; dir: string }
+  | { op: 'rename'; path: string; newName: string }
+  | { op: 'duplicate'; path: string }
+  | { op: 'trash'; path: string }
+  | { op: 'reveal'; path: string }
+  | { op: 'copyPath'; path: string }
+
+export type FolderOpResult =
+  | { ok: true; path?: string }
+  | { ok: false; error: string }
+
+/** payload of Push.folderDirChanged */
+export interface FolderDirChangedPayload {
+  /** absolute path of the directory whose direct children changed */
+  dir: string
+}

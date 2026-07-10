@@ -6,6 +6,7 @@ import { registerDocumentHandlers } from './ipc/documentHandlers'
 import { registerEncodingHandlers } from './ipc/encodingHandlers'
 import { registerSyntaxHandlers } from './ipc/syntaxHandlers'
 import { registerReplacementHandlers } from './ipc/replacementHandlers'
+import { registerFolderHandlers } from './ipc/folderHandlers'
 
 app.disableHardwareAcceleration()
 app.commandLine.appendSwitch('disable-gpu')
@@ -22,6 +23,7 @@ app.whenReady().then(() => {
   registerEncodingHandlers()
   registerSyntaxHandlers()
   registerReplacementHandlers()
+  registerFolderHandlers()
 
   windowManager.createDocumentWindow()
 

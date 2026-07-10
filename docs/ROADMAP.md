@@ -1,0 +1,181 @@
+# CotEditor for Windows — Parity Roadmap (Phases 7–17)
+
+Target: full feature/UI/UX parity with upstream CotEditor 7.0.6 (+ tracked 7.1 items), Windows-adapted per `docs/parity-audit.md`.
+
+Workflow: phases execute in order, autonomously. After each phase: `npm run typecheck` + `npm test` green, relevant e2e extended, `docs/parity-audit.md` rows updated, one commit per phase (`Phase N: <summary>`), this file's status updated. This file is the durable state across context compaction — keep it current.
+
+| Phase | Title | Size | Status |
+| --- | --- | --- | --- |
+| 7 | Folder Sidebar / File Browser | XL | done |
+| 8 | Document Inspector + Character Inspector | M | pending |
+| 9 | Edit/Format Command Parity Batch | M | pending |
+| 10 | Settings Completion (Syntax/Theme/Key Bindings/Snippets/Mode editors) | XL | pending |
+| 11 | Print Layout | M | pending |
+| 12 | Autosave, Session Restore, Window Persistence | M | pending |
+| 13 | Scripting Host + Script Console + `cot` CLI | L | pending |
+| 14 | Tree-sitter Highlighting | L | pending |
+| 15 | Windows Platform Integration & Distribution | M | pending |
+| 16 | 7.1 Features + Help/About/What's New | M | pending |
+| 17 | Polish, Parity QA, Performance | L | pending |
+
+---
+
+## Phase 7 — Folder Sidebar / File Browser (XL) — **done**
+
+**Goal:** Left sidebar file browser matching upstream 5.0+: open folder, lazy tree, switch files, create/rename/duplicate/delete-to-Recycle-Bin, filter field, symlink/`.lnk` awareness, context menu with "Reveal in Explorer", image/binary preview.
+
+**Work items:**
+- Main: `src/main/documents/FolderService.ts` — lazy `readDir` (`fs.lstat`/`readlink`, `.lnk` via `shell.readShortcutLink`), file ops (create/rename/duplicate/move), `shell.trashItem` for delete.
+- Extend `src/main/documents/FileWatcher.ts`: per-expanded-directory watches (NOT recursive; add/remove as tree expands/collapses).
+- `src/main/ipc/folderHandlers.ts` (`folder:open/readdir/fileop`, push `folder:changed`) + preload bridge additions; `WindowManager.ts` optional `folderRoot`; File > Open Folder… (`openDirectory` dialog).
+- Renderer: `src/renderer/app/stores/fileBrowserStore.ts`; `src/renderer/shell/FileBrowser/` (FileBrowser, virtualized FileTree, FilterField, FileBrowserContextMenu via `ui/Menu`, FilePreview); mount left column in AppShell mirroring Inspector; View > Show/Hide Sidebar in `menuSpec.ts` + `src/renderer/app/fileBrowserCommands.ts`.
+- Open-from-tree routes through existing DocumentStore path; binary/image files → preview pane with "open anyway".
+
+**Tests:** `tests/folder-service.test.ts`; extend `tests/file-watcher.test.ts`; `e2e/file-browser.spec.ts` (open folder fixture, expand, open file, rename, filter).
+
+**Risks:** watcher churn (lazy watching), `.lnk` resolution failures (guard → plain file), huge dirs (cap ~10k entries).
+
+**Completion note:** Implemented as planned. `FolderService.ts` (lazy readDir, symlink/junction + `.lnk` classification, create/rename/duplicate/trash/reveal/copy-path ops, per-expanded-dir chokidar watches with debounced pushes, 10k entry cap), `folderHandlers.ts` IPC + window-close cleanup, `fileBrowserStore.ts` (flattened-row tree model, filter searches loaded levels, hidden-file toggle), `FileBrowser.tsx` (tree UI, inline rename with stem selection, context menu via ui/Menu, keyboard nav, width drag, image FilePreview via data-URL IPC), `File > Open Folder…` (Alt+Ctrl+O) + working Sidebar view commands, mounted left of tab bar/editor in AppShell. 14 unit tests (`tests/folder-service.test.ts`) + 6 e2e (`e2e/file-browser.spec.ts`); full suites green (475 unit / 27 e2e). Deferred to later phases: Find in Folder pane (16), drag-to-move rows, open-folder-in-new-window setting.
+
+---
+
+## Phase 8 — Document Inspector + Character Inspector (M) — **pending**
+
+**Goal:** Replace placeholder Document pane with upstream's sections; add Inspect Character popover.
+
+**Work items:**
+- `src/renderer/shell/Inspector/DocumentInspector.tsx`: **File** (created/modified/size/read-only/full path — extend `DocumentMeta` + DocumentStore with stat times), **Text Settings** (encoding+BOM, line endings, mode/syntax), **Count** (chars/lines/words/location/line/column, doc + selection — reuse `src/shared/text/counting.ts` + counter worker), **Character** (single-char selection → code points, name, block, category).
+- UCD data: compact name/block/category table via new `scripts/` generator into `src/shared/text/unicode/`; wire existing UCD-inspect IPC.
+- `src/renderer/panels/CharacterInspectorPopover.tsx` (ui/Popover, anchor via CM `coordsAtPos`); Edit > Inspect Character in menuSpec.
+
+**Tests:** `tests/unicode-inspect.test.ts`; extend `e2e/document.spec.ts`.
+
+**Completion note:** —
+
+---
+
+## Phase 9 — Edit/Format Command Parity Batch (M) — **pending**
+
+**Goal:** No dead menu items — close the command long-tail.
+
+**Work items:**
+- Unicode input panel (type by code point); Insert/Edit Color Code (`src/shared/text/colorCode.ts`: hex/rgb/hsl/oklch + picker popover).
+- Select Enclosing Symbols, Split Selection by Lines, Select Column Up/Down/Left/Right (`textCommands.ts` + `multiCursor.ts`).
+- Copy as Rich Text (highlighted HTML + theme colors via `navigator.clipboard.write`); Paste Exactly.
+- Allow/Prevent Editing (per-doc read-only flag + CM readOnly compartment + StatusBar padlock).
+- Editor opacity (background-alpha; spike transparent BrowserWindow vs snap, opaque fallback), ligatures toggle, RTL/LTR via CM `dir` (vertical CJK = documented limitation).
+- NEL/LS/PS line-ending menu items revealed on Alt.
+
+**Tests:** `tests/color-code.test.ts`; extend `tests/text-commands.test.ts`, `e2e/editor-behaviors.spec.ts`.
+
+**Completion note:** —
+
+---
+
+## Phase 10 — Settings Completion (XL) — **pending**
+
+**Goal:** All 14 Partial panes → complete.
+
+**Work items:**
+- **Syntax editor**: `src/renderer/settings/syntax/SyntaxEditor.tsx` — metadata, per-token highlight rule tables, outline rules + templates, completion list, file mapping, delimiters, live validation via `regexTranslate.ts`; extend `SyntaxManager.ts` (save/duplicate/delete/import/export, bundled read-only + customized badge + restore); import shim for upstream 7.0.6 split-JSON `.cotsyntax`.
+- **Theme editor**: all `.cottheme` color wells incl. current-line alpha, light/dark pairing, duplicate/rename/import/export, live preview.
+- **Key bindings editor**: full command tree, shortcut recorder, conflict detection, overrides via `SettingsService.ts`, restore defaults, reject Windows-reserved shortcuts.
+- **Snippets + File Drop**: table UIs with insertion variables (`<<<CURSOR>>>`, FILENAME, RELATIVE-PATH…); wire editor drop-insertion.
+- **Mode pane**: per-file-kind behavior sets via extended `modeOptions.ts`.
+- Sweep remaining Partial rows in General/Window/Edit/Format panes (session bits → Phase 12).
+
+**Tests:** `tests/syntax-manager.test.ts`, `tests/keybinding-conflicts.test.ts`, `tests/snippet-format.test.ts`; `e2e/settings.spec.ts`.
+
+**Completion note:** —
+
+---
+
+## Phase 11 — Print Layout (M) — **pending**
+
+**Goal:** Dedicated print rendering: line numbers, invisibles, theme/B&W, headers/footers, Print-pane options.
+
+**Work items:** hidden BrowserWindow + new `print.html` entry (multi-entry pattern in electron.vite config); static HTML from buffer + highlight spans; shared invisibles logic extracted from `cm/invisibles.ts`; headers/footers via `printToPDF` templates fallback if `@page` margin boxes fall short (spike early); `src/main/windows/PrintWindow.ts` + `ipc/printHandlers.ts`; rewire File > Print.
+
+**Tests:** `tests/print-render.test.ts` snapshots.
+
+**Completion note:** —
+
+---
+
+## Phase 12 — Autosave, Session Restore, Window Persistence (M) — **pending**
+
+**Work items:**
+- `src/main/documents/AutosaveService.ts`: debounced atomic writes of dirty buffers to `userData/Autosave/` + JSON sidecar (path/encoding/line-ending/syntax/selection).
+- `src/main/windows/SessionStore.ts`: window bounds, sidebar/inspector widths, tabs, active tab, split layout; restore per General setting; crash-restore prompt.
+- Reuse existing external-change conflict flow for autosave-vs-disk conflicts.
+
+**Tests:** `tests/autosave.test.ts`, `tests/session-store.test.ts`; `e2e/session.spec.ts` (relaunch).
+
+**Completion note:** —
+
+---
+
+## Phase 13 — Scripting Host + Script Console + `cot` CLI (L) — **pending**
+
+**Work items:**
+- `src/main/scripting/ScriptService.ts`: scan `%APPDATA%/CotEditor/Scripts` (subfolders → submenus), runner by ext/shebang (`.ps1`→`powershell -ExecutionPolicy Bypass -File`, `.py`, `.js`, `.bat/.cmd/.exe`), filename shortcut prefixes → Ctrl accelerators.
+- Script I/O conventions: `%%%{CotEditorXInput=…}%%%` / `%%%{CotEditorXOutput=…}%%%` + `CurrentLine`/`ReplaceCurrentLine`; stdin/stdout through document commands over IPC.
+- Dynamic Scripts menu in menuSpec; Open Scripts Folder; Reload Scripts; `src/renderer/panels/ScriptConsole.tsx` replacing stub (`phase1Commands.ts:108`).
+- **`cot` CLI**: `resources/cli/cot.js` + `cot.cmd`; single-instance lock + `second-instance` argv for opens; named pipe `\\.\pipe\coteditor-<user>` for `--wait` + stdin piping. Single-instance lands here (prereq for Phase 15).
+
+**Tests:** `tests/script-io.test.ts`, `tests/cot-cli.test.ts`; e2e pipe-open spec.
+
+**Completion note:** —
+
+---
+
+## Phase 14 — Tree-sitter Highlighting (L) — **pending**
+
+**Work items:**
+- `web-tree-sitter` WASM inside existing highlight worker — alternate span producer behind the interface `highlightField.ts` consumes; no CM restructuring.
+- `src/shared/syntax/treeSitter/engine.ts`; grammars + `highlights.scm` in `resources/tree-sitter/<lang>/` via `scripts/fetch-tree-sitter.ts` (pinned releases, lazy-load); capture-name → CotEditor token-type mapping (themes unchanged); incremental parsing via `tree.edit()`.
+- Same ~23 languages as upstream 7.0; regex engine as fallback; per-syntax `parser` field + Format-pane rollback toggle.
+
+**Tests:** `tests/tree-sitter-engine.test.ts` (span parity + incremental correctness, 3–4 languages); extend `e2e/syntax.spec.ts`; 5 MB benchmark script.
+
+**Completion note:** —
+
+---
+
+## Phase 15 — Windows Platform Integration & Distribution (M) — **pending**
+
+**Work items:**
+- electron-builder NSIS: per-user install, Start Menu, PATH entry for `cot`, original icon set (no upstream CC BY-NC-ND assets).
+- File associations generated from syntax extension maps (`scripts/generate-file-associations.ts` → `fileAssociations`), openable not default.
+- Explorer "Open with CotEditor" via NSIS HKCU registry keys, removed on uninstall.
+- `second-instance`/cold-start argv opens per General "new window vs tab"; jump list from `RecentFiles.ts`.
+
+**Tests:** vitest for association generator; packaged-build smoke; manual installer checklist. Code signing out of scope.
+
+**Completion note:** —
+
+---
+
+## Phase 16 — 7.1 Features + Help/About/What's New (M) — **pending**
+
+**Work items:**
+- **Find in Folder** (needs Phase 7): main-process `worker_threads` search honoring Find-pane folder options; decode via `EncodingDetector`; shared `textFind` matcher; streamed results → `src/renderer/find/FolderFindResults.tsx` grouped by file, click → open at range.
+- Document history back/forward toolbar buttons; Customize Syntax Menu (hidden syntaxes honored + manage UI); draft names from first content line; resizable settings window; drag-drop import of `.cotrpl`/theme/syntax onto settings lists.
+- What's New panel (once per version); proper About window; Help → coteditor.com/help + local "Windows port differences" page.
+
+**Tests:** `tests/folder-find.test.ts`, draft-name unit; `e2e/folder-find.spec.ts`.
+
+**Completion note:** —
+
+---
+
+## Phase 17 — Polish, Parity QA, Performance (L) — **pending**
+
+**Work items:**
+- Visual parity: Playwright `toHaveScreenshot` baselines (`e2e/visual.spec.ts`) for all coteditor.com screenshot surfaces; fix token/spacing/font deltas.
+- Shortcut audit: `scripts/audit-shortcuts.ts` (Cmd→Ctrl/Opt→Alt diff vs upstream, system-shortcut collisions); no-duplicate assertion in `tests/menu-spec.test.ts`.
+- Performance: 10 MB/100k-line benchmarks (open, highlight regex vs tree-sitter, find-all, folder-find); memory with many tabs + big folder.
+- Full menu walk e2e: every menuSpec leaf functional or intentionally disabled — zero stubs.
+- Accessibility/high-contrast pass; final `parity-audit.md` sweep; README (build/run/limitations).
+
+**Completion note:** —

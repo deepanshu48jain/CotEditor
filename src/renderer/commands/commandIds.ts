@@ -16,6 +16,7 @@ export const Cmd = {
     newWindow: 'file.newWindow',
     newTab: 'file.newTab',
     open: 'file.open',
+    openFolder: 'file.openFolder',
     // rendered inside the dynamic Open Recent submenu
     clearRecentDocuments: 'file.clearRecentDocuments',
     close: 'file.close',

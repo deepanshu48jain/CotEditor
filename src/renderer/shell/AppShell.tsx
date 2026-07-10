@@ -5,6 +5,7 @@ import { Toolbar } from './Toolbar'
 import { StatusBar } from './StatusBar'
 import { TabBar } from './TabBar'
 import { Inspector } from './Inspector/Inspector'
+import { FileBrowser, FilePreview } from './FileBrowser/FileBrowser'
 import { QuickActions } from './QuickActions'
 import { MenuHost, useMenuHost } from '@renderer/ui/Menu/MenuHost'
 import { MENU_SPEC } from '@renderer/commands/menuSpec'
@@ -26,6 +27,8 @@ import { registerExternalChangeHandler } from '@renderer/app/externalChangeHandl
 import { registerEncodingCommands } from '@renderer/app/encodingCommands'
 import { registerFindCommands } from '@renderer/app/findCommands'
 import { registerMultipleReplaceCommands } from '@renderer/app/multipleReplaceCommands'
+import { registerFileBrowserCommands } from '@renderer/app/fileBrowserCommands'
+import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
 import { EncodingChangeDialog } from '@renderer/panels/EncodingChangeDialog'
 import { FindPanelHost } from '@renderer/find/FindPanelHost'
 import { MultipleReplacePanel } from '@renderer/find/MultipleReplacePanel'
@@ -65,6 +68,7 @@ function DocumentArea() {
   const { openMenu } = useMenuHost()
   const activeDocId = useDocStore((s) => s.activeDocId)
   const metas = useDocStore((s) => s.metas)
+  const previewPath = useFileBrowserStore((s) => s.previewPath)
   const [selection, setSelection] = useState<EditorSelectionSnapshot | null>(null)
   const splitRef = useRef<SplitContainerHandle>(null)
 
@@ -104,6 +108,15 @@ function DocumentArea() {
   )
   const jumpTo = (range: [number, number]) =>
     splitRef.current?.selectRangeInFocused(range[0], range[1])
+
+  // an image selected in the file browser previews in place of the editor
+  if (previewPath) {
+    return (
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row' }}>
+        <FilePreview path={previewPath} />
+      </div>
+    )
+  }
 
   if (!session || !meta) return <div style={{ flex: 1 }} />
 
@@ -199,6 +212,7 @@ export function AppShell() {
       registerFormatViewCommands(),
       registerFindCommands(),
       registerMultipleReplaceCommands(),
+      registerFileBrowserCommands(),
     ]
     const disposeKeymap = installKeymap()
     if (useDocStore.getState().docIds.length === 0) void newUntitledDocument()
@@ -245,10 +259,22 @@ export function AppShell() {
           ) : null
         }
       >
-        {showTabBar || docIds.length > 1 ? (
-          <TabBar tabs={tabs} onSelect={setActive} onClose={(id) => void closeDocument(id)} />
-        ) : null}
-        <DocumentArea />
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row' }}>
+          <FileBrowser />
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+            {showTabBar || docIds.length > 1 ? (
+              <TabBar
+                tabs={tabs}
+                onSelect={(id) => {
+                  useFileBrowserStore.getState().setPreview(null)
+                  setActive(id)
+                }}
+                onClose={(id) => void closeDocument(id)}
+              />
+            ) : null}
+            <DocumentArea />
+          </div>
+        </div>
       </WindowChrome>
     </>
   )

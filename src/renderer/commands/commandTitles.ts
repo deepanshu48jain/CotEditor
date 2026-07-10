@@ -15,6 +15,7 @@ export const COMMAND_TITLES: Record<string, string> = {
   [Cmd.file.newWindow]: 'New Window',
   [Cmd.file.newTab]: 'New Tab',
   [Cmd.file.open]: 'Open…',
+  [Cmd.file.openFolder]: 'Open Folder…',
   [Cmd.file.clearRecentDocuments]: 'Clear Menu',
   [Cmd.file.close]: 'Close',
   [Cmd.file.save]: 'Save',

@@ -31,7 +31,7 @@ Status values:
 | Format > encoding/syntax/theme | Dynamic menus | Implemented | Uses syntax/theme managers and document metadata. |
 | Format > font controls | Font, antialias, ligatures | Partial | Settings exist; command surface is not fully wired to editor state. |
 | Format > writing direction | LTR/RTL/vertical | Partial | Settings and menu IDs exist; vertical writing remains a visual fallback. |
-| View > toolbar/sidebar/inspector | Chrome and side panes | Partial | Toolbar toggle, Quick Actions, inspector tabs, split editor, status/navigation toggles exist. File browser/folder finder are missing. |
+| View > toolbar/sidebar/inspector | Chrome and side panes | Partial | Toolbar toggle, Quick Actions, inspector tabs, split editor, status/navigation toggles, and the file-browser sidebar exist. Folder finder (Find in Folder) is still missing. |
 | Text menu | comments, indentation, line commands, transforms | Partial | Several pure text utilities exist; color code editing, snippets UI, character inspector UI, and advanced count window remain partial. |
 | Find menu | find/replace/multiple replace/outline/goto | Partial | Find/replace and multiple replace exist; folder find and some outline navigation polish remain. |
 | Window menu | window list and focus | Implemented | Lists document windows and focuses selected windows. |
@@ -62,7 +62,7 @@ Status values:
 | --- | --- | --- |
 | Light editor | Partial | Chrome/editor theme is in place; visual baseline approval is pending. |
 | Dark editor | Partial | Dark tokens and theme handling exist; visual baseline approval is pending. |
-| File browser | Missing | Needs sidebar model, folder operations, preview, filter, and open-in-new-window behavior. |
+| File browser | Implemented | Lazy sidebar tree with folder operations (create/rename/duplicate/Recycle-Bin delete), filter, hidden-file toggle, symlink/.lnk aliases, image preview, live external-change refresh. Open-in-new-window preference and visual baseline approval pending. |
 | Tools/inspector | Partial | Document, Outline, and Warnings inspector panes exist. |
 | Vertical orientation | Partial | Setting/menu exists; full vertical text layout is not equivalent to Cocoa text system. |
 | Settings window | Partial | Multi-pane settings window exists. |
@@ -75,7 +75,7 @@ Status values:
 | --- | --- | --- |
 | Tree-sitter-powered highlighting/outlines | Partial | Current parser/highlighting is custom and resource-backed. Tree-sitter integration is pending. |
 | Smarter syntax-specific indentation | Partial | Basic smart indent and detection exist. Full syntax-aware rules need expansion. |
-| File browser filter and symlink/alias behavior | Missing | Windows symlink handling should be adapted through filesystem APIs. |
+| File browser filter and symlink/alias behavior | Implemented | Filter over loaded tree levels; NTFS symlinks/junctions and Explorer `.lnk` shortcuts resolve as aliases with target badges. |
 | Settings import/export stability | Implemented | Archive import/export added for this port. |
 | Default extension by syntax | Missing | Save dialog should consult syntax file mappings. |
 | Unicode 17 character inspector data | Partial | UCD inspect IPC exists; polished popover/window remains pending. |
