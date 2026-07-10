@@ -21,7 +21,8 @@ Status values:
 | --- | --- | --- | --- |
 | CotEditor > About | About window with project info | Implemented | In-window About panel with version, attribution, and upstream links; What's New panel shows once per port version. |
 | CotEditor > Settings | Multi-pane settings window | Implemented | All panes functional, including the Mode pane and the full syntax/theme/key-binding/snippet editors. |
-| File > New/Open/Save/Close/Revert | Document lifecycle | Partial | Core flow exists. Empty-document replacement, multi-open tab grouping, conflict polish, and default extension by syntax need more work. |
+| File > New/Open/Save/Close/Revert | Document lifecycle | Implemented | Full lifecycle with tabbed multi-open, autosave/session restore, external-change conflict handling, and default-extension-by-syntax on save. |
+| File > Open Folder | Folder document | Implemented | Opens a folder into the file-browser sidebar. |
 | File > Open Recent | Recent documents | Implemented | Uses local recent-file manager and clear command. |
 | File > Share | macOS Share sheet | Windows-adapted | Copies the current file path and reports completion. |
 | File > Import/Export Settings | Settings archive transfer | Implemented | Uses `.cotsettings.json` JSON archive with validation. |
@@ -65,9 +66,9 @@ Status values:
 | File browser | Implemented | Lazy sidebar tree with folder operations (create/rename/duplicate/Recycle-Bin delete), filter, hidden-file toggle, symlink/.lnk aliases, image preview, live external-change refresh. Open-in-new-window preference and visual baseline approval pending. |
 | Tools/inspector | Implemented | Document pane (file info, text settings, live counts, character details), Outline, and Warnings panes are all functional. Visual baseline approval pending. |
 | Vertical orientation | Partial | Setting/menu exists; full vertical text layout is not equivalent to Cocoa text system. |
-| Settings window | Partial | Multi-pane settings window exists. |
-| Toolbar/navigation/status bars | Partial | Main bars exist; toolbar customization and some live command states remain pending. |
-| Tabs and split editor | Partial | Tabs and split editor exist; multi-open grouping needs polish. |
+| Settings window | Implemented | Nine-plus panes with full syntax/theme/key-binding/snippet/mode editors. |
+| Toolbar/navigation/status bars | Implemented | Toolbar (with document-history buttons), navigation bar, and status bar all functional; toolbar customization is a Windows-adapted no-op. |
+| Tabs and split editor | Implemented | Tabbed documents with draft names and horizontal/vertical split editors. |
 
 ## Recent Upstream 7.x Items To Track
 
@@ -77,7 +78,7 @@ Status values:
 | Smarter syntax-specific indentation | Partial | Basic smart indent and detection exist. Full syntax-aware rules need expansion. |
 | File browser filter and symlink/alias behavior | Implemented | Filter over loaded tree levels; NTFS symlinks/junctions and Explorer `.lnk` shortcuts resolve as aliases with target badges. |
 | Settings import/export stability | Implemented | Archive import/export added for this port. |
-| Default extension by syntax | Missing | Save dialog should consult syntax file mappings. |
+| Default extension by syntax | Implemented | The Save dialog leads with the active syntax's first mapped extension and file filter. |
 | Unicode 17 character inspector data | Implemented | Bundled UCD 17.0.0 table (names/blocks/categories, Hangul + CJK algorithmic names); Document-inspector Character section and Inspect Character popover consume it. |
 | Modern CSS color code editing | Implemented | Hex (3/4/6/8), rgb()/rgba(), hsl()/hsla() in comma and modern slash syntax; picker panel on Text > Edit Color Code…. Named keywords and oklch() not yet parsed. |
 | Multiple replace TSV/JSON import polish | Partial | Multiple replace manager exists; TSV import and exact upstream edge cases need tests. |

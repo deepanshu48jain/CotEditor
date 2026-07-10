@@ -31,8 +31,13 @@ const OUTLINE_DEBOUNCE_MS = 300
 /** above this UTF-16 length, restrict highlighting to the viewport (+margin) when available */
 const FULL_PARSE_CUTOFF = 1_000_000
 const VIEWPORT_MARGIN = 20_000
-/** tree-sitter parses the whole document; fall back to regex above this size */
-const TREE_SITTER_CUTOFF = 4_000_000
+/**
+ * tree-sitter parses + classifies the whole document; the classify walk is
+ * ~1.5 ms/KB, so above this size the regex engine (faster on large files, and
+ * viewport-limited) takes over. Small-to-medium files — the common case —
+ * stay on tree-sitter where it is both fast and more precise.
+ */
+const TREE_SITTER_CUTOFF = 2_000_000
 
 /** grammar bytes cache (per renderer; shared by every document controller) */
 const grammarBytes = new Map<string, Promise<Uint8Array | null>>()

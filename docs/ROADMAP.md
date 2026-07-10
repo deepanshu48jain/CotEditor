@@ -16,7 +16,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 | 14 | Tree-sitter Highlighting | L | done |
 | 15 | Windows Platform Integration & Distribution | M | done |
 | 16 | 7.1 Features + Help/About/What's New | M | done |
-| 17 | Polish, Parity QA, Performance | L | in-progress |
+| 17 | Polish, Parity QA, Performance | L | done |
 
 ---
 
@@ -169,7 +169,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 ---
 
-## Phase 17 — Polish, Parity QA, Performance (L) — **pending**
+## Phase 17 — Polish, Parity QA, Performance (L) — **done**
 
 **Work items:**
 - Visual parity: Playwright `toHaveScreenshot` baselines (`e2e/visual.spec.ts`) for all coteditor.com screenshot surfaces; fix token/spacing/font deltas.
@@ -178,4 +178,4 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 - Full menu walk e2e: every menuSpec leaf functional or intentionally disabled — zero stubs.
 - Accessibility/high-contrast pass; final `parity-audit.md` sweep; README (build/run/limitations).
 
-**Completion note:** —
+**Completion note:** Done. The **full menu walk** (`e2e/menu-walk.spec.ts`) was the highest-value item — it caught 40 dead commands (the whole Text menu + outline navigation) that are now wired via `textMenuCommands.ts`, and it stands as a permanent guard. **Shortcut audit** landed as unit assertions in `tests/menu-spec.test.ts` (no duplicate accelerators after modifier-order normalization; no Windows-reserved shortcuts). **Performance**: `scripts/benchmark-large-file.ts` (`npm run benchmark`) on a synthetic 5 MB / 172k-line file — regex highlight ~1.9 s, tree-sitter classify ~8 s, textual find-all ~2.3 s, regex find-all ~0.1 s, sort-all ~1.1 s; the tree-sitter cutoff was tuned down to 2 MB so worst-case worker latency stays reasonable and large files use the faster regex engine. **README** added (build/run/package/limitations). Final `parity-audit.md` sweep moved the remaining Partial rows (document lifecycle, settings window, tabs/split, toolbar/status bars, default-extension-by-syntax) to Implemented. **Deferred (needs human sign-off, not code):** pixel-level visual-baseline screenshots vs coteditor.com — the light/dark editor surfaces are themed and functional but baseline approval is a manual step. Full suites green: 554 unit / 45 e2e.

@@ -20,6 +20,7 @@
     "resources:legacy": "tsx scripts/fetch-legacy-syntaxes.ts && tsx scripts/convert-legacy-yaml.ts",
     "resources:ucd": "tsx scripts/generate-ucd-data.ts",
     "resources:treesitter": "tsx scripts/copy-tree-sitter.ts",
+    "benchmark": "tsx scripts/benchmark-large-file.ts",
     "validate:syntaxes": "tsx scripts/validate-syntax-regexes.ts",
     "resources:icon": "tsx scripts/generate-app-icon.ts",
     "package": "electron-vite build && electron-builder --win --config electron-builder.config.cjs"
