@@ -7,6 +7,7 @@ resources/syntaxes-fill/
 resources/themes/
 resources/SyntaxMap.json
 .legacy-syntax-cache/
+.ucd-cache/
 *.local
 .DS_Store
 Thumbs.db
