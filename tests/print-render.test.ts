@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest'
+import { buildPrintHtml, type PrintHtmlOptions } from '../src/shared/text/printHtml'
+
+const BASE: PrintHtmlOptions = {
+  text: 'const x = 1\nlet y = "two"',
+  documentName: 'sample.js',
+  filePath: 'C:\\proj\\sample.js',
+  syntaxName: 'JavaScript',
+  modifiedAt: null,
+  fontFamily: 'Consolas',
+  fontSize: 12,
+  lineHeight: 1.3,
+  printsLineNumbers: false,
+  printsInvisibles: false,
+  colors: null,
+  printsBackground: false,
+  printsHeaderAndFooter: false,
+  primaryHeader: 'documentName',
+  primaryHeaderAlignment: 'left',
+  secondaryHeader: 'none',
+  secondaryHeaderAlignment: 'right',
+  primaryFooter: 'none',
+  primaryFooterAlignment: 'center',
+  secondaryFooter: 'none',
+  secondaryFooterAlignment: 'center',
+  printDate: new Date(2026, 6, 10, 12, 0),
+}
+
+describe('buildPrintHtml', () => {
+  it('renders one row per line with escaped content', () => {
+    const html = buildPrintHtml({ ...BASE, text: 'a < b\n&amp;' })
+    expect(html).toContain('a &lt; b')
+    expect(html).toContain('&amp;amp;')
+    expect((html.match(/<tr>/g) ?? []).length).toBe(4) // thead + tfoot + 2 body rows
+  })
+
+  it('adds a line-number gutter when enabled', () => {
+    const html = buildPrintHtml({ ...BASE, printsLineNumbers: true })
+    expect(html).toContain('<td class="ln">1</td>')
+    expect(html).toContain('<td class="ln">2</td>')
+    expect(buildPrintHtml(BASE)).not.toContain('class="ln"')
+  })
+
+  it('substitutes invisible glyphs when enabled', () => {
+    const html = buildPrintHtml({ ...BASE, text: 'a b\tc', printsInvisibles: true })
+    expect(html).toContain('<i class="inv">·</i>')
+    expect(html).toContain('<i class="inv">→</i>')
+  })
+
+  it('colors spans from the theme and emits per-type CSS', () => {
+    const html = buildPrintHtml({
+      ...BASE,
+      colors: {
+        text: '#111111',
+        background: '#fefefe',
+        invisibles: '#cccccc',
+        syntax: { keywords: '#aa0000', strings: '#00aa00' },
+      },
+      spans: [
+        { from: 0, to: 5, type: 'keywords' }, // "const"
+        { from: 20, to: 25, type: 'strings' },
+      ],
+    })
+    expect(html).toContain('.s-keywords{color:#aa0000;}')
+    expect(html).toContain('<span class="s-keywords">const</span>')
+    expect(html).toContain('color: #111111')
+  })
+
+  it('prints black on white when colors are null even with spans', () => {
+    const html = buildPrintHtml({ ...BASE, spans: [{ from: 0, to: 5, type: 'keywords' }] })
+    expect(html).not.toContain('s-keywords')
+    expect(html).toContain('color: #000')
+  })
+
+  it('splits a span crossing a line boundary', () => {
+    const html = buildPrintHtml({
+      ...BASE,
+      text: 'abc\ndef',
+      colors: { text: '#000', background: '#fff', invisibles: '#ccc', syntax: { comments: '#888888' } },
+      spans: [{ from: 2, to: 6 }].map((s) => ({ ...s, type: 'comments' })),
+    })
+    // "c" on line 1 and "de" on line 2 both carry the span class
+    expect(html).toContain('<span class="s-comments">c</span>')
+    expect(html).toContain('<span class="s-comments">de</span>')
+  })
+
+  it('renders header/footer bands with document info when enabled', () => {
+    const html = buildPrintHtml({
+      ...BASE,
+      printsHeaderAndFooter: true,
+      primaryHeader: 'documentName',
+      primaryHeaderAlignment: 'left',
+      secondaryHeader: 'printDate',
+      secondaryHeaderAlignment: 'right',
+      primaryFooter: 'filePath',
+      primaryFooterAlignment: 'center',
+    })
+    expect(html).toContain('sample.js')
+    expect(html).toContain('Printed on')
+    expect(html).toContain('C:\\proj\\sample.js')
+    expect(html).toContain('<thead>')
+    expect(html).toContain('<tfoot>')
+  })
+
+  it('omits the bands when headers and footers are off', () => {
+    const html = buildPrintHtml(BASE)
+    expect(html).not.toContain('Printed on')
+  })
+})

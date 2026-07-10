@@ -201,6 +201,8 @@ export interface Settings {
   /** null = use the current editor theme */
   printTheme: string | null
   printBackground: boolean
+  printsLineNumbers: boolean
+  printsInvisibles: boolean
   printHeaderAndFooter: boolean
   primaryHeaderContent: PrintInfoType
   primaryHeaderAlignment: PrintAlignmentType

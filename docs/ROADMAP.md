@@ -10,7 +10,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 | 8 | Document Inspector + Character Inspector | M | done |
 | 9 | Edit/Format Command Parity Batch | M | done |
 | 10 | Settings Completion (Syntax/Theme/Key Bindings/Snippets/Mode editors) | XL | done |
-| 11 | Print Layout | M | pending |
+| 11 | Print Layout | M | done |
 | 12 | Autosave, Session Restore, Window Persistence | M | pending |
 | 13 | Scripting Host + Script Console + `cot` CLI | L | pending |
 | 14 | Tree-sitter Highlighting | L | pending |
@@ -90,7 +90,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 ---
 
-## Phase 11 — Print Layout (M) — **pending**
+## Phase 11 — Print Layout (M) — **done**
 
 **Goal:** Dedicated print rendering: line numbers, invisibles, theme/B&W, headers/footers, Print-pane options.
 
@@ -98,7 +98,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 **Tests:** `tests/print-render.test.ts` snapshots.
 
-**Completion note:** —
+**Completion note:** Implemented with a simpler architecture than planned: instead of a separate `print.html` renderer entry, the pure builder `src/shared/text/printHtml.ts` produces a complete static HTML document (single-table layout so Chromium repeats `<thead>`/`<tfoot>` header/footer bands per printed page; line-number gutter; invisible-glyph substitution; per-term-type theme colors from whole-document highlight spans read out of the CM `highlightField`; B&W mode). `printCommands.ts` collects options from the Print settings (new `printsLineNumbers`/`printsInvisibles` keys + pane checkboxes), resolves the print theme (named / active / Black-and-White), and `printHandlers.ts` loads the HTML into a hidden BrowserWindow → system print dialog. Page-number tokens render as a dash (not resolvable from the DOM) — documented divergence. 8 unit tests; 528 unit / smoke e2e green.
 
 ---
 

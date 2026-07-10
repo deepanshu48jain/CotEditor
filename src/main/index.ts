@@ -8,6 +8,7 @@ import { registerSyntaxHandlers } from './ipc/syntaxHandlers'
 import { registerReplacementHandlers } from './ipc/replacementHandlers'
 import { registerFolderHandlers } from './ipc/folderHandlers'
 import { registerUcdHandlers } from './ipc/ucdHandlers'
+import { registerPrintHandlers } from './ipc/printHandlers'
 
 app.disableHardwareAcceleration()
 app.commandLine.appendSwitch('disable-gpu')
@@ -26,6 +27,7 @@ app.whenReady().then(() => {
   registerReplacementHandlers()
   registerFolderHandlers()
   registerUcdHandlers()
+  registerPrintHandlers()
 
   windowManager.createDocumentWindow()
 

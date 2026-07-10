@@ -61,7 +61,7 @@ export function registerPhase1Commands(): () => void {
         ),
     },
     [Cmd.file.pageSetup]: { run: () => void cotInvoke(Invoke.appPageSetup) },
-    [Cmd.file.print]: { run: () => void cotInvoke(Invoke.appPrint) },
+    // Cmd.file.print is registered by printCommands.ts (dedicated print layout)
     [Cmd.window.minimize]: { run: () => void cotInvoke(Invoke.winMinimize) },
     [Cmd.window.zoom]: { run: () => void cotInvoke(Invoke.winToggleMaximize) },
     [Cmd.window.close]: { run: () => void cotInvoke(Invoke.winClose) },

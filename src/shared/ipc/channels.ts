@@ -42,6 +42,8 @@ export const Invoke = {
   appOpenSettings: 'app:open-settings',
   appShowMessage: 'app:show-message',
   appPrint: 'app:print',
+  /** print a renderer-built static print document ({ html, printBackground } -> boolean) */
+  appPrintHtml: 'app:print-html',
   appPageSetup: 'app:page-setup',
   clipboardReadText: 'clipboard:read-text',
   clipboardWrite: 'clipboard:write',

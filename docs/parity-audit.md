@@ -26,7 +26,7 @@ Status values:
 | File > Share | macOS Share sheet | Windows-adapted | Copies the current file path and reports completion. |
 | File > Import/Export Settings | Settings archive transfer | Implemented | Uses `.cotsettings.json` JSON archive with validation. |
 | File > Page Setup | Native page setup | Windows-adapted | Explains that page options live in the Windows print dialog. |
-| File > Print | Print current document/window | Partial | Command is wired to Electron printing. Dedicated print-layout document rendering is still pending. |
+| File > Print | Print current document/window | Implemented | Dedicated print layout: line numbers, invisibles, theme/B&W syntax colors, repeating header/footer bands with document info. Page numbers in bands unavailable (Windows divergence). |
 | Edit > standard editing | Undo/redo/cut/copy/paste/select | Implemented | Styled copy, Paste Exactly, Unicode code-point input panel, substitutions, and the Select submenu (line/word/enclosing symbols/column/split-by-lines) are wired. |
 | Format > encoding/syntax/theme | Dynamic menus | Implemented | Uses syntax/theme managers and document metadata. |
 | Format > font controls | Font, antialias, ligatures | Partial | Settings exist; command surface is not fully wired to editor state. |
@@ -48,7 +48,7 @@ Status values:
 | Format | Partial | Default line ending, encoding, syntax, hidden syntaxes, and character-count options are editable. |
 | Snippets | Implemented | Table editor with name/scope/shortcut/format; Insert Snippet menu and shortcut insertion with CURSOR/SELECTION variables. |
 | File Drop | Implemented | Table editor with extension/scope rules; editor drop-insertion with FILENAME/RELATIVE-PATH/IMAGEWIDTH-family variables. |
-| Print | Partial | Print options are editable. Dedicated print preview/layout is pending. |
+| Print | Implemented | Options (font size, background, line numbers, invisibles, header/footer content and alignment) drive the dedicated print layout. |
 | Find | Partial | Find and folder-find options are editable. Folder find UI is missing. |
 | Key Bindings | Implemented | Shortcut recorder per command with conflict/reserved detection and restore; overrides persist in settings and apply live to keymap/menus. |
 | Syntax | Implemented | Full definition editor (highlight rules with live regex validation, outlines, completion, file mapping, comments, kind), user copies over bundled with restore, hide toggle, import/export. |

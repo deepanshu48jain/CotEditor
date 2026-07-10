@@ -268,6 +268,8 @@ export const DEFAULT_SETTINGS: Settings = {
   printFontSize: 13,
   printTheme: null,
   printBackground: false,
+  printsLineNumbers: false,
+  printsInvisibles: false,
   printHeaderAndFooter: true,
   primaryHeaderContent: 'filePath',
   primaryHeaderAlignment: 'left',

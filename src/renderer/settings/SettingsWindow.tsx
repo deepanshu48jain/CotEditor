@@ -486,6 +486,8 @@ function PrintPane({ settings }: { settings: Settings }) {
     <Section title="Print">
       <NumberField settings={settings} id="printFontSize" label="Print font size" min={6} max={48} />
       <BoolField settings={settings} id="printBackground" label="Print background colors" />
+      <BoolField settings={settings} id="printsLineNumbers" label="Print line numbers" />
+      <BoolField settings={settings} id="printsInvisibles" label="Print invisible characters" />
       <BoolField settings={settings} id="printHeaderAndFooter" label="Print header and footer" />
       <SelectField<keyof Settings, PrintInfoType> settings={settings} id="primaryHeaderContent" label="Primary header" options={PRINT_INFO_OPTIONS} />
       <SelectField<keyof Settings, PrintAlignmentType> settings={settings} id="primaryHeaderAlignment" label="Primary header alignment" options={ALIGN_OPTIONS} />
