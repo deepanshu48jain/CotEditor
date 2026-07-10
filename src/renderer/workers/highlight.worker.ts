@@ -8,6 +8,12 @@ import type {
 } from '@shared/syntax/highlightParser'
 import type { Syntax } from '@shared/syntax/model'
 import { classifyTree, type ClassifyCursor } from '@shared/syntax/treeSitter/classify'
+import {
+  collectInjectionHosts,
+  mergeInjectionSpans,
+  type InjectionNode,
+} from '@shared/syntax/treeSitter/injection'
+import { TREE_SITTER_INJECTIONS } from '@shared/syntax/treeSitter/languages'
 
 /**
  * Module worker running the syntax parsers off the UI thread — the renderer
@@ -55,6 +61,8 @@ export interface TreeSitterRequest {
   to?: number
   coreWasm?: ArrayBuffer
   grammarWasm?: ArrayBuffer
+  /** injected grammar's bytes (first request only), e.g. markdown_inline for markdown */
+  injectionWasm?: ArrayBuffer
 }
 
 export type HighlightInMessage = HighlightRequest | OutlineRequest | TreeSitterRequest
@@ -125,15 +133,51 @@ async function runTreeSitter(message: TreeSitterRequest): Promise<HighlightReply
       language = await Parser.Language.load(new Uint8Array(message.grammarWasm))
       languages.set(message.module, language)
     }
+    const injection = TREE_SITTER_INJECTIONS[message.module]
+    if (injection && !languages.has(injection.module)) {
+      if (message.injectionWasm === undefined) throw new Error('injection grammar bytes missing')
+      languages.set(
+        injection.module,
+        await Parser.Language.load(new Uint8Array(message.injectionWasm)),
+      )
+    }
     parser.setLanguage(language)
     const tree = parser.parse(message.text)
     if (!tree) throw new Error('parse failed')
+    const from = message.from ?? 0
+    const to = message.to ?? message.text.length
     try {
-      const spans = classifyTree(
-        tree.walk() as unknown as ClassifyCursor,
-        message.from ?? 0,
-        message.to ?? message.text.length,
-      )
+      let spans = classifyTree(tree.walk() as unknown as ClassifyCursor, from, to, message.module)
+      if (injection) {
+        // second pass: re-parse each host node's text with the injected grammar
+        const inlineLanguage = languages.get(injection.module)!
+        const hosts = collectInjectionHosts(
+          tree.rootNode as unknown as InjectionNode,
+          injection,
+          message.text,
+          from,
+          to,
+        )
+        const injected: MergedHighlight[] = []
+        parser.setLanguage(inlineLanguage)
+        for (const host of hosts) {
+          const hostTree = parser.parse(host.text)
+          if (!hostTree) continue
+          try {
+            for (const span of classifyTree(
+              hostTree.walk() as unknown as ClassifyCursor,
+              0,
+              host.text.length,
+              injection.module,
+            )) {
+              injected.push({ from: span.from + host.start, to: span.to + host.start, type: span.type })
+            }
+          } finally {
+            hostTree.delete()
+          }
+        }
+        spans = mergeInjectionSpans(spans, injected)
+      }
       return { seq: message.seq, spans }
     } finally {
       tree.delete()

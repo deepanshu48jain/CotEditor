@@ -2,7 +2,7 @@ import type { ChangeDesc, Extension } from '@codemirror/state'
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import type { Syntax } from '@shared/syntax/model'
 import type { MergedHighlight, OutlineItem } from '@shared/syntax/highlightParser'
-import { treeSitterModuleFor } from '@shared/syntax/treeSitter/languages'
+import { treeSitterModuleFor, TREE_SITTER_INJECTIONS } from '@shared/syntax/treeSitter/languages'
 import { Invoke } from '@shared/ipc/channels'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { getSetting } from '@renderer/app/stores/settingsStore'
@@ -284,14 +284,21 @@ export class SyntaxController {
     from: number,
     to: number,
   ): Promise<void> {
+    const injectionModule = TREE_SITTER_INJECTIONS[module]?.module ?? null
     const needsCore = !this.sentCore
     const needsGrammar = !this.sentGrammars.has(module)
-    const [core, grammar] = await Promise.all([
+    const needsInjection = injectionModule !== null && !this.sentGrammars.has(injectionModule)
+    const [core, grammar, injection] = await Promise.all([
       needsCore ? fetchGrammar('core') : Promise.resolve(null),
       needsGrammar ? fetchGrammar(module) : Promise.resolve(null),
+      needsInjection ? fetchGrammar(injectionModule) : Promise.resolve(null),
     ])
     if (seq !== this.pendingHighlightSeq) return // superseded while fetching
-    if ((needsCore && core === null) || (needsGrammar && grammar === null)) {
+    if (
+      (needsCore && core === null) ||
+      (needsGrammar && grammar === null) ||
+      (needsInjection && injection === null)
+    ) {
       // grammar not bundled after all: regex, permanently
       failedModules.add(module)
       this.scheduleHighlight(0)
@@ -300,6 +307,7 @@ export class SyntaxController {
     this.lastTsModule = module
     if (needsCore) this.sentCore = true
     if (needsGrammar) this.sentGrammars.add(module)
+    if (needsInjection && injectionModule !== null) this.sentGrammars.add(injectionModule)
     this.getWorker().postMessage({
       seq,
       kind: 'tree-sitter',
@@ -309,6 +317,7 @@ export class SyntaxController {
       to,
       ...(needsCore && core ? { coreWasm: core.buffer as ArrayBuffer } : {}),
       ...(needsGrammar && grammar ? { grammarWasm: grammar.buffer as ArrayBuffer } : {}),
+      ...(needsInjection && injection ? { injectionWasm: injection.buffer as ArrayBuffer } : {}),
     } satisfies HighlightInMessage)
   }
 

@@ -15,7 +15,10 @@ export const TREE_SITTER_LANGUAGES: Record<string, string> = {
   JavaScript: 'javascript',
   JSON: 'json',
   Kotlin: 'kotlin',
+  LaTeX: 'latex',
   Lua: 'lua',
+  Makefile: 'make',
+  Markdown: 'markdown',
   PHP: 'php',
   Python: 'python',
   Ruby: 'ruby',
@@ -27,6 +30,38 @@ export const TREE_SITTER_LANGUAGES: Record<string, string> = {
   TypeScript: 'typescript',
   YAML: 'yaml',
 }
+
+/**
+ * Grammars whose highlighting needs a second, injected grammar: the host
+ * grammar parses the document structure and the injected one re-parses the
+ * content of `hostTypes` nodes (tree-sitter-markdown splits block and inline
+ * syntax into two grammars). Hosts directly inside `excludeParents` are
+ * skipped — e.g. heading content, which the block classifier already colors
+ * whole (matching the bundled regex syntax).
+ */
+export interface TreeSitterInjection {
+  /** grammar module re-parsing the host nodes' text */
+  module: string
+  /** node types whose text gets re-parsed */
+  hostTypes: string[]
+  /** parent node types whose hosts are skipped */
+  excludeParents: string[]
+}
+
+export const TREE_SITTER_INJECTIONS: Record<string, TreeSitterInjection> = {
+  markdown: {
+    module: 'markdown_inline',
+    hostTypes: ['inline'],
+    excludeParents: ['atx_heading', 'setext_heading'],
+  },
+}
+
+/**
+ * Modules NOT in the prebuilt `tree-sitter-wasms` npm package: these are
+ * compiled from pinned grammar sources by scripts/build-tree-sitter-extra.ts
+ * (Docker + emscripten). Their WASMs are committed in resources/tree-sitter/.
+ */
+export const SELF_BUILT_MODULES = new Set(['latex', 'make', 'markdown', 'markdown_inline'])
 
 /** the grammar module for a syntax name, or null when regex should be used */
 export function treeSitterModuleFor(syntaxName: string | null): string | null {

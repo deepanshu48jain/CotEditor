@@ -24,7 +24,7 @@ async function classify(module: string, source: string) {
   parser.setLanguage(await languageFor(module))
   const tree = parser.parse(source)!
   try {
-    return classifyTree(tree.walk() as unknown as ClassifyCursor, 0, source.length)
+    return classifyTree(tree.walk() as unknown as ClassifyCursor, 0, source.length, module)
   } finally {
     tree.delete()
   }
@@ -104,6 +104,33 @@ describe('classifyTree', () => {
     expect(windowSpans.length).toBeGreaterThan(0)
     expect(windowSpans.every((s) => s.from >= secondLine && s.to <= secondLine + 11)).toBe(true)
     expect(windowSpans.length).toBeLessThanOrEqual(windowed.length + 2)
+  })
+
+  it('classifies LaTeX commands, math, and comments (self-built grammar)', async () => {
+    const source =
+      '\\documentclass{article}\n% preamble\n\\begin{document}\nLet $x^2 + 1$ hold.\n\\textbf{Bold}\n\\end{document}\n'
+    const spans = await classify('latex', source)
+    const at = (text: string) => {
+      const from = source.indexOf(text)
+      return spans.find((s) => s.from <= from && s.to >= from + text.length)
+    }
+    expect(at('\\documentclass')?.type).toBe('commands')
+    expect(at('\\textbf')?.type).toBe('commands')
+    expect(at('% preamble')?.type).toBe('comments')
+    expect(at('$x^2 + 1$')?.type).toBe('values')
+  })
+
+  it('classifies Makefile targets, variables, and comments (self-built grammar)', async () => {
+    const source = '# build\nCC = gcc\n\nall: main.o\n\techo $(CC) $@\n\nifeq ($(CC),gcc)\nendif\n'
+    const spans = await classify('make', source)
+    const at = (text: string) => {
+      const from = source.indexOf(text)
+      return spans.find((s) => s.from <= from && s.to >= from + text.length)
+    }
+    expect(at('# build')?.type).toBe('comments')
+    expect(at('all')?.type).toBe('keywords') // target
+    expect(at('$(CC)')?.type).toBe('variables')
+    expect(at('ifeq')?.type).toBe('keywords')
   })
 
   it('has a bundled grammar for every mapped language', () => {

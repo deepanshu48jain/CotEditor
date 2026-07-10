@@ -52,6 +52,65 @@ const PARENT_CONTEXT_RULES: Array<[parent: RegExp, child: RegExp, type: SyntaxTe
   [/^(pair|keyword_argument|field|property)/i, /^(property_identifier|field_identifier|key|bare_key|quoted_key|flow_node)?$/i, 'attributes'],
 ]
 
+/**
+ * Grammar-specific rules, applied before the shared conventions and only for
+ * the named module — so e.g. markdown's `emphasis` cannot leak into another
+ * grammar that happens to reuse the node-type name. The term choices mirror
+ * the bundled regex syntaxes (LaTeX.cotsyntax, Makefile.cotsyntax,
+ * Markdown.cotsyntax) so `.cottheme` colors stay visually consistent.
+ */
+interface ModuleRules {
+  named?: Array<[RegExp, SyntaxTermType]>
+  parent?: Array<[parent: RegExp, child: RegExp, type: SyntaxTermType]>
+  /** anonymous tokens (KEYWORD_TOKEN handles plain alphabetic ones) */
+  anonymous?: Array<[RegExp, SyntaxTermType]>
+}
+
+const MODULE_RULES: Record<string, ModuleRules> = {
+  latex: {
+    // regex syntax: \commands -> commands, $...$ and \(..\)/\[..\] -> values,
+    // macro parameters #1 -> variables
+    named: [
+      [/^command_name$/, 'commands'],
+      [/^(inline_formula|displayed_equation)$/, 'values'],
+      [/^placeholder$/, 'variables'],
+    ],
+    anonymous: [[/^\\[a-zA-Z@]+\*?$/, 'commands']],
+  },
+  make: {
+    // regex syntax: targets -> keywords, $(...)/$@ style references -> variables
+    named: [[/^(variable_reference|automatic_variable|archive)$/, 'variables']],
+    parent: [[/^targets$/, /^word$/, 'keywords']],
+  },
+  markdown: {
+    // regex syntax: headings -> types, code blocks & front matter -> strings,
+    // rules/breaks -> keywords, HTML -> characters, link parts -> values/characters
+    named: [
+      [/^(atx_heading|setext_heading)$/, 'types'],
+      [/^(fenced_code_block|indented_code_block|minus_metadata|plus_metadata)$/, 'strings'],
+      [/^thematic_break$/, 'keywords'],
+      [/^html_block$/, 'characters'],
+      [/^link_label$/, 'values'],
+      [/^link_destination$/, 'characters'],
+    ],
+  },
+  markdown_inline: {
+    // regex syntax: **bold** -> commands, *italic* -> attributes, `code` ->
+    // strings, ~~strike~~ -> keywords, images -> numbers, links -> values,
+    // HTML tags & escapes -> characters
+    named: [
+      [/^strong_emphasis$/, 'commands'],
+      [/^emphasis$/, 'attributes'],
+      [/^code_span$/, 'strings'],
+      [/^strikethrough$/, 'keywords'],
+      [/^image$/, 'numbers'],
+      [/^(link_text|link_label|image_description)$/, 'values'],
+      [/^(link_destination|html_tag|backslash_escape)$/, 'characters'],
+      [/^(uri_autolink|email_autolink)$/, 'values'],
+    ],
+  },
+}
+
 /** anonymous alphabetic tokens ("if", "return", "class"…) are the keywords */
 const KEYWORD_TOKEN = /^[a-z_][a-z_0-9]*$/i
 /** anonymous tokens that are operators/punctuation get no color, like upstream */
@@ -59,7 +118,19 @@ const KEYWORD_TOKEN = /^[a-z_][a-z_0-9]*$/i
 const MAX_SPANS = 100_000
 
 /** priority for overlap resolution: outer strings/comments swallow inner tokens */
-function classifyNamed(type: string, parentType: string): SyntaxTermType | null {
+function classifyNamed(
+  type: string,
+  parentType: string,
+  moduleRules: ModuleRules | undefined,
+): SyntaxTermType | null {
+  if (moduleRules !== undefined) {
+    for (const [parentRe, childRe, term] of moduleRules.parent ?? []) {
+      if (parentRe.test(parentType) && childRe.test(type)) return term
+    }
+    for (const [re, term] of moduleRules.named ?? []) {
+      if (re.test(type)) return term
+    }
+  }
   for (const [parentRe, childRe, term] of PARENT_CONTEXT_RULES) {
     if (parentRe.test(parentType) && childRe.test(type)) return term
   }
@@ -78,9 +149,11 @@ export function classifyTree(
   cursor: ClassifyCursor,
   from: number,
   to: number,
+  module?: string,
 ): MergedHighlight[] {
   const spans: MergedHighlight[] = []
   const parents: string[] = ['']
+  const moduleRules = module !== undefined ? MODULE_RULES[module] : undefined
 
   const push = (start: number, end: number, type: SyntaxTermType) => {
     if (end <= from || start >= to || end <= start) return
@@ -98,7 +171,7 @@ export function classifyTree(
 
     if (cursor.endIndex > from && cursor.startIndex < to) {
       if (cursor.nodeIsNamed) {
-        const term = classifyNamed(type, parentType)
+        const term = classifyNamed(type, parentType, moduleRules)
         if (term !== null) {
           push(cursor.startIndex, cursor.endIndex, term)
           // strings/comments color their whole range; don't descend
@@ -109,6 +182,14 @@ export function classifyTree(
       } else if (KEYWORD_TOKEN.test(type)) {
         push(cursor.startIndex, cursor.endIndex, 'keywords')
         skipChildren = true
+      } else if (moduleRules?.anonymous !== undefined) {
+        for (const [re, term] of moduleRules.anonymous) {
+          if (re.test(type)) {
+            push(cursor.startIndex, cursor.endIndex, term)
+            skipChildren = true
+            break
+          }
+        }
       }
     } else if (cursor.endIndex <= from || cursor.startIndex >= to) {
       skipChildren = true // outside the requested window

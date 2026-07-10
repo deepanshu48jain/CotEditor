@@ -16,7 +16,7 @@ packaged with electron-builder (NSIS).
 ## Features
 
 - **Editor**: syntax highlighting for 70 bundled languages (regex engine, with
-  tree-sitter for 22 of them), 13 themes, split views, line numbers, invisibles,
+  tree-sitter for 25 of them), 13 themes, split views, line numbers, invisibles,
   page guide, indent guides, multi-cursor, smart indent, auto-pairs, brace
   matching, hanging indent, ligatures, RTL/LTR.
 - **File handling**: full encoding detection & conversion (BOM, IANA charsets),
@@ -107,9 +107,10 @@ open-source projects can use [SignPath's free OSS signing](https://signpath.org/
 - macOS Services, Insert-from-iPhone, and native Speech are omitted.
 - **Vertical CJK text layout** is a setting/menu stub only — CodeMirror 6 has no
   equivalent of the Cocoa text system's vertical orientation.
-- Tree-sitter covers 22 languages; LaTeX, Makefile, and Markdown have no
-  prebuilt grammar and use the regex engine. Files above ~2 MB always use the
-  regex engine.
+- Tree-sitter covers 25 languages (LaTeX, Makefile, and Markdown grammars are
+  compiled from pinned sources by `npm run resources:treesitter:extra`;
+  Markdown combines the split block + inline grammars via injection). Files
+  above ~2 MB always use the regex engine.
 - Print page-number header/footer fields render as a dash (not resolvable from
   the DOM).
 

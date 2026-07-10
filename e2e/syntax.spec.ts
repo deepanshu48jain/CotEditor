@@ -59,6 +59,27 @@ test('tree-sitter highlights a JavaScript document', async () => {
   await app.close()
 })
 
+test('tree-sitter highlights Markdown with inline injection', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  const editor = window.locator('.cm-content')
+  await editor.waitFor()
+  await editor.click()
+  await window.keyboard.type('# Title\n\nSome *emphasis* and **bold** and `code`.')
+
+  await window.getByRole('menuitem', { name: 'Format', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Syntax', exact: true }).hover()
+  await window.getByRole('menuitemcheckbox', { name: 'Markdown' }).first().click()
+
+  // block grammar: heading -> types; injected inline grammar: *emphasis* ->
+  // attributes, **bold** -> commands, `code` -> strings
+  await expect(window.locator('.cm-cot-types').first()).toBeVisible({ timeout: 15_000 })
+  await expect(window.locator('.cm-cot-attributes').first()).toBeVisible()
+  await expect(window.locator('.cm-cot-commands').first()).toBeVisible()
+  await expect(window.locator('.cm-cot-strings').first()).toBeVisible()
+  await app.close()
+})
+
 test('theme switch recolors the editor', async () => {
   const app = await launchApp()
   const window = await app.firstWindow()

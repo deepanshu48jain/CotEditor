@@ -25,7 +25,8 @@
     "resources:icon": "tsx scripts/generate-app-icon.ts",
     "package": "electron-vite build && electron-builder --win --config electron-builder.config.cjs",
     "signing:cert": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-signing-cert.ps1",
-    "signing:trust": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/trust-signing-cert.ps1"
+    "signing:trust": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/trust-signing-cert.ps1",
+    "resources:treesitter:extra": "tsx scripts/build-tree-sitter-extra.ts"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "^6.20.3",
@@ -47,6 +48,7 @@
     "js-yaml": "^5.2.1",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
+    "tree-sitter-cli": "0.20.8",
     "tree-sitter-wasms": "^0.1.13",
     "tsx": "^4.22.5",
     "typescript": "^6.0.3",
