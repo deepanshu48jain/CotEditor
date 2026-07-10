@@ -73,7 +73,7 @@ Status values:
 
 | Upstream item | Status | Notes |
 | --- | --- | --- |
-| Tree-sitter-powered highlighting/outlines | Partial | Current parser/highlighting is custom and resource-backed. Tree-sitter integration is pending. |
+| Tree-sitter-powered highlighting/outlines | Implemented | 22 bundled WASM grammars highlight via node-type classification in the highlight worker; regex engine is the automatic fallback (and still powers outlines). LaTeX/Makefile/Markdown stay regex (no prebuilt grammar). |
 | Smarter syntax-specific indentation | Partial | Basic smart indent and detection exist. Full syntax-aware rules need expansion. |
 | File browser filter and symlink/alias behavior | Implemented | Filter over loaded tree levels; NTFS symlinks/junctions and Explorer `.lnk` shortcuts resolve as aliases with target badges. |
 | Settings import/export stability | Implemented | Archive import/export added for this port. |

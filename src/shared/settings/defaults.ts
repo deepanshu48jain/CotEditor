@@ -229,6 +229,7 @@ export const DEFAULT_SETTINGS: Settings = {
   referToEncodingTag: true,
   syntax: 'Plain Text',
   hiddenSyntaxes: [],
+  usesTreeSitter: true,
 
   // Snippets
   snippets: [],

@@ -191,6 +191,8 @@ export interface Settings {
   /** default syntax name for new documents (Swift raw key: defaultColoringStyleName) */
   syntax: string
   hiddenSyntaxes: string[]
+  /** use the tree-sitter engine for supported syntaxes (regex is the fallback) */
+  usesTreeSitter: boolean
 
   // Snippets
   snippets: SnippetItem[]

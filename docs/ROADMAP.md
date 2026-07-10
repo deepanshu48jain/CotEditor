@@ -13,7 +13,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 | 11 | Print Layout | M | done |
 | 12 | Autosave, Session Restore, Window Persistence | M | done |
 | 13 | Scripting Host + Script Console + `cot` CLI | L | done |
-| 14 | Tree-sitter Highlighting | L | pending |
+| 14 | Tree-sitter Highlighting | L | done |
 | 15 | Windows Platform Integration & Distribution | M | pending |
 | 16 | 7.1 Features + Help/About/What's New | M | pending |
 | 17 | Polish, Parity QA, Performance | L | pending |
@@ -129,16 +129,16 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 ---
 
-## Phase 14 — Tree-sitter Highlighting (L) — **pending**
+## Phase 14 — Tree-sitter Highlighting (L) — **done**
 
 **Work items:**
 - `web-tree-sitter` WASM inside existing highlight worker — alternate span producer behind the interface `highlightField.ts` consumes; no CM restructuring.
 - `src/shared/syntax/treeSitter/engine.ts`; grammars + `highlights.scm` in `resources/tree-sitter/<lang>/` via `scripts/fetch-tree-sitter.ts` (pinned releases, lazy-load); capture-name → CotEditor token-type mapping (themes unchanged); incremental parsing via `tree.edit()`.
 - Same ~23 languages as upstream 7.0; regex engine as fallback; per-syntax `parser` field + Format-pane rollback toggle.
 
-**Tests:** `tests/tree-sitter-engine.test.ts` (span parity + incremental correctness, 3–4 languages); extend `e2e/syntax.spec.ts`; 5 MB benchmark script.
+**Tests:** `tests/tree-sitter-classify.test.ts` (real-engine classification, 3 languages + window semantics + grammar presence); extend `e2e/syntax.spec.ts`.
 
-**Completion note:** —
+**Completion note:** Implemented with two deliberate deviations from the plan. (1) **No per-language query files**: instead of fetching third-party `highlights.scm` files, `src/shared/syntax/treeSitter/classify.ts` classifies parse nodes by grammar node-type conventions (anonymous alphabetic tokens → keywords; comment/string/number/type/attribute node names; parent-context rules for function/class names) — uniform across all grammars, original code, `.cottheme` colors apply unchanged. (2) **Full reparse per change** rather than `tree.edit()` incremental parsing (tree-sitter full parses are ms-fast at the 4 MB cutoff; incremental left as a future optimization). Engine: `web-tree-sitter` **0.20.8** (must match the ABI of the prebuilt `tree-sitter-wasms` 0.1.13 grammars — 0.26 rejects their dylink metadata) running inside the existing per-document highlight worker as an alternate span producer; wasm bytes stream over IPC once per worker (`tree-sitter:grammar`), spans reply through the same `HighlightReply` path with `tsFailed` → automatic permanent regex fallback per module. 22 grammars bundled in `resources/tree-sitter/` (`npm run resources:treesitter`): C, C++, C#, CSS, Dart, Go, HTML, Java, JavaScript, JSON, Kotlin, Lua, PHP, Python, Ruby, Rust, Scala, Shell (bash), Swift, TOML, TypeScript, YAML (LaTeX/Makefile/Markdown not available prebuilt — regex engine covers them). Format-pane toggle `usesTreeSitter` (default on); regex outline extractor retained. 6 unit + 1 e2e (548 unit / 41 e2e green).
 
 ---
 

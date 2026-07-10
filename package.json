@@ -19,6 +19,7 @@
     "resources": "tsx scripts/copy-cot-resources.ts && npm run resources:legacy",
     "resources:legacy": "tsx scripts/fetch-legacy-syntaxes.ts && tsx scripts/convert-legacy-yaml.ts",
     "resources:ucd": "tsx scripts/generate-ucd-data.ts",
+    "resources:treesitter": "tsx scripts/copy-tree-sitter.ts",
     "validate:syntaxes": "tsx scripts/validate-syntax-regexes.ts",
     "package": "electron-vite build && electron-builder --win"
   },
@@ -42,10 +43,12 @@
     "js-yaml": "^5.2.1",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
+    "tree-sitter-wasms": "^0.1.13",
     "tsx": "^4.22.5",
     "typescript": "^6.0.3",
     "vite": "^7.3.6",
     "vitest": "^4.1.9",
+    "web-tree-sitter": "^0.20.8",
     "zustand": "^5.0.14"
   },
   "dependencies": {

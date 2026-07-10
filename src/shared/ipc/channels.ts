@@ -149,6 +149,9 @@ export const Invoke = {
   /** byte length of a text in a target encoding ({ text, encoding } -> number | null if unencodable) */
   textByteCount: 'text:byte-count',
 
+  /** tree-sitter WASM bytes ({ module } -> Uint8Array | null; 'core' = the engine) */
+  treeSitterGrammar: 'tree-sitter:grammar',
+
   /** the Scripts menu tree ( -> ScriptMenuItem[]) */
   scriptsList: 'scripts:list',
   /** a script's I/O directives ({ path } -> ScriptIO) */

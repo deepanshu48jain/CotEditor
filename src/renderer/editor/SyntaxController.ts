@@ -2,6 +2,10 @@ import type { ChangeDesc, Extension } from '@codemirror/state'
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import type { Syntax } from '@shared/syntax/model'
 import type { MergedHighlight, OutlineItem } from '@shared/syntax/highlightParser'
+import { treeSitterModuleFor } from '@shared/syntax/treeSitter/languages'
+import { Invoke } from '@shared/ipc/channels'
+import { cotInvoke } from '@renderer/app/useWindowState'
+import { getSetting } from '@renderer/app/stores/settingsStore'
 import type { DocumentSession } from './DocumentSession'
 import { dispatchHighlights } from './cm/highlightField'
 import type {
@@ -27,6 +31,24 @@ const OUTLINE_DEBOUNCE_MS = 300
 /** above this UTF-16 length, restrict highlighting to the viewport (+margin) when available */
 const FULL_PARSE_CUTOFF = 1_000_000
 const VIEWPORT_MARGIN = 20_000
+/** tree-sitter parses the whole document; fall back to regex above this size */
+const TREE_SITTER_CUTOFF = 4_000_000
+
+/** grammar bytes cache (per renderer; shared by every document controller) */
+const grammarBytes = new Map<string, Promise<Uint8Array | null>>()
+/** modules that failed to load/parse: permanently regex for this session */
+const failedModules = new Set<string>()
+
+function fetchGrammar(module: string): Promise<Uint8Array | null> {
+  let cached = grammarBytes.get(module)
+  if (!cached) {
+    cached = (cotInvoke(Invoke.treeSitterGrammar, { module }) as Promise<Uint8Array | null>).catch(
+      () => null,
+    )
+    grammarBytes.set(module, cached)
+  }
+  return cached
+}
 
 export interface SyntaxControllerOptions {
   /** receives mapped, prioritized spans; defaults to dispatching into the bound view */
@@ -58,6 +80,11 @@ export class SyntaxController {
   private seq = 0
   private pendingHighlightSeq: number | null = null
   private pendingOutlineSeq: number | null = null
+  /** module of the in-flight tree-sitter request (for failure bookkeeping) */
+  private lastTsModule: string | null = null
+  /** wasm payloads this controller's worker has already received */
+  private sentCore = false
+  private readonly sentGrammars = new Set<string>()
   /** edits accumulated since the in-flight highlight request, to map its spans forward */
   private highlightPending: ChangeDesc | null = null
 
@@ -93,6 +120,13 @@ export class SyntaxController {
     if ('spans' in reply) {
       if (reply.seq !== this.pendingHighlightSeq) return
       this.pendingHighlightSeq = null
+      if (reply.tsFailed) {
+        // the tree-sitter engine could not handle this grammar: regex from now on
+        if (this.lastTsModule !== null) failedModules.add(this.lastTsModule)
+        this.highlightPending = null
+        this.scheduleHighlight(0)
+        return
+      }
       const pending = this.highlightPending
       this.highlightPending = null
       this.deliverSpans(pending ? mapSpans(reply.spans, pending) : reply.spans)
@@ -210,6 +244,7 @@ export class SyntaxController {
     const seq = ++this.seq
     this.pendingHighlightSeq = seq
     this.highlightPending = null
+    this.lastTsModule = null
 
     let from = 0
     let to = text.length
@@ -221,7 +256,55 @@ export class SyntaxController {
       }
     }
 
+    // tree-sitter path (7.0 parity) when the grammar is bundled and enabled
+    const module = treeSitterModuleFor(syntax.name)
+    if (
+      module !== null &&
+      !failedModules.has(module) &&
+      text.length <= TREE_SITTER_CUTOFF &&
+      getSetting('usesTreeSitter')
+    ) {
+      void this.runTreeSitterHighlight(seq, module, text, from, to)
+      return
+    }
+
     this.getWorker().postMessage({ seq, syntax, text, from, to } satisfies HighlightInMessage)
+  }
+
+  /** fetch wasm payloads (first use) and post the tree-sitter request */
+  private async runTreeSitterHighlight(
+    seq: number,
+    module: string,
+    text: string,
+    from: number,
+    to: number,
+  ): Promise<void> {
+    const needsCore = !this.sentCore
+    const needsGrammar = !this.sentGrammars.has(module)
+    const [core, grammar] = await Promise.all([
+      needsCore ? fetchGrammar('core') : Promise.resolve(null),
+      needsGrammar ? fetchGrammar(module) : Promise.resolve(null),
+    ])
+    if (seq !== this.pendingHighlightSeq) return // superseded while fetching
+    if ((needsCore && core === null) || (needsGrammar && grammar === null)) {
+      // grammar not bundled after all: regex, permanently
+      failedModules.add(module)
+      this.scheduleHighlight(0)
+      return
+    }
+    this.lastTsModule = module
+    if (needsCore) this.sentCore = true
+    if (needsGrammar) this.sentGrammars.add(module)
+    this.getWorker().postMessage({
+      seq,
+      kind: 'tree-sitter',
+      module,
+      text,
+      from,
+      to,
+      ...(needsCore && core ? { coreWasm: core.buffer as ArrayBuffer } : {}),
+      ...(needsGrammar && grammar ? { grammarWasm: grammar.buffer as ArrayBuffer } : {}),
+    } satisfies HighlightInMessage)
   }
 
   private runOutline(): void {

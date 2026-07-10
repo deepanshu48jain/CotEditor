@@ -1,7 +1,8 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { resourcesRoot } from '../resources'
 import { Invoke, Push } from '@shared/ipc/channels'
 import type {
   SyntaxFilesPayload,
@@ -142,6 +143,20 @@ export function registerSyntaxHandlers(): void {
     const path = filePaths[0]
     if (canceled || path === undefined) return { ok: false, error: 'canceled' }
     return createResult(() => syntaxManager.importPackage(path), Push.syntaxesChanged)
+  })
+
+  // tree-sitter WASM bytes for the highlight worker ('core' = the engine itself)
+  ipcMain.handle(Invoke.treeSitterGrammar, (_event, payload): Uint8Array | null => {
+    const { module } = payload as { module: string }
+    if (!/^[a-z_0-9]+$|^core$/.test(module)) return null
+    const file =
+      module === 'core' ? 'tree-sitter.wasm' : `tree-sitter-${module}.wasm`
+    const path = join(resourcesRoot(), 'tree-sitter', file)
+    try {
+      return existsSync(path) ? new Uint8Array(readFileSync(path)) : null
+    } catch {
+      return null
+    }
   })
 
   // ---- themes -----------------------------------------------------------------

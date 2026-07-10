@@ -40,6 +40,25 @@ test('setting a syntax highlights the document', async () => {
   await app.close()
 })
 
+test('tree-sitter highlights a JavaScript document', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  const editor = window.locator('.cm-content')
+  await editor.waitFor()
+  await editor.click()
+  await window.keyboard.type('const greeting = "hello" // note')
+
+  await window.getByRole('menuitem', { name: 'Format', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Syntax', exact: true }).hover()
+  await window.getByRole('menuitemcheckbox', { name: 'JavaScript' }).first().click()
+
+  // keyword, string, and comment spans appear once the tree-sitter worker replies
+  await expect(window.locator('.cm-cot-keywords').first()).toBeVisible({ timeout: 15_000 })
+  await expect(window.locator('.cm-cot-strings').first()).toBeVisible()
+  await expect(window.locator('.cm-cot-comments').first()).toBeVisible()
+  await app.close()
+})
+
 test('theme switch recolors the editor', async () => {
   const app = await launchApp()
   const window = await app.firstWindow()

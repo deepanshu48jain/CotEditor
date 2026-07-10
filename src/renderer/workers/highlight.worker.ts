@@ -1,3 +1,4 @@
+import Parser from 'web-tree-sitter'
 import { buildHighlightParser, buildOutlineParser } from '@shared/syntax/highlightParser'
 import type {
   HighlightParser,
@@ -6,6 +7,7 @@ import type {
   OutlineParser,
 } from '@shared/syntax/highlightParser'
 import type { Syntax } from '@shared/syntax/model'
+import { classifyTree, type ClassifyCursor } from '@shared/syntax/treeSitter/classify'
 
 /**
  * Module worker running the syntax parsers off the UI thread — the renderer
@@ -37,11 +39,31 @@ export interface OutlineRequest {
   text: string
 }
 
-export type HighlightInMessage = HighlightRequest | OutlineRequest
+/**
+ * Tree-sitter highlight request. The first request for a grammar carries the
+ * engine (`coreWasm`) and grammar (`grammarWasm`) bytes; both are cached in
+ * the worker afterwards. Falls back to an empty reply with `tsFailed` when
+ * the engine cannot initialize, letting the controller re-run via regex.
+ */
+export interface TreeSitterRequest {
+  seq: number
+  kind: 'tree-sitter'
+  /** grammar module name, e.g. 'javascript' */
+  module: string
+  text: string
+  from?: number
+  to?: number
+  coreWasm?: ArrayBuffer
+  grammarWasm?: ArrayBuffer
+}
+
+export type HighlightInMessage = HighlightRequest | OutlineRequest | TreeSitterRequest
 
 export interface HighlightReply {
   seq: number
   spans: MergedHighlight[]
+  /** the tree-sitter engine failed for this request; the caller should retry with regex */
+  tsFailed?: boolean
 }
 
 export interface OutlineReply {
@@ -78,12 +100,60 @@ function outlineParserFor(syntax: Syntax): OutlineParser {
   return parser
 }
 
+// ---- tree-sitter engine (lazy; per-worker = per-document) ----------------------
+
+let parserInit: Promise<void> | null = null
+const languages = new Map<string, Parser.Language>()
+let tsParser: Parser | null = null
+
+async function ensureEngine(coreWasm: ArrayBuffer | undefined): Promise<Parser> {
+  if (tsParser) return tsParser
+  parserInit ??= Parser.init(
+    coreWasm !== undefined ? { wasmBinary: coreWasm } : undefined,
+  )
+  await parserInit
+  tsParser = new Parser()
+  return tsParser
+}
+
+async function runTreeSitter(message: TreeSitterRequest): Promise<HighlightReply> {
+  try {
+    const parser = await ensureEngine(message.coreWasm)
+    let language = languages.get(message.module)
+    if (!language) {
+      if (message.grammarWasm === undefined) throw new Error('grammar bytes missing')
+      language = await Parser.Language.load(new Uint8Array(message.grammarWasm))
+      languages.set(message.module, language)
+    }
+    parser.setLanguage(language)
+    const tree = parser.parse(message.text)
+    if (!tree) throw new Error('parse failed')
+    try {
+      const spans = classifyTree(
+        tree.walk() as unknown as ClassifyCursor,
+        message.from ?? 0,
+        message.to ?? message.text.length,
+      )
+      return { seq: message.seq, spans }
+    } finally {
+      tree.delete()
+    }
+  } catch {
+    return { seq: message.seq, spans: [], tsFailed: true }
+  }
+}
+
 scope.onmessage = (event: MessageEvent) => {
   const message = event.data as HighlightInMessage
 
   if (message.kind === 'outline') {
     const outline = outlineParserFor(message.syntax).parse(message.text)
     scope.postMessage({ seq: message.seq, outline } satisfies OutlineReply)
+    return
+  }
+
+  if (message.kind === 'tree-sitter') {
+    void runTreeSitter(message).then((reply) => scope.postMessage(reply satisfies HighlightReply))
     return
   }
 

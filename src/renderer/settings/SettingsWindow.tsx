@@ -539,6 +539,7 @@ function SyntaxPane({ settings }: { settings: Settings }) {
       <Section title="Syntax">
         <TextField settings={settings} id="syntax" label="Default syntax" />
         <NumberField settings={settings} id="maximumRecentSyntaxCount" label="Recent syntax count" min={0} max={30} />
+        <BoolField settings={settings} id="usesTreeSitter" label="Use advanced highlighting (tree-sitter) where available" />
       </Section>
       <SyntaxEditorPane />
     </>
