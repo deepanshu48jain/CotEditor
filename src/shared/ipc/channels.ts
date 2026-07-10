@@ -175,6 +175,10 @@ export const Invoke = {
   folderFileOp: 'folder:file-op',
   /** read an image file as a data URL for the preview pane ({ path } -> string | null) */
   folderReadImage: 'folder:read-image',
+  /** start a Find in Folder search (FolderSearchRequest; results stream as pushes) */
+  folderSearchStart: 'folder-search:start',
+  /** cancel the running Find in Folder search */
+  folderSearchCancel: 'folder-search:cancel',
 } as const
 
 /** main -> renderer */
@@ -199,6 +203,10 @@ export const Push = {
   folderDirChanged: 'folder:dir-changed',
   /** a folder was opened as this window's browsing root (dialog, CLI, drag) */
   folderOpened: 'folder:opened',
+  /** a batch of Find in Folder results ({ searchId, files: FolderSearchFileResult[] }) */
+  folderSearchResults: 'folder-search:results',
+  /** the Find in Folder walk finished ({ searchId, fileCount, matchCount, error? }) */
+  folderSearchDone: 'folder-search:done',
   /** the syntax library changed (user save/delete/rename): re-fetch lists and open syntaxes */
   syntaxesChanged: 'syntax:changed',
   /** the theme library changed (user save/delete/rename): re-fetch lists and re-apply */
@@ -393,4 +401,46 @@ export type FolderOpResult =
 export interface FolderDirChangedPayload {
   /** absolute path of the directory whose direct children changed */
   dir: string
+}
+
+/** Find in Folder request (Invoke.folderSearchStart) */
+export interface FolderSearchRequest {
+  /** absolute folder to walk */
+  root: string
+  pattern: string
+  usesRegex: boolean
+  ignoresCase: boolean
+  includesHiddenFiles: boolean
+  /** search files with binary-looking extensions too */
+  includesOtherFileTypes: boolean
+}
+
+export interface FolderSearchMatch {
+  from: number
+  to: number
+  /** 1-based */
+  line: number
+  column: number
+  /** the matched line's text (trimmed to a sane length) */
+  lineText: string
+}
+
+export interface FolderSearchFileResult {
+  path: string
+  matches: FolderSearchMatch[]
+}
+
+/** payload of Push.folderSearchResults */
+export interface FolderSearchResultsPayload {
+  searchId: number
+  files: FolderSearchFileResult[]
+}
+
+/** payload of Push.folderSearchDone */
+export interface FolderSearchDonePayload {
+  searchId: number
+  /** text files scanned */
+  fileCount: number
+  matchCount: number
+  error?: string
 }

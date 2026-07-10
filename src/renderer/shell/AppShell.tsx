@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { WindowChrome } from './WindowChrome'
 import { MenuBar } from './MenuBar'
-import { Toolbar } from './Toolbar'
+import { Toolbar, ToolbarIconButton } from './Toolbar'
 import { StatusBar } from './StatusBar'
 import { TabBar } from './TabBar'
 import { Inspector } from './Inspector/Inspector'
@@ -33,6 +33,7 @@ import { registerPrintCommands } from '@renderer/app/printCommands'
 import { registerAutosavePusher, restoreSessionDocuments } from '@renderer/app/autosave'
 import { registerScriptCommands } from '@renderer/app/scriptCommands'
 import { ScriptConsole } from '@renderer/panels/ScriptConsole'
+import { AboutHost, maybeShowWhatsNew } from '@renderer/panels/AboutPanel'
 import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
 import { EncodingChangeDialog } from '@renderer/panels/EncodingChangeDialog'
 import { CharacterInspectorHost } from '@renderer/panels/CharacterInspectorPopover'
@@ -210,6 +211,16 @@ function StatusBarSlot({ counts, meta, onLineEndingClick, onEncodingClick }: Sta
   )
 }
 
+/** draft names (7.1): untitled tabs take their title from the first content line */
+function draftTitle(docId: string, meta: { path: string | null; displayName: string }): string {
+  if (meta.path !== null) return meta.displayName
+  const session = getSession(docId)
+  if (!session) return meta.displayName
+  const firstLine = session.doc.lineAt(0).text.trim()
+  if (firstLine.length === 0) return meta.displayName
+  return firstLine.length > 40 ? `${firstLine.slice(0, 40)}…` : firstLine
+}
+
 export function AppShell() {
   const showTabBar = useUiStore((s) => s.showTabBar)
   const showToolbar = useUiStore((s) => s.showToolbar)
@@ -219,7 +230,12 @@ export function AppShell() {
   const metaDirty = useDocStore((s) => s.metaDirty)
   const activeDocId = useDocStore((s) => s.activeDocId)
   const setActive = useDocStore((s) => s.setActive)
+  const history = useDocStore((s) => s.history)
+  const historyIndex = useDocStore((s) => s.historyIndex)
   const [quickActionsOpen, setQuickActionsOpen] = useState(false)
+
+  const canGoBack = history.slice(0, historyIndex).some((id) => metas[id] !== undefined)
+  const canGoForward = history.slice(historyIndex + 1).some((id) => metas[id] !== undefined)
 
   useEffect(() => {
     initSettingsStore()
@@ -246,6 +262,7 @@ export function AppShell() {
     // a fresh untitled document when there is nothing to restore
     void restoreSessionDocuments().then((restored) => {
       if (!restored && useDocStore.getState().docIds.length === 0) void newUntitledDocument()
+      maybeShowWhatsNew()
     })
     const openQuickActions = () => setQuickActionsOpen(true)
     window.addEventListener('cot:show-quick-actions', openQuickActions)
@@ -265,18 +282,22 @@ export function AppShell() {
     document.title = activeMeta ? activeMeta.displayName : 'CotEditor'
   }, [activeMeta])
 
-  const tabs = docIds.map((id) => ({
-    id,
-    title: metas[id]?.displayName ?? '',
-    edited: isDirty(id),
-    active: id === activeDocId,
-  }))
+  const tabs = docIds.map((id) => {
+    const meta = metas[id]
+    return {
+      id,
+      title: meta ? draftTitle(id, meta) : '',
+      edited: isDirty(id),
+      active: id === activeDocId,
+    }
+  })
 
   return (
     <>
       <MenuHost />
       <QuickActions open={quickActionsOpen} onClose={() => setQuickActionsOpen(false)} />
       <EncodingChangeDialog />
+      <AboutHost />
       <CharacterInspectorHost />
       <ColorCodePanelHost />
       <UnicodeInputPanelHost />
@@ -289,6 +310,42 @@ export function AppShell() {
             <Toolbar
               title={activeMeta?.displayName ?? 'Untitled'}
               subtitle={activeMeta?.path ?? undefined}
+              leading={
+                <>
+                  <ToolbarIconButton
+                    title="Back"
+                    disabled={!canGoBack}
+                    onClick={() => useDocStore.getState().goBack()}
+                  >
+                    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+                      <path
+                        d="M10 3L5 8l5 5"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        fill="none"
+                      />
+                    </svg>
+                  </ToolbarIconButton>
+                  <ToolbarIconButton
+                    title="Forward"
+                    disabled={!canGoForward}
+                    onClick={() => useDocStore.getState().goForward()}
+                  >
+                    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+                      <path
+                        d="M6 3l5 5-5 5"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        fill="none"
+                      />
+                    </svg>
+                  </ToolbarIconButton>
+                </>
+              }
             />
           ) : null
         }

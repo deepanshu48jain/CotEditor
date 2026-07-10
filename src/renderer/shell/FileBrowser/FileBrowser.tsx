@@ -11,6 +11,7 @@ import {
   type FileBrowserRow,
 } from '@renderer/app/stores/fileBrowserStore'
 import { openPath } from '@renderer/app/documentCommands'
+import { FolderFind } from './FolderFind'
 import styles from './FileBrowser.module.css'
 
 /**
@@ -238,6 +239,21 @@ export function FileBrowser() {
         </span>
         <button
           type="button"
+          className={
+            store.mode === 'find'
+              ? `${styles.headerButton} ${styles.headerButtonActive}`
+              : styles.headerButton
+          }
+          title="Find in Folder"
+          aria-label="Find in Folder"
+          onClick={() =>
+            useFileBrowserStore.getState().setMode(store.mode === 'find' ? 'files' : 'find')
+          }
+        >
+          ⌕
+        </button>
+        <button
+          type="button"
           className={styles.headerButton}
           title="New File"
           aria-label="New File"
@@ -253,45 +269,51 @@ export function FileBrowser() {
           <NewFileIcon />
         </button>
       </div>
-      <div
-        ref={treeRef}
-        className={styles.tree}
-        role="tree"
-        aria-label={store.rootName}
-        tabIndex={0}
-        onKeyDown={onTreeKeyDown}
-        onContextMenu={(e) => onRowContextMenu(e, null)}
-        onClick={() => useFileBrowserStore.getState().select(null)}
-      >
-        {rootError ? (
-          <p className={styles.emptyMessage}>{rootError}</p>
-        ) : rootChildren && rows.length === 0 ? (
-          <p className={styles.emptyMessage}>
-            {store.filter ? 'No matches' : 'Empty folder'}
-          </p>
-        ) : (
-          rows.map((row) => (
-            <TreeRow
-              key={row.entry.path}
-              row={row}
-              selected={row.entry.path === store.selectedPath}
-              renaming={row.entry.path === store.renamingPath}
-              onOpen={openEntry}
-              onContextMenu={onRowContextMenu}
+      {store.mode === 'find' ? (
+        <FolderFind />
+      ) : (
+        <>
+          <div
+            ref={treeRef}
+            className={styles.tree}
+            role="tree"
+            aria-label={store.rootName}
+            tabIndex={0}
+            onKeyDown={onTreeKeyDown}
+            onContextMenu={(e) => onRowContextMenu(e, null)}
+            onClick={() => useFileBrowserStore.getState().select(null)}
+          >
+            {rootError ? (
+              <p className={styles.emptyMessage}>{rootError}</p>
+            ) : rootChildren && rows.length === 0 ? (
+              <p className={styles.emptyMessage}>
+                {store.filter ? 'No matches' : 'Empty folder'}
+              </p>
+            ) : (
+              rows.map((row) => (
+                <TreeRow
+                  key={row.entry.path}
+                  row={row}
+                  selected={row.entry.path === store.selectedPath}
+                  renaming={row.entry.path === store.renamingPath}
+                  onOpen={openEntry}
+                  onContextMenu={onRowContextMenu}
+                />
+              ))
+            )}
+          </div>
+          <div className={styles.filterWrap}>
+            <input
+              type="search"
+              className={styles.filterField}
+              placeholder="Filter"
+              aria-label="Filter files"
+              value={store.filter}
+              onChange={(e) => useFileBrowserStore.getState().setFilter(e.target.value)}
             />
-          ))
-        )}
-      </div>
-      <div className={styles.filterWrap}>
-        <input
-          type="search"
-          className={styles.filterField}
-          placeholder="Filter"
-          aria-label="Filter files"
-          value={store.filter}
-          onChange={(e) => useFileBrowserStore.getState().setFilter(e.target.value)}
-        />
-      </div>
+          </div>
+        </>
+      )}
       <div className={styles.resizeHandle} onMouseDown={onResizeStart} />
     </div>
   )

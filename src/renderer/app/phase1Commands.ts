@@ -1,5 +1,6 @@
 import { Invoke, type SettingsFileDialogResult, type WindowListItem } from '@shared/ipc/channels'
 import { Cmd } from '@renderer/commands/commandIds'
+import { showAboutPanel, showWhatsNewPanel } from '@renderer/panels/AboutPanel'
 import { registerCommands } from '@renderer/commands/registry'
 import { registerDynamicMenu } from '@renderer/commands/resolveMenu'
 import { cotInvoke } from '@renderer/app/useWindowState'
@@ -33,7 +34,7 @@ export function registerPhase1Commands(): () => void {
   }
 
   const disposeCommands = registerCommands({
-    [Cmd.app.about]: { run: () => void cotInvoke(Invoke.appShowAbout) },
+    [Cmd.app.about]: { run: () => showAboutPanel() },
     [Cmd.app.settings]: { run: () => void cotInvoke(Invoke.appOpenSettings) },
     [Cmd.file.newWindow]: { run: () => void cotInvoke(Invoke.winNew) },
     [Cmd.file.share]: {
@@ -107,8 +108,7 @@ export function registerPhase1Commands(): () => void {
       run: () => void cotInvoke(Invoke.shellOpenExternal, 'https://coteditor.com/help/'),
     },
     [Cmd.help.whatsNew]: {
-      run: () =>
-        void cotInvoke(Invoke.shellOpenExternal, 'https://github.com/coteditor/CotEditor/releases/latest'),
+      run: () => showWhatsNewPanel(),
     },
     [Cmd.help.releaseNotes]: {
       run: () =>

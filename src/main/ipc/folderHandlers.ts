@@ -3,8 +3,14 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 import { Invoke, Push } from '@shared/ipc/channels'
-import type { FolderFileOpRequest, FolderOpenResult, FolderReadResult } from '@shared/ipc/channels'
+import type {
+  FolderFileOpRequest,
+  FolderOpenResult,
+  FolderReadResult,
+  FolderSearchRequest,
+} from '@shared/ipc/channels'
 import { folderSessions, performFileOp } from '../documents/FolderService'
+import { cancelFolderSearch, runFolderSearch } from '../find/folderSearch'
 
 /** preview images larger than this are refused (data-URL round-trip cost) */
 const MAX_PREVIEW_IMAGE_BYTES = 20 * 1024 * 1024
@@ -80,6 +86,16 @@ export function registerFolderHandlers(): void {
   ipcMain.handle(Invoke.folderFileOp, (_event, payload) =>
     performFileOp(payload as FolderFileOpRequest),
   )
+
+  ipcMain.handle(Invoke.folderSearchStart, (event, payload) => {
+    const win = senderWindow(event)
+    if (!win) return
+    void runFolderSearch(win, payload as FolderSearchRequest)
+  })
+
+  ipcMain.handle(Invoke.folderSearchCancel, () => {
+    cancelFolderSearch()
+  })
 
   ipcMain.handle(Invoke.folderReadImage, async (_event, payload): Promise<string | null> => {
     const { path } = payload as { path: string }

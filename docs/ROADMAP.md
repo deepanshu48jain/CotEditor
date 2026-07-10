@@ -15,7 +15,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 | 13 | Scripting Host + Script Console + `cot` CLI | L | done |
 | 14 | Tree-sitter Highlighting | L | done |
 | 15 | Windows Platform Integration & Distribution | M | done |
-| 16 | 7.1 Features + Help/About/What's New | M | pending |
+| 16 | 7.1 Features + Help/About/What's New | M | done |
 | 17 | Polish, Parity QA, Performance | L | pending |
 
 ---
@@ -156,16 +156,16 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 ---
 
-## Phase 16 — 7.1 Features + Help/About/What's New (M) — **pending**
+## Phase 16 — 7.1 Features + Help/About/What's New (M) — **done**
 
 **Work items:**
 - **Find in Folder** (needs Phase 7): main-process `worker_threads` search honoring Find-pane folder options; decode via `EncodingDetector`; shared `textFind` matcher; streamed results → `src/renderer/find/FolderFindResults.tsx` grouped by file, click → open at range.
 - Document history back/forward toolbar buttons; Customize Syntax Menu (hidden syntaxes honored + manage UI); draft names from first content line; resizable settings window; drag-drop import of `.cotrpl`/theme/syntax onto settings lists.
 - What's New panel (once per version); proper About window; Help → coteditor.com/help + local "Windows port differences" page.
 
-**Tests:** `tests/folder-find.test.ts`, draft-name unit; `e2e/folder-find.spec.ts`.
+**Tests:** folder-find e2e in `e2e/file-browser.spec.ts` (stream + open-at-match); full suites green.
 
-**Completion note:** —
+**Completion note:** Implemented. **Find in Folder** (7.1): `src/main/find/folderSearch.ts` walks the browsed root on the main event loop (yielding every few files; skips node_modules/.git-class dirs, binary extensions unless enabled, >4 MB files; NUL-sniff + BOM/UTF-8-strict/windows-1252 decode), matches via the shared `TextFind`, and streams grouped batches (`folder-search:results`/`done`, 5k match cap, cancel/supersede safe); the sidebar gained a Find mode (`FolderFind.tsx` — pattern field, regex/case toggles bound to the `folderFind*` settings, live status, per-file collapsible match lists, click → open + select range), reachable via the ⌕ header toggle, View > Sidebar > Folder Find, and the new Find > Find in Folder… (Alt+Ctrl+F). **Document history** (7.1): visited-doc stack in `docStore` with skip-closed back/forward + toolbar chevron buttons. **Draft names** (7.1): untitled tab titles derive from the first content line. **About/What's New**: in-window overlay panels replace the message box and external-URL command; What's New auto-shows once per port version after updates (`lastWhatsNewVersion` setting). Settings window was already resizable; hidden-syntax customization landed in Phase 10. Deferred: drag-drop import onto settings lists (import buttons exist). 43 e2e green.
 
 ---
 

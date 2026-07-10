@@ -278,6 +278,8 @@ export interface Settings {
   regexPatternSortHistory: string[]
   /** user shortcut overrides: commandId -> accelerator ('' removes the default) */
   keyBindings: Record<string, string>
+  /** last port version whose What's New panel was shown ('' = never) */
+  lastWhatsNewVersion: string
 
   // Hidden settings
   /** file size in bytes above which opening shows an alert */

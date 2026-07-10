@@ -153,6 +153,7 @@ export const Cmd = {
     useSelectionForFind: 'find.useSelectionForFind',
     useSelectionForReplace: 'find.useSelectionForReplace',
     jumpToSelection: 'find.jumpToSelection',
+    findInFolder: 'find.findInFolder',
     replace: 'find.replace',
     replaceAndFindNext: 'find.replaceAndFindNext',
     replaceAll: 'find.replaceAll',

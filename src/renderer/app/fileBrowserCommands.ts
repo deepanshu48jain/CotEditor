@@ -29,12 +29,28 @@ export function registerFileBrowserCommands(): () => void {
       state: () => (store().root !== null && store().visible ? 'on' : 'off'),
     },
     [Cmd.view.showFileBrowser]: {
-      run: () => store().setVisible(true),
+      run: () => {
+        store().setVisible(true)
+        store().setMode('files')
+      },
       isEnabled: () => store().root !== null,
-      state: () => (store().root !== null && store().visible ? 'on' : 'off'),
+      state: () =>
+        store().root !== null && store().visible && store().mode === 'files' ? 'on' : 'off',
     },
     [Cmd.view.showFolderFinder]: {
-      run: () => store().setVisible(true),
+      run: () => {
+        store().setVisible(true)
+        store().setMode('find')
+      },
+      isEnabled: () => store().root !== null,
+      state: () =>
+        store().root !== null && store().visible && store().mode === 'find' ? 'on' : 'off',
+    },
+    [Cmd.find.findInFolder]: {
+      run: () => {
+        store().setVisible(true)
+        store().setMode('find')
+      },
       isEnabled: () => store().root !== null,
     },
   })

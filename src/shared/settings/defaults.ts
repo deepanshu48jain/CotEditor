@@ -331,6 +331,7 @@ export const DEFAULT_SETTINGS: Settings = {
   unicodeHistory: [],
   regexPatternSortHistory: [],
   keyBindings: {},
+  lastWhatsNewVersion: '',
 
   // Hidden settings
   largeFileAlertThreshold: 200 * 1024 * 1024,

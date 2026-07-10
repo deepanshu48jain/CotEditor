@@ -19,7 +19,7 @@ Status values:
 
 | Area | Upstream target | Windows port status | Notes |
 | --- | --- | --- | --- |
-| CotEditor > About | About window with project info | Implemented | Uses an Electron message box with unofficial-port attribution. |
+| CotEditor > About | About window with project info | Implemented | In-window About panel with version, attribution, and upstream links; What's New panel shows once per port version. |
 | CotEditor > Settings | Multi-pane settings window | Implemented | All panes functional, including the Mode pane and the full syntax/theme/key-binding/snippet editors. |
 | File > New/Open/Save/Close/Revert | Document lifecycle | Partial | Core flow exists. Empty-document replacement, multi-open tab grouping, conflict polish, and default extension by syntax need more work. |
 | File > Open Recent | Recent documents | Implemented | Uses local recent-file manager and clear command. |
@@ -33,7 +33,7 @@ Status values:
 | Format > writing direction | LTR/RTL/vertical | Partial | Settings and menu IDs exist; vertical writing remains a visual fallback. |
 | View > toolbar/sidebar/inspector | Chrome and side panes | Partial | Toolbar toggle, Quick Actions, inspector tabs, split editor, status/navigation toggles, and the file-browser sidebar exist. Folder finder (Find in Folder) is still missing. |
 | Text menu | comments, indentation, line commands, transforms | Partial | Several pure text utilities exist; color code editing, snippets UI, character inspector UI, and advanced count window remain partial. |
-| Find menu | find/replace/multiple replace/outline/goto | Partial | Find/replace and multiple replace exist; folder find and some outline navigation polish remain. |
+| Find menu | find/replace/multiple replace/outline/goto | Implemented | Find/replace, multiple replace, and Find in Folder (streamed sidebar results, open-at-match) are wired. |
 | Window menu | window list and focus | Implemented | Lists document windows and focuses selected windows. |
 | Help menu | help, release notes, issue links, website | Windows-adapted | Opens web references in the system browser. |
 
@@ -49,7 +49,7 @@ Status values:
 | Snippets | Implemented | Table editor with name/scope/shortcut/format; Insert Snippet menu and shortcut insertion with CURSOR/SELECTION variables. |
 | File Drop | Implemented | Table editor with extension/scope rules; editor drop-insertion with FILENAME/RELATIVE-PATH/IMAGEWIDTH-family variables. |
 | Print | Implemented | Options (font size, background, line numbers, invisibles, header/footer content and alignment) drive the dedicated print layout. |
-| Find | Partial | Find and folder-find options are editable. Folder find UI is missing. |
+| Find | Implemented | Find options apply; folder-find options drive the sidebar Find in Folder pane. |
 | Key Bindings | Implemented | Shortcut recorder per command with conflict/reserved detection and restore; overrides persist in settings and apply live to keymap/menus. |
 | Syntax | Implemented | Full definition editor (highlight rules with live regex validation, outlines, completion, file mapping, comments, kind), user copies over bundled with restore, hide toggle, import/export. |
 | Theme | Implemented | Full color editor with alpha/system toggles, duplicate/rename/delete/restore, import/export, live application. |

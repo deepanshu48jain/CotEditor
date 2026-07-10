@@ -26,12 +26,27 @@ interface DocState {
   /** content dirty, mirrored from the session for rendering */
   contentDirty: Record<string, boolean>
   activeDocId: string | null
+  /** visited-document stack for the toolbar back/forward buttons (7.1) */
+  history: string[]
+  historyIndex: number
 
   addDocument: (meta: DocumentMeta, text: string) => void
   updateMeta: (meta: DocumentMeta) => void
   setActive: (docId: string) => void
   markMetaDirty: (docId: string, dirty: boolean) => void
   removeDocument: (docId: string) => void
+  goBack: () => void
+  goForward: () => void
+}
+
+/** append a visit, dropping any forward entries and adjacent duplicates */
+function pushHistory(history: string[], index: number, docId: string): { history: string[]; historyIndex: number } {
+  const trimmed = history.slice(0, index + 1)
+  if (trimmed[trimmed.length - 1] === docId) {
+    return { history: trimmed, historyIndex: trimmed.length - 1 }
+  }
+  const next = [...trimmed, docId].slice(-50)
+  return { history: next, historyIndex: next.length - 1 }
 }
 
 export const useDocStore = create<DocState>((set, get) => ({
@@ -40,6 +55,8 @@ export const useDocStore = create<DocState>((set, get) => ({
   metaDirty: {},
   contentDirty: {},
   activeDocId: null,
+  history: [],
+  historyIndex: -1,
 
   addDocument: (meta, text) => {
     const session = new DocumentSession(meta.docId, text, {
@@ -55,6 +72,7 @@ export const useDocStore = create<DocState>((set, get) => ({
       metaDirty: { ...s.metaDirty, [meta.docId]: false },
       contentDirty: { ...s.contentDirty, [meta.docId]: false },
       activeDocId: meta.docId,
+      ...pushHistory(s.history, s.historyIndex, meta.docId),
     }))
   },
 
@@ -65,7 +83,25 @@ export const useDocStore = create<DocState>((set, get) => ({
   },
 
   setActive: (docId) => {
-    if (get().metas[docId]) set({ activeDocId: docId })
+    if (get().metas[docId]) {
+      set((s) => ({ activeDocId: docId, ...pushHistory(s.history, s.historyIndex, docId) }))
+    }
+  },
+
+  goBack: () => {
+    const { history, historyIndex, metas } = get()
+    let index = historyIndex - 1
+    while (index >= 0 && !metas[history[index]!]) index-- // skip closed docs
+    const docId = index >= 0 ? history[index] : undefined
+    if (docId) set({ activeDocId: docId, historyIndex: index })
+  },
+
+  goForward: () => {
+    const { history, historyIndex, metas } = get()
+    let index = historyIndex + 1
+    while (index < history.length && !metas[history[index]!]) index++
+    const docId = index < history.length ? history[index] : undefined
+    if (docId) set({ activeDocId: docId, historyIndex: index })
   },
 
   markMetaDirty: (docId, dirty) => {

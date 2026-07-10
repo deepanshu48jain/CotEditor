@@ -16,6 +16,8 @@ export interface FileBrowserState {
   root: string | null
   rootName: string
   visible: boolean
+  /** which sidebar pane is showing: the file tree or Find in Folder */
+  mode: 'files' | 'find'
   width: number
   /** dir path -> its loaded, sorted entries */
   children: Record<string, FolderEntry[]>
@@ -36,6 +38,7 @@ export interface FileBrowserState {
   closeFolder: () => void
   toggleVisible: () => void
   setVisible: (visible: boolean) => void
+  setMode: (mode: 'files' | 'find') => void
   setWidth: (width: number) => void
   loadDir: (path: string) => Promise<void>
   toggleExpand: (path: string) => void
@@ -50,6 +53,7 @@ export const useFileBrowserStore = create<FileBrowserState>((set, get) => ({
   root: null,
   rootName: '',
   visible: false,
+  mode: 'files',
   width: 220,
   children: {},
   expanded: {},
@@ -94,6 +98,7 @@ export const useFileBrowserStore = create<FileBrowserState>((set, get) => ({
 
   toggleVisible: () => set((s) => ({ visible: !s.visible })),
   setVisible: (visible) => set({ visible }),
+  setMode: (mode) => set({ mode }),
   setWidth: (width) => set({ width: Math.min(500, Math.max(150, width)) }),
 
   loadDir: async (path) => {

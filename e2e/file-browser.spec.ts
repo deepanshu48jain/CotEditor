@@ -130,6 +130,33 @@ test('file operations over IPC: create, rename, duplicate', async () => {
   await app.close()
 })
 
+test('Find in Folder streams grouped matches and opens one', async () => {
+  const dir = makeFixtureFolder()
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  await window.locator('.cm-content').waitFor()
+  await openFolder(window, dir)
+
+  // switch the sidebar into find mode via the Find menu
+  await window.getByRole('menuitem', { name: 'Find', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Find in Folder' }).click()
+
+  const field = window.getByLabel('Folder search pattern')
+  await field.fill('hello')
+  await field.press('Enter')
+
+  const results = window.getByRole('tree', { name: 'Search Results' })
+  await expect(results.getByRole('treeitem', { name: /readme\.txt/ })).toBeVisible({
+    timeout: 10_000,
+  })
+  await expect(window.getByText(/1 matches in 1 files/)).toBeVisible()
+
+  // clicking the match opens the file at the range
+  await results.getByRole('treeitem', { name: /hello from the browser/ }).click()
+  await expect(window.locator('.cm-content').first()).toContainText('hello from the browser')
+  await app.close()
+})
+
 test('View > Sidebar toggles visibility once a folder is open', async () => {
   const dir = makeFixtureFolder()
   const app = await launchApp()

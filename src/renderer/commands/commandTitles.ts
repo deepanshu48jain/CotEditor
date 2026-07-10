@@ -145,6 +145,7 @@ export const COMMAND_TITLES: Record<string, string> = {
   [Cmd.find.useSelectionForFind]: 'Use Selection for Find',
   [Cmd.find.useSelectionForReplace]: 'Use Selection for Replace',
   [Cmd.find.jumpToSelection]: 'Jump to Selection',
+  [Cmd.find.findInFolder]: 'Find in Folder…',
   [Cmd.find.replace]: 'Replace',
   [Cmd.find.replaceAndFindNext]: 'Replace and Find Next',
   [Cmd.find.replaceAll]: 'Replace All',
