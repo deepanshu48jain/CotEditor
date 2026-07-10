@@ -1,0 +1,96 @@
+/* Edit Color Code panel (Swift: ColorCodePanelController). */
+
+.popover {
+  min-width: 260px;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  font-size: 12px;
+}
+
+.pickerRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.swatch {
+  flex: none;
+  width: 44px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--separator, rgba(0, 0, 0, 0.16));
+  border-radius: 5px;
+  background: transparent;
+}
+
+.alphaLabel {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary, rgba(60, 60, 60, 0.7));
+}
+
+.alphaLabel input[type='range'] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.alphaValue {
+  flex: none;
+  width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.formatRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.formatRow select {
+  flex: none;
+  height: 24px;
+  border: 1px solid var(--separator, rgba(0, 0, 0, 0.16));
+  border-radius: 5px;
+  background: var(--field-bg, #fff);
+  color: inherit;
+  font: inherit;
+}
+
+.preview {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--field-bg, rgba(0, 0, 0, 0.04));
+  font-family: var(--mono-font, monospace);
+}
+
+.buttonRow {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.insertButton {
+  appearance: none;
+  border: none;
+  border-radius: 5px;
+  padding: 4px 14px;
+  background: var(--accent, #0a82ff);
+  color: #fff;
+  font: inherit;
+}
+
+.insertButton:hover {
+  filter: brightness(1.08);
+}

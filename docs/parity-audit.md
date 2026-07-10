@@ -27,7 +27,7 @@ Status values:
 | File > Import/Export Settings | Settings archive transfer | Implemented | Uses `.cotsettings.json` JSON archive with validation. |
 | File > Page Setup | Native page setup | Windows-adapted | Explains that page options live in the Windows print dialog. |
 | File > Print | Print current document/window | Partial | Command is wired to Electron printing. Dedicated print-layout document rendering is still pending. |
-| Edit > standard editing | Undo/redo/cut/copy/paste/select | Partial | Core CodeMirror commands exist; styled copy, paste exactly, Unicode insertion, and substitutions need completion. |
+| Edit > standard editing | Undo/redo/cut/copy/paste/select | Implemented | Styled copy, Paste Exactly, Unicode code-point input panel, substitutions, and the Select submenu (line/word/enclosing symbols/column/split-by-lines) are wired. |
 | Format > encoding/syntax/theme | Dynamic menus | Implemented | Uses syntax/theme managers and document metadata. |
 | Format > font controls | Font, antialias, ligatures | Partial | Settings exist; command surface is not fully wired to editor state. |
 | Format > writing direction | LTR/RTL/vertical | Partial | Settings and menu IDs exist; vertical writing remains a visual fallback. |
@@ -79,7 +79,7 @@ Status values:
 | Settings import/export stability | Implemented | Archive import/export added for this port. |
 | Default extension by syntax | Missing | Save dialog should consult syntax file mappings. |
 | Unicode 17 character inspector data | Implemented | Bundled UCD 17.0.0 table (names/blocks/categories, Hangul + CJK algorithmic names); Document-inspector Character section and Inspect Character popover consume it. |
-| Modern CSS color code editing | Missing | Needs color parser/editor command. |
+| Modern CSS color code editing | Implemented | Hex (3/4/6/8), rgb()/rgba(), hsl()/hsla() in comma and modern slash syntax; picker panel on Text > Edit Color Code…. Named keywords and oklch() not yet parsed. |
 | Multiple replace TSV/JSON import polish | Partial | Multiple replace manager exists; TSV import and exact upstream edge cases need tests. |
 | Incompatible-character warning sorting/rescan | Partial | Warnings inspector exists; sorting/rescan parity needs verification. |
 

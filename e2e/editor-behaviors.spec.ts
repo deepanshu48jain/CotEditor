@@ -48,6 +48,49 @@ test('Show Invisibles renders whitespace glyphs', async () => {
   await app.close()
 })
 
+test('Unicode input panel inserts a character by code point', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  const editor = window.locator('.cm-content')
+  await editor.waitFor()
+  await editor.click()
+
+  await window.getByRole('menuitem', { name: 'Edit', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Insert by Unicode Code Point' }).click()
+
+  const panel = window.getByRole('dialog', { name: 'Unicode Input' })
+  await expect(panel).toBeVisible()
+  await panel.getByLabel('Unicode code point').fill('U+2022')
+  await expect(panel).toContainText('•')
+  await panel.getByLabel('Unicode code point').press('Enter')
+  await expect(editor).toContainText('•')
+  await app.close()
+})
+
+test('Edit Color Code parses the selection and inserts the chosen format', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  const editor = window.locator('.cm-content')
+  await editor.waitFor()
+  await editor.click()
+  await window.keyboard.type('#ff8000')
+  await window.keyboard.press('Control+a')
+
+  await window.getByRole('menuitem', { name: 'Text', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Edit Color Code' }).click()
+
+  const panel = window.getByRole('dialog', { name: 'Edit Color Code' })
+  await expect(panel).toBeVisible()
+  // pre-loaded with the selected color, previewed in the source format
+  await expect(panel).toContainText('#ff8000')
+
+  await panel.getByLabel('Color code format').selectOption('rgb')
+  await expect(panel).toContainText('rgb(255, 128, 0)')
+  await panel.getByRole('button', { name: 'Insert' }).click()
+  await expect(editor).toContainText('rgb(255, 128, 0)')
+  await app.close()
+})
+
 test('auto indent copies indentation on Enter', async () => {
   const app = await launchApp()
   const window = await app.firstWindow()

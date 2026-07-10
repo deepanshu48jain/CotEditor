@@ -15,7 +15,6 @@ import {
 } from '@renderer/editor/cm/lineCommands'
 import {
   insertPlainText,
-  parseUnicodeInput,
   replaceDashes,
   replaceQuotes,
   replaceTextSubstitutions,
@@ -32,6 +31,8 @@ import {
 import { distributePaste } from '@renderer/editor/cm/multiCursor'
 import { useDocStore } from '@renderer/app/stores/docStore'
 import { getSetting, setSetting } from '@renderer/app/stores/settingsStore'
+import { showUnicodeInputPanel } from '@renderer/panels/UnicodeInputPanel'
+import { canEditColorCode, showColorCodePanel } from '@renderer/panels/ColorCodePanel'
 import {
   focusPaneView,
   focusedKey,
@@ -155,28 +156,6 @@ async function pasteFromClipboard(distribute: boolean): Promise<void> {
   if (typeof text === 'string') pasteText(view, text, distribute)
 }
 
-function insertUnicodeCodePoint(): void {
-  const previous = getSetting('unicodeHistory')[0] ?? ''
-  const input = window.prompt('Unicode code point', previous)
-  if (input === null) return
-  const text = parseUnicodeInput(input)
-  if (text === null) {
-    void cotInvoke(Invoke.appShowMessage, {
-      message: 'Invalid Unicode code point',
-      detail: 'Enter a hexadecimal value such as U+2022, 0x20AC, or 1F600.',
-    })
-    return
-  }
-  if (runOnActiveView(insertPlainText(text))) {
-    const normalized = input.trim()
-    const history = [
-      normalized,
-      ...getSetting('unicodeHistory').filter((item) => item !== normalized),
-    ]
-    setSetting('unicodeHistory', history.slice(0, 20))
-  }
-}
-
 function activeDocId(): string | null {
   return useDocStore.getState().activeDocId
 }
@@ -260,8 +239,12 @@ export function registerEditorCommands(): () => void {
     [Cmd.edit.insertBackslash]: editableEditorCommand(insertPlainText('\\')),
     [Cmd.edit.insertYenMark]: editableEditorCommand(insertPlainText('\u00a5')),
     [Cmd.edit.insertUnicodeCodePoint]: {
-      run: insertUnicodeCodePoint,
+      run: () => showUnicodeInputPanel(),
       isEnabled: activeViewIsEditable,
+    },
+    [Cmd.text.editColorCode]: {
+      run: () => showColorCodePanel(),
+      isEnabled: canEditColorCode,
     },
     [Cmd.edit.replaceQuotes]: editableEditorCommand(transformSelectionOrDocument(replaceQuotes)),
     [Cmd.edit.straightenQuotes]: editableEditorCommand(

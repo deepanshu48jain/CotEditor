@@ -31,6 +31,8 @@ import { registerFileBrowserCommands } from '@renderer/app/fileBrowserCommands'
 import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
 import { EncodingChangeDialog } from '@renderer/panels/EncodingChangeDialog'
 import { CharacterInspectorHost } from '@renderer/panels/CharacterInspectorPopover'
+import { ColorCodePanelHost } from '@renderer/panels/ColorCodePanel'
+import { UnicodeInputPanelHost } from '@renderer/panels/UnicodeInputPanel'
 import { FindPanelHost } from '@renderer/find/FindPanelHost'
 import { MultipleReplacePanel } from '@renderer/find/MultipleReplacePanel'
 import { useSyntaxThemeStore } from '@renderer/app/stores/syntaxThemeStore'
@@ -263,6 +265,8 @@ export function AppShell() {
       <QuickActions open={quickActionsOpen} onClose={() => setQuickActionsOpen(false)} />
       <EncodingChangeDialog />
       <CharacterInspectorHost />
+      <ColorCodePanelHost />
+      <UnicodeInputPanelHost />
       <FindPanelHost />
       <MultipleReplacePanel />
       <WindowChrome

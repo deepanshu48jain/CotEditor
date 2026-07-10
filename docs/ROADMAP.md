@@ -8,7 +8,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 | --- | --- | --- | --- |
 | 7 | Folder Sidebar / File Browser | XL | done |
 | 8 | Document Inspector + Character Inspector | M | done |
-| 9 | Edit/Format Command Parity Batch | M | pending |
+| 9 | Edit/Format Command Parity Batch | M | done |
 | 10 | Settings Completion (Syntax/Theme/Key Bindings/Snippets/Mode editors) | XL | pending |
 | 11 | Print Layout | M | pending |
 | 12 | Autosave, Session Restore, Window Persistence | M | pending |
@@ -54,7 +54,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 ---
 
-## Phase 9 — Edit/Format Command Parity Batch (M) — **pending**
+## Phase 9 — Edit/Format Command Parity Batch (M) — **done**
 
 **Goal:** No dead menu items — close the command long-tail.
 
@@ -68,7 +68,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 **Tests:** `tests/color-code.test.ts`; extend `tests/text-commands.test.ts`, `e2e/editor-behaviors.spec.ts`.
 
-**Completion note:** —
+**Completion note:** Survey showed most items were already implemented in phases 5–6 (Copy as Rich Text, Paste Exactly, Select Enclosing Symbols, Split Selection by Lines, Select Column Up/Down, Prevent Editing with CM readOnly compartment, ligatures/antialias toggles, LTR/RTL direction, editor opacity via `winSetOpacity`). This phase added the real gaps: `src/shared/text/colorCode.ts` (hex/shortHex/hexWithAlpha/rgb/rgba/hsl/hsla parse+serialize, comma+modern-slash syntax) with `ColorCodePanel.tsx` picker popover wired to Text > Edit Color Code…; `UnicodeInputPanel.tsx` replacing the broken `window.prompt` path for Insert by Unicode Code Point (live glyph preview + history); Alt-held reveal of NEL/LS/PS in the line-endings dynamic menu (exotic current ending always listed). 13 unit tests + 2 e2e; suites green (501 unit / 31 e2e). Vertical CJK text remains a documented limitation.
 
 ---
 

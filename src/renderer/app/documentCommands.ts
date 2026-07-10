@@ -1,6 +1,9 @@
 import { Invoke, Push } from '@shared/ipc/channels'
 import type { DocumentMeta, DocumentOpenResult, DocumentSaveResult, LineEnding } from '@shared/documents/types'
 import { BASIC_LINE_ENDINGS, LINE_ENDING_DESCRIPTIONS } from '@shared/documents/types'
+
+/** all six line endings, in menu order; the last three only show while Alt is held */
+const ALL_LINE_ENDINGS: LineEnding[] = ['lf', 'cr', 'crlf', 'nel', 'ls', 'ps']
 import { Cmd } from '@renderer/commands/commandIds'
 import { registerCommands } from '@renderer/commands/registry'
 import { registerDynamicMenu } from '@renderer/commands/resolveMenu'
@@ -161,9 +164,21 @@ export function registerDocumentCommands(): () => void {
     },
   })
 
+  // upstream reveals the legacy Unicode line endings only while Option is held
+  let altHeld = false
+  const onKeyChange = (event: KeyboardEvent) => {
+    altHeld = event.altKey
+  }
+  window.addEventListener('keydown', onKeyChange, true)
+  window.addEventListener('keyup', onKeyChange, true)
+
   const disposeLineEndings = registerDynamicMenu('lineEndings', (): ResolvedMenuEntry[] => {
     const current = activeMeta()?.lineEnding
-    return BASIC_LINE_ENDINGS.map((le) => ({
+    // an exotic current ending stays visible even without Alt (matches upstream)
+    const listed = ALL_LINE_ENDINGS.filter(
+      (le) => altHeld || le === current || (BASIC_LINE_ENDINGS as LineEnding[]).includes(le),
+    )
+    return listed.map((le) => ({
       kind: 'item',
       id: `lineEnding:${le}`,
       title: LINE_ENDING_DESCRIPTIONS[le],
@@ -223,6 +238,8 @@ export function registerDocumentCommands(): () => void {
     disposeLineEndings()
     disposeRecents()
     window.clearInterval(recentsTimer)
+    window.removeEventListener('keydown', onKeyChange, true)
+    window.removeEventListener('keyup', onKeyChange, true)
     unsubMeta()
     unsubOpen()
     unsubClose()
