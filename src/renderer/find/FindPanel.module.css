@@ -6,6 +6,9 @@
  */
 
 .panel {
+  /* floating surfaces must not sit under the window drag region (Electron
+     carves no-drag rects out of it geometrically) */
+  -webkit-app-region: no-drag;
   position: fixed;
   z-index: 850;
   top: 96px;

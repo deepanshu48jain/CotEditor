@@ -1,4 +1,7 @@
 .backdrop {
+  /* floating surfaces must not sit under the window drag region (Electron
+     carves no-drag rects out of it geometrically) */
+  -webkit-app-region: no-drag;
   position: fixed;
   inset: 0;
   z-index: 2000;

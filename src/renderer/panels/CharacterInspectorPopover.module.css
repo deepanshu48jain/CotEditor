@@ -1,6 +1,9 @@
 /* Inspect Character popover (Swift: CharacterInspectorView). */
 
 .popover {
+  /* floating surfaces must not sit under the window drag region (Electron
+     carves no-drag rects out of it geometrically) */
+  -webkit-app-region: no-drag;
   max-width: 340px;
 }
 

@@ -1,5 +1,5 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
-import type { IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, screen, shell } from 'electron'
+import type { IpcMainInvokeEvent, Rectangle } from 'electron'
 import { Invoke, type ClipboardWriteRequest, type WindowListItem } from '@shared/ipc/channels'
 import { windowManager } from '../windows/WindowManager'
 import { settingsService } from '../userdata/SettingsService'
@@ -13,11 +13,63 @@ export function registerWindowHandlers(): void {
     senderWindow(event)?.minimize()
   })
 
+  // pre-zoom bounds per window id (the green traffic light's restore target)
+  const zoomMemory = new Map<number, Rectangle>()
+  const zoomCleanupHooked = new WeakSet<BrowserWindow>()
+
   ipcMain.handle(Invoke.winToggleMaximize, (event) => {
     const win = senderWindow(event)
     if (!win) return
-    if (win.isMaximized()) win.unmaximize()
-    else win.maximize()
+    // Our frameless transparent window doesn't reliably report isMaximized()
+    // on Windows, so the green button zooms by bounds instead (macOS zoom
+    // semantics): fill the work area, click again to restore the prior frame.
+    const bounds = win.getBounds()
+    const area = screen.getDisplayMatching(bounds).workArea
+    const near = (a: number, b: number) => Math.abs(a - b) <= 2
+    const isZoomed =
+      near(bounds.x, area.x) &&
+      near(bounds.y, area.y) &&
+      near(bounds.width, area.width) &&
+      near(bounds.height, area.height)
+
+    // The zoom-restore check runs FIRST: Electron can report a frameless
+    // window that exactly covers the screen as "fullscreen", and
+    // setFullScreen(false) would then restore to bogus (minimum) bounds.
+    if (isZoomed && zoomMemory.has(win.id)) {
+      const prior = zoomMemory.get(win.id)!
+      zoomMemory.delete(win.id)
+      win.setBounds(prior)
+      return
+    }
+    // leaving real fullscreen (F11) mirrors macOS's green-button behavior
+    if (win.isFullScreen()) {
+      win.setFullScreen(false)
+      return
+    }
+    if (win.isMaximized()) {
+      win.unmaximize()
+      return
+    }
+    if (isZoomed) {
+      // zoomed with no memory (e.g. restored session): fall back to the
+      // default window size, centered on the current display
+      const width = 700
+      const height = 620
+      win.setBounds({
+        width,
+        height,
+        x: area.x + Math.round((area.width - width) / 2),
+        y: area.y + Math.round((area.height - height) / 2),
+      })
+      return
+    }
+    const id = win.id
+    zoomMemory.set(id, bounds)
+    if (!zoomCleanupHooked.has(win)) {
+      zoomCleanupHooked.add(win)
+      win.once('closed', () => zoomMemory.delete(id))
+    }
+    win.setBounds(area)
   })
 
   ipcMain.handle(Invoke.winClose, (event) => {

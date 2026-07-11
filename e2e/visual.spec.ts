@@ -129,11 +129,16 @@ test('light editor with Find & Replace', async () => {
   await panel.getByText('Regular Expression', { exact: true }).click()
   await panel.getByText('Ignore Case', { exact: true }).click()
 
-  // live search scrolled to the first match; wheel back to the top like the
-  // reference (over the editor, left of the panel — the panel stays open)
+  // the live search scrolls to the first match asynchronously — wait for it
+  // to settle, then wheel back to the top like the reference (over the
+  // editor, left of the panel — the panel stays open) and pin the position
+  await expect(panel.getByText('4 found')).toBeVisible()
+  await window.waitForTimeout(400)
   await window.mouse.move(100, 450)
   await window.mouse.wheel(0, -2000)
-  await window.waitForTimeout(300)
+  await expect
+    .poll(() => window.evaluate(() => document.querySelector('.cm-scroller')!.scrollTop))
+    .toBeLessThan(5)
 
   await capture(window, 'light-editor-find')
   await app.close()

@@ -4,6 +4,11 @@ import { Cmd } from '@renderer/commands/commandIds'
 import { registerCommands } from '@renderer/commands/registry'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
+import { useDocStore } from '@renderer/app/stores/docStore'
+import { closeDocument, newUntitledDocument } from '@renderer/app/documentCommands'
+
+/** case-insensitive Windows path comparison form */
+const normalizePath = (path: string): string => path.replace(/\//g, '\\').toLowerCase()
 
 /**
  * File-browser sidebar commands (Swift: WindowContentViewController's sidebar
@@ -24,10 +29,24 @@ export function registerFileBrowserCommands(): () => void {
       run: () => void cotInvoke(Invoke.folderOpenDialog),
     },
     // Windows adaptation: upstream binds a folder to its own window, so
-    // closing the window closes the folder. This single-window port ends the
-    // browsing session explicitly instead (open documents stay open).
+    // closing the window closes the folder AND its documents. This
+    // single-window port mirrors that: the folder's open documents close
+    // first (a cancelled save prompt aborts the whole close), then the
+    // browsing session ends.
     [Cmd.file.closeFolder]: {
-      run: () => store().closeFolder(),
+      run: async () => {
+        const root = store().root
+        if (root === null) return
+        const prefix = `${normalizePath(root).replace(/\\+$/, '')}\\`
+        for (const docId of [...useDocStore.getState().docIds]) {
+          const path = useDocStore.getState().metas[docId]?.path
+          if (path != null && normalizePath(path).startsWith(prefix)) {
+            if (!(await closeDocument(docId))) return
+          }
+        }
+        store().closeFolder()
+        if (useDocStore.getState().docIds.length === 0) void newUntitledDocument()
+      },
       isEnabled: () => store().root !== null,
     },
     [Cmd.view.toggleSidebar]: {

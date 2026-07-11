@@ -173,3 +173,49 @@ test('View > Sidebar toggles visibility once a folder is open', async () => {
   await expect(sidebar).toBeVisible()
   await app.close()
 })
+
+test('Close Folder closes the folder session and its open documents', async () => {
+  const dir = makeFixtureFolder()
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  await window.locator('.cm-content').waitFor()
+  await openFolder(window, dir)
+
+  // open a document belonging to the folder
+  const sidebar = window.getByRole('complementary', { name: 'File Browser' })
+  await sidebar.getByRole('treeitem', { name: /readme\.txt/ }).click()
+  await expect(window.locator('.cm-content').first()).toContainText('hello from the browser')
+
+  await window.getByRole('menuitem', { name: 'File', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Close Folder' }).click()
+
+  // upstream parity: the folder's documents close with the folder
+  await expect(sidebar).toHaveCount(0)
+  await expect(window.getByRole('tab', { name: /readme\.txt/ })).toHaveCount(0)
+  await expect(window.locator('.cm-content').first()).not.toContainText('hello from the browser')
+  // the window is never left without a document
+  await expect(window.locator('.cm-content').first()).toBeVisible()
+  await app.close()
+})
+
+test('the zoom button fills the work area and restores the prior frame', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  await window.locator('.cm-content').waitFor()
+
+  const bounds = () =>
+    app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBounds())
+  const before = await bounds()
+
+  await window.getByRole('button', { name: 'Zoom' }).click()
+  await expect
+    .poll(async () => {
+      const zoomed = await bounds()
+      return zoomed.width > before.width && zoomed.height > before.height
+    })
+    .toBe(true)
+
+  await window.getByRole('button', { name: 'Zoom' }).click()
+  await expect.poll(bounds).toEqual(before)
+  await app.close()
+})

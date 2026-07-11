@@ -1,6 +1,9 @@
 /* Anchored popover panel: same material as menus, 8px radius, 12px padding */
 
 .popover {
+  /* floating surfaces must not sit under the window drag region (Electron
+     carves no-drag rects out of it geometrically) */
+  -webkit-app-region: no-drag;
   position: fixed;
   z-index: 900;
   width: max-content;
