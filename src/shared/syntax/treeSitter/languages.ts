@@ -63,6 +63,37 @@ export const TREE_SITTER_INJECTIONS: Record<string, TreeSitterInjection> = {
  */
 export const SELF_BUILT_MODULES = new Set(['latex', 'make', 'markdown', 'markdown_inline'])
 
+/**
+ * Modules with a bundled `outline.scm` query (resources/tree-sitter/queries/),
+ * ported from upstream's Packages/Syntax SyntaxParsers/Queries. For these the
+ * jump-bar outline comes from the parse tree; everything else (and any
+ * tree-sitter failure) falls back to the regex outline extractor. Upstream's
+ * SQL query is not ported — no SQL grammar is bundled here.
+ */
+export const TREE_SITTER_OUTLINE_MODULES = new Set([
+  'bash',
+  'c',
+  'cpp',
+  'c_sharp',
+  'css',
+  'go',
+  'html',
+  'java',
+  'javascript',
+  'kotlin',
+  'latex',
+  'lua',
+  'make',
+  'markdown',
+  'php',
+  'python',
+  'ruby',
+  'rust',
+  'scala',
+  'swift',
+  'typescript',
+])
+
 /** the grammar module for a syntax name, or null when regex should be used */
 export function treeSitterModuleFor(syntaxName: string | null): string | null {
   if (syntaxName === null) return null

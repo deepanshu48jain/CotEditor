@@ -70,6 +70,7 @@ export const SplitContainer = forwardRef<SplitContainerHandle, SplitContainerPro
     const closePane = useSplitStore((s) => s.closePane)
 
     const vertical = useSettingsStore((s) => s.settings.splitViewVertical)
+    const showNavigationBar = useSettingsStore((s) => s.settings.showNavigationBar)
     // NSSplitView semantics: isVertical == true ⇒ a vertical divider, panes laid
     // out side by side (a flex row); false ⇒ stacked top/bottom (a flex column).
     const flexDirection = vertical ? 'row' : 'column'
@@ -191,20 +192,22 @@ export const SplitContainer = forwardRef<SplitContainerHandle, SplitContainerPro
                 }}
                 onPointerDownCapture={() => setFocused(docId, key)}
               >
-                <NavigationBar
-                  items={outline}
-                  currentIndex={currentIndex}
-                  onSelectItem={(range) => {
-                    setFocused(docId, key)
-                    paneRefs.current[key]?.selectRange(range[0], range[1])
-                  }}
-                  canClose={paneCount > 1}
-                  onCloseSplit={() => closePane(docId, key)}
-                  onSplit={() => {
-                    setFocused(docId, key)
-                    addPane(docId)
-                  }}
-                />
+                {showNavigationBar ? (
+                  <NavigationBar
+                    items={outline}
+                    currentIndex={currentIndex}
+                    onSelectItem={(range) => {
+                      setFocused(docId, key)
+                      paneRefs.current[key]?.selectRange(range[0], range[1])
+                    }}
+                    canClose={paneCount > 1}
+                    onCloseSplit={() => closePane(docId, key)}
+                    onSplit={() => {
+                      setFocused(docId, key)
+                      addPane(docId)
+                    }}
+                  />
+                ) : null}
                 <div style={{ flex: 1, minHeight: 0 }}>
                   <EditorPane
                     ref={(handle) => {

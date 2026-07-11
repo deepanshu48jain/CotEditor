@@ -159,6 +159,18 @@ export function registerSyntaxHandlers(): void {
     }
   })
 
+  // a grammar's outline.scm query source for the jump-bar outline
+  ipcMain.handle(Invoke.treeSitterOutlineQuery, (_event, payload): string | null => {
+    const { module } = payload as { module: string }
+    if (!/^[a-z_0-9]+$/.test(module)) return null
+    const path = join(resourcesRoot(), 'tree-sitter', 'queries', `${module}.scm`)
+    try {
+      return existsSync(path) ? readFileSync(path, 'utf8') : null
+    } catch {
+      return null
+    }
+  })
+
   // ---- themes -----------------------------------------------------------------
 
   ipcMain.handle(Invoke.themeList, (): string[] => themeManager.list())

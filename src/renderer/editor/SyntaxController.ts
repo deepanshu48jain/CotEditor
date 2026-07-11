@@ -2,7 +2,11 @@ import type { ChangeDesc, Extension } from '@codemirror/state'
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import type { Syntax } from '@shared/syntax/model'
 import type { MergedHighlight, OutlineItem } from '@shared/syntax/highlightParser'
-import { treeSitterModuleFor, TREE_SITTER_INJECTIONS } from '@shared/syntax/treeSitter/languages'
+import {
+  treeSitterModuleFor,
+  TREE_SITTER_INJECTIONS,
+  TREE_SITTER_OUTLINE_MODULES,
+} from '@shared/syntax/treeSitter/languages'
 import type { ChangedRange } from '@shared/syntax/treeSitter/incremental'
 import { Invoke } from '@shared/ipc/channels'
 import { cotInvoke } from '@renderer/app/useWindowState'
@@ -49,6 +53,10 @@ const TREE_SITTER_CUTOFF = 10_000_000
 const grammarBytes = new Map<string, Promise<Uint8Array | null>>()
 /** modules that failed to load/parse: permanently regex for this session */
 const failedModules = new Set<string>()
+/** outline.scm sources cache (per renderer; shared by every document controller) */
+const outlineQuerySources = new Map<string, Promise<string | null>>()
+/** modules whose outline query failed to load/compile: regex outlines from now on */
+const failedOutlineModules = new Set<string>()
 
 function fetchGrammar(module: string): Promise<Uint8Array | null> {
   let cached = grammarBytes.get(module)
@@ -57,6 +65,17 @@ function fetchGrammar(module: string): Promise<Uint8Array | null> {
       () => null,
     )
     grammarBytes.set(module, cached)
+  }
+  return cached
+}
+
+function fetchOutlineQuery(module: string): Promise<string | null> {
+  let cached = outlineQuerySources.get(module)
+  if (!cached) {
+    cached = (
+      cotInvoke(Invoke.treeSitterOutlineQuery, { module }) as Promise<string | null>
+    ).catch(() => null)
+    outlineQuerySources.set(module, cached)
   }
   return cached
 }
@@ -93,9 +112,13 @@ export class SyntaxController {
   private pendingOutlineSeq: number | null = null
   /** module of the in-flight tree-sitter request (for failure bookkeeping) */
   private lastTsModule: string | null = null
+  /** module of the in-flight tree-sitter outline request (for failure bookkeeping) */
+  private lastTsOutlineModule: string | null = null
   /** wasm payloads this controller's worker has already received */
   private sentCore = false
   private readonly sentGrammars = new Set<string>()
+  /** outline query sources this controller's worker has already received */
+  private readonly sentOutlineQueries = new Set<string>()
   /** edits accumulated since the in-flight highlight request, to map its spans forward */
   private highlightPending: ChangeDesc | null = null
   /** edits accumulated since the last posted tree-sitter request (drives `tree.edit()`) */
@@ -139,7 +162,7 @@ export class SyntaxController {
         // the tree-sitter engine could not handle this grammar: regex from now on
         if (this.lastTsModule !== null) failedModules.add(this.lastTsModule)
         this.highlightPending = null
-        this.workerTreeModule = null // the worker dropped its cached tree too
+        this.recycleWorker() // a crashed parse leaves the wasm heap suspect
         this.scheduleHighlight(0)
         return
       }
@@ -149,7 +172,79 @@ export class SyntaxController {
     } else {
       if (reply.seq !== this.pendingOutlineSeq) return
       this.pendingOutlineSeq = null
+      if (reply.tsFailed) {
+        // the query didn't compile against this grammar (or the parse failed):
+        // regex outlines from now on
+        if (this.lastTsOutlineModule !== null) failedOutlineModules.add(this.lastTsOutlineModule)
+        this.recycleWorker()
+        this.scheduleOutline(0)
+        return
+      }
       this.options.onOutline?.(reply.outline)
+    }
+  }
+
+  /**
+   * Terminates the worker and forgets what it was sent, so the next request
+   * starts a fresh one (payloads are re-attached on demand).
+   */
+  private terminateWorker(): void {
+    if (this.worker !== null) {
+      this.worker.removeEventListener('message', this.onMessage)
+      this.worker.terminate()
+      this.worker = null
+    }
+    this.sentCore = false
+    this.sentGrammars.clear()
+    this.sentOutlineQueries.clear()
+    this.workerTreeModule = null
+  }
+
+  /**
+   * Terminates the worker after a tree-sitter failure — a crashed wasm parse
+   * can silently corrupt the worker's heap for every later parse — and
+   * re-schedules whichever requests were in flight on it.
+   */
+  private recycleWorker(): void {
+    this.terminateWorker()
+    if (this.pendingHighlightSeq !== null) {
+      this.pendingHighlightSeq = null
+      this.scheduleHighlight(0)
+    }
+    if (this.pendingOutlineSeq !== null) {
+      this.pendingOutlineSeq = null
+      this.scheduleOutline(0)
+    }
+  }
+
+  /**
+   * A worker only ever hosts ONE grammar (plus its injected companion):
+   * web-tree-sitter 0.20.8 can silently corrupt parse trees when a grammar
+   * loads after another grammar's query allocations. On a syntax switch the
+   * worker is recycled, keeping every load ahead of every query in the fresh
+   * one. `preserve` names the request being built for the new worker; the
+   * sibling in-flight request (if any) died with the old worker, so it is
+   * re-scheduled.
+   */
+  private ensureSingleModuleWorker(module: string, preserve: 'highlight' | 'outline'): void {
+    const injectionModule = TREE_SITTER_INJECTIONS[module]?.module ?? null
+    let foreign = false
+    for (const loaded of this.sentGrammars) {
+      if (loaded !== module && loaded !== injectionModule) {
+        foreign = true
+        break
+      }
+    }
+    if (!foreign) return
+    this.terminateWorker()
+    if (preserve !== 'highlight' && this.pendingHighlightSeq !== null) {
+      this.pendingHighlightSeq = null
+      this.highlightPending = null
+      this.scheduleHighlight(0)
+    }
+    if (preserve !== 'outline' && this.pendingOutlineSeq !== null) {
+      this.pendingOutlineSeq = null
+      this.scheduleOutline(0)
     }
   }
 
@@ -315,6 +410,10 @@ export class SyntaxController {
     from: number,
     to: number,
   ): Promise<void> {
+    // a syntax switch recycles the worker (one grammar per worker; see
+    // ensureSingleModuleWorker) — before the edits capture, so a fresh worker
+    // gets a full parse
+    this.ensureSingleModuleWorker(module, 'highlight')
     // Capture the edit deltas SYNCHRONOUSLY (before any await): they map the
     // worker's cached text to this exact snapshot. `[]` = unchanged text
     // (viewport refresh); `undefined` = no usable cache, full parse.
@@ -383,11 +482,71 @@ export class SyntaxController {
     const text = this.session.getText()
     const seq = ++this.seq
     this.pendingOutlineSeq = seq
+    this.lastTsOutlineModule = null
+
+    // tree-sitter outline (7.0 parity): grammars with a bundled outline.scm
+    // extract the jump bar from the parse tree; regex is the fallback
+    const module = treeSitterModuleFor(syntax.name)
+    if (
+      module !== null &&
+      TREE_SITTER_OUTLINE_MODULES.has(module) &&
+      !failedModules.has(module) &&
+      !failedOutlineModules.has(module) &&
+      text.length <= TREE_SITTER_CUTOFF &&
+      getSetting('usesTreeSitter')
+    ) {
+      void this.runTreeSitterOutline(seq, module, text)
+      return
+    }
+
     this.getWorker().postMessage({
       seq,
       kind: 'outline',
       syntax,
       text,
+    } satisfies HighlightInMessage)
+  }
+
+  /** fetch the wasm/query payloads (first use) and post the tree-sitter outline request */
+  private async runTreeSitterOutline(seq: number, module: string, text: string): Promise<void> {
+    this.ensureSingleModuleWorker(module, 'outline')
+    const injectionModule = TREE_SITTER_INJECTIONS[module]?.module ?? null
+    const needsCore = !this.sentCore
+    const needsGrammar = !this.sentGrammars.has(module)
+    const needsInjection = injectionModule !== null && !this.sentGrammars.has(injectionModule)
+    const needsQuery = !this.sentOutlineQueries.has(module)
+    const [core, grammar, injection, querySource] = await Promise.all([
+      needsCore ? fetchGrammar('core') : Promise.resolve(null),
+      needsGrammar ? fetchGrammar(module) : Promise.resolve(null),
+      needsInjection ? fetchGrammar(injectionModule) : Promise.resolve(null),
+      needsQuery ? fetchOutlineQuery(module) : Promise.resolve(null),
+    ])
+    if (seq !== this.pendingOutlineSeq) return
+    if (
+      (needsCore && core === null) ||
+      (needsGrammar && grammar === null) ||
+      (needsInjection && injection === null) ||
+      (needsQuery && querySource === null)
+    ) {
+      // query or grammar not bundled after all: regex outlines, permanently
+      failedOutlineModules.add(module)
+      this.scheduleOutline(0)
+      return
+    }
+    this.lastTsOutlineModule = module
+    if (needsCore) this.sentCore = true
+    if (needsGrammar) this.sentGrammars.add(module)
+    if (needsInjection && injectionModule !== null) this.sentGrammars.add(injectionModule)
+    if (needsQuery) this.sentOutlineQueries.add(module)
+    this.getWorker().postMessage({
+      seq,
+      kind: 'ts-outline',
+      module,
+      text,
+      ...(needsQuery && querySource !== null ? { querySource } : {}),
+      ...(needsCore && core ? { coreWasm: core.buffer as ArrayBuffer } : {}),
+      ...(needsGrammar && grammar ? { grammarWasm: grammar.buffer as ArrayBuffer } : {}),
+      ...(needsInjection && injection ? { injectionWasm: injection.buffer as ArrayBuffer } : {}),
     } satisfies HighlightInMessage)
   }
 

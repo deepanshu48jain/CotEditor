@@ -22,7 +22,7 @@ Status values:
 | CotEditor > About | About window with project info | Implemented | In-window About panel with version, attribution, and upstream links; What's New panel shows once per port version. |
 | CotEditor > Settings | Multi-pane settings window | Implemented | All panes functional, including the Mode pane and the full syntax/theme/key-binding/snippet editors. |
 | File > New/Open/Save/Close/Revert | Document lifecycle | Implemented | Full lifecycle with tabbed multi-open, autosave/session restore, external-change conflict handling, and default-extension-by-syntax on save. |
-| File > Open Folder | Folder document | Implemented | Opens a folder into the file-browser sidebar. |
+| File > Open Folder | Folder document | Implemented | Opens a folder into the file-browser sidebar; File > Close Folder ends the browsing session (Windows adaptation — upstream closes the folder's own window). |
 | File > Open Recent | Recent documents | Implemented | Uses local recent-file manager and clear command. |
 | File > Share | macOS Share sheet | Windows-adapted | Copies the current file path and reports completion. |
 | File > Import/Export Settings | Settings archive transfer | Implemented | Uses `.cotsettings.json` JSON archive with validation. |
@@ -67,14 +67,14 @@ Status values:
 | Tools/inspector | Implemented | Document pane (file info, text settings, live counts, character details), Outline, and Warnings panes are all functional. Character-inspector and color-editor baselines approved and enforced. |
 | Vertical orientation | Partial | Setting/menu exists; full vertical text layout is not equivalent to Cocoa text system. |
 | Settings window | Implemented | Nine-plus panes with full syntax/theme/key-binding/snippet/mode editors. |
-| Toolbar/navigation/status bars | Implemented | Toolbar (with document-history buttons), navigation bar, and status bar all functional; toolbar customization is a Windows-adapted no-op. |
+| Toolbar/navigation/status bars | Implemented | Toolbar (document-history buttons, syntax popup, inspector toggle — matching the website screenshots), navigation bar (outline picker fed by tree-sitter or regex, honoring View > Navigation Bar), and status bar all functional; toolbar customization is a Windows-adapted no-op. |
 | Tabs and split editor | Implemented | Tabbed documents with draft names and horizontal/vertical split editors. |
 
 ## Recent Upstream 7.x Items To Track
 
 | Upstream item | Status | Notes |
 | --- | --- | --- |
-| Tree-sitter-powered highlighting/outlines | Implemented | 25 bundled WASM grammars highlight via node-type classification in the highlight worker; regex engine is the automatic fallback (and still powers outlines). LaTeX/Makefile/Markdown compile from pinned sources (`resources:treesitter:extra`, Docker + emsdk 3.1.29); Markdown injects the inline grammar into block-level `inline` nodes. Re-parsing is incremental (worker-cached tree + `tree.edit`), classification is viewport-windowed with scroll-driven refresh; regex takes over above ~10 MB. |
+| Tree-sitter-powered highlighting/outlines | Implemented | 25 bundled WASM grammars highlight via node-type classification in the highlight worker; regex engine is the automatic fallback. LaTeX/Makefile/Markdown compile from pinned sources (`resources:treesitter:extra`, Docker + emsdk 3.1.29); Markdown injects the inline grammar into block-level `inline` nodes. Re-parsing is incremental (worker-cached tree + `tree.edit`), classification is viewport-windowed with scroll-driven refresh; regex takes over above ~10 MB. Outlines: upstream's `outline.scm` queries run over the same cached tree for 21 languages, with ported per-language title formatters and depth policies (`src/shared/syntax/treeSitter/outline*.ts`); regex outline rules remain the fallback (and Ruby's, whose WASM crashes on parse). |
 | Smarter syntax-specific indentation | Partial | Basic smart indent and detection exist. Full syntax-aware rules need expansion. |
 | File browser filter and symlink/alias behavior | Implemented | Filter over loaded tree levels; NTFS symlinks/junctions and Explorer `.lnk` shortcuts resolve as aliases with target badges. |
 | Settings import/export stability | Implemented | Archive import/export added for this port. |

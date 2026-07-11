@@ -89,6 +89,10 @@ test('tree-sitter highlights Markdown with inline injection', async () => {
   await window.keyboard.press('Control+End')
   await window.keyboard.type('\n\n---\n')
   await expect(window.locator('.cm-cot-keywords').first()).toBeVisible({ timeout: 15_000 })
+
+  // the tree-sitter outline reaches the navigation bar: the caret sits after
+  // the '# Title' heading, so the outline picker shows its stripped title
+  await expect(window.getByTitle('Outline Menu')).toContainText('Title', { timeout: 15_000 })
   await app.close()
 })
 

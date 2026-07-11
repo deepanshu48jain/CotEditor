@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { WindowChrome } from './WindowChrome'
 import { MenuBar } from './MenuBar'
-import { Toolbar, ToolbarIconButton } from './Toolbar'
+import { Toolbar, ToolbarIconButton, ToolbarPopupButton } from './Toolbar'
 import { StatusBar } from './StatusBar'
 import { TabBar } from './TabBar'
 import { Inspector } from './Inspector/Inspector'
@@ -243,8 +243,10 @@ function draftTitle(docId: string, meta: { path: string | null; displayName: str
 }
 
 export function AppShell() {
+  const { openMenu } = useMenuHost()
   const showTabBar = useUiStore((s) => s.showTabBar)
   const showToolbar = useUiStore((s) => s.showToolbar)
+  const inspectorVisible = useInspectorStore((s) => s.visible)
   const docIds = useDocStore((s) => s.docIds)
   const metas = useDocStore((s) => s.metas)
   const contentDirty = useDocStore((s) => s.contentDirty)
@@ -371,6 +373,50 @@ export function AppShell() {
                         strokeLinejoin="round"
                         fill="none"
                       />
+                    </svg>
+                  </ToolbarIconButton>
+                </>
+              }
+              trailing={
+                <>
+                  <ToolbarPopupButton
+                    label={activeMeta?.syntaxName ?? 'Plain Text'}
+                    title="Syntax"
+                    disabled={!activeMeta}
+                    onOpen={(anchor) =>
+                      openMenu({
+                        entries: dynamicMenuEntries('syntaxes'),
+                        anchorRect: {
+                          x: anchor.x,
+                          y: anchor.y,
+                          width: anchor.width,
+                          height: anchor.height,
+                        },
+                        placement: 'below',
+                      })
+                    }
+                  />
+                  <ToolbarIconButton
+                    title={inspectorVisible ? 'Hide Inspector' : 'Show Inspector'}
+                    active={inspectorVisible}
+                    onClick={() => useInspectorStore.getState().toggle()}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                      <circle
+                        cx="8"
+                        cy="8"
+                        r="6.4"
+                        stroke="currentColor"
+                        strokeWidth="1.2"
+                        fill="none"
+                      />
+                      <path
+                        d="M8 7.2v3.6"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                      />
+                      <circle cx="8" cy="5" r="0.9" fill="currentColor" />
                     </svg>
                   </ToolbarIconButton>
                 </>

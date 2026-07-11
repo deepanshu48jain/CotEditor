@@ -69,3 +69,40 @@ export function ToolbarIconButton({
     </button>
   )
 }
+
+interface ToolbarPopupButtonProps {
+  /** the displayed selection, e.g. the active syntax name */
+  label: string
+  /** tooltip and accessible name */
+  title: string
+  disabled?: boolean
+  /** receives the button rect to anchor a menu below it */
+  onOpen: (anchor: DOMRect) => void
+}
+
+/** macOS-style popup button (label + up/down chevrons), e.g. the syntax picker. */
+export function ToolbarPopupButton({ label, title, disabled = false, onOpen }: ToolbarPopupButtonProps) {
+  return (
+    <button
+      type="button"
+      className={styles.popupButton}
+      title={title}
+      aria-label={title}
+      aria-haspopup="menu"
+      disabled={disabled}
+      onClick={(event) => onOpen(event.currentTarget.getBoundingClientRect())}
+    >
+      <span className={styles.popupLabel}>{label}</span>
+      <svg className={styles.popupChevrons} width="9" height="13" viewBox="0 0 9 13" aria-hidden="true">
+        <path
+          d="M2 4.5L4.5 2L7 4.5M2 8.5L4.5 11L7 8.5"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
+      </svg>
+    </button>
+  )
+}

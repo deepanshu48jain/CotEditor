@@ -151,6 +151,8 @@ export const Invoke = {
 
   /** tree-sitter WASM bytes ({ module } -> Uint8Array | null; 'core' = the engine) */
   treeSitterGrammar: 'tree-sitter:grammar',
+  /** a grammar's bundled outline.scm query source ({ module } -> string | null) */
+  treeSitterOutlineQuery: 'tree-sitter:outline-query',
 
   /** the Scripts menu tree ( -> ScriptMenuItem[]) */
   scriptsList: 'scripts:list',

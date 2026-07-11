@@ -23,6 +23,13 @@ export function registerFileBrowserCommands(): () => void {
     [Cmd.file.openFolder]: {
       run: () => void cotInvoke(Invoke.folderOpenDialog),
     },
+    // Windows adaptation: upstream binds a folder to its own window, so
+    // closing the window closes the folder. This single-window port ends the
+    // browsing session explicitly instead (open documents stay open).
+    [Cmd.file.closeFolder]: {
+      run: () => store().closeFolder(),
+      isEnabled: () => store().root !== null,
+    },
     [Cmd.view.toggleSidebar]: {
       run: () => store().toggleVisible(),
       isEnabled: () => store().root !== null,

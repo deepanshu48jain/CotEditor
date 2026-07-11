@@ -112,6 +112,15 @@ open-source projects can use [SignPath's free OSS signing](https://signpath.org/
   Markdown combines the split block + inline grammars via injection). Editing
   re-parses incrementally (`tree.edit`), so only a document's first parse
   scales with its size; above ~10 MB the windowed regex engine takes over.
+- The jump-bar outline also comes from tree-sitter for 21 of those languages,
+  via upstream's `outline.scm` queries (`resources/tree-sitter/queries/`) and
+  ported per-language title formatters; syntaxes without a query (and any
+  tree-sitter failure) fall back to the regex outline rules. Ruby's bundled
+  grammar WASM crashes on parse under web-tree-sitter 0.20.8, so Ruby stays on
+  the regex engine for both highlighting and outlines.
+- A folder opened via File > Open Folder is closed with **File > Close Folder**
+  (upstream binds folders to their own window instead — closing that window is
+  how you close a folder on macOS).
 - Print page-number header/footer fields render as a dash (not resolvable from
   the DOM).
 

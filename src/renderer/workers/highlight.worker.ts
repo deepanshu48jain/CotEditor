@@ -19,6 +19,8 @@ import {
   type ChangedRange,
 } from '@shared/syntax/treeSitter/incremental'
 import { TREE_SITTER_INJECTIONS } from '@shared/syntax/treeSitter/languages'
+import { extractOutline } from '@shared/syntax/treeSitter/outline'
+import type { OutlineQueryMatch } from '@shared/syntax/treeSitter/outlineCore'
 
 /**
  * Module worker running the syntax parsers off the UI thread — the renderer
@@ -77,7 +79,36 @@ export interface TreeSitterRequest {
   edits?: ChangedRange[]
 }
 
-export type HighlightInMessage = HighlightRequest | OutlineRequest | TreeSitterRequest
+/**
+ * Tree-sitter outline request: runs the grammar's `outline.scm` query over the
+ * parse tree (reusing the cached highlight tree when its text matches). The
+ * first request for a module carries the query source; WASM payloads follow
+ * the same first-request convention as {@link TreeSitterRequest}.
+ */
+export interface TreeSitterOutlineRequest {
+  seq: number
+  kind: 'ts-outline'
+  /** grammar module name, e.g. 'markdown' */
+  module: string
+  text: string
+  /** the outline.scm source (first request per module only) */
+  querySource?: string
+  coreWasm?: ArrayBuffer
+  grammarWasm?: ArrayBuffer
+  /**
+   * The injected grammar's bytes (first request only). Shipped here too so
+   * every grammar the worker will ever host is loaded before its first query
+   * is compiled — web-tree-sitter 0.20.8 can corrupt later parses when a
+   * grammar loads after query allocations.
+   */
+  injectionWasm?: ArrayBuffer
+}
+
+export type HighlightInMessage =
+  | HighlightRequest
+  | OutlineRequest
+  | TreeSitterRequest
+  | TreeSitterOutlineRequest
 
 export interface HighlightReply {
   seq: number
@@ -89,6 +120,8 @@ export interface HighlightReply {
 export interface OutlineReply {
   seq: number
   outline: OutlineItem[]
+  /** the tree-sitter outline failed for this request; the caller should retry with regex */
+  tsFailed?: boolean
 }
 
 export type HighlightOutMessage = HighlightReply | OutlineReply
@@ -144,6 +177,68 @@ async function ensureEngine(coreWasm: ArrayBuffer | undefined): Promise<Parser> 
   return tsParser
 }
 
+/** load (or return the cached) grammar for a module */
+async function ensureLanguage(
+  module: string,
+  grammarWasm: ArrayBuffer | undefined,
+): Promise<Parser.Language> {
+  let language = languages.get(module)
+  if (!language) {
+    if (grammarWasm === undefined) throw new Error('grammar bytes missing')
+    language = await Parser.Language.load(new Uint8Array(grammarWasm))
+    languages.set(module, language)
+  }
+  return language
+}
+
+/** compiled outline.scm queries, cached per module */
+const outlineQueries = new Map<string, Parser.Query>()
+
+async function runTreeSitterOutline(message: TreeSitterOutlineRequest): Promise<OutlineReply> {
+  try {
+    const parser = await ensureEngine(message.coreWasm)
+    const language = await ensureLanguage(message.module, message.grammarWasm)
+    // load the injection grammar BEFORE compiling any query (see injectionWasm doc)
+    const injection = TREE_SITTER_INJECTIONS[message.module]
+    if (injection && !languages.has(injection.module)) {
+      await ensureLanguage(injection.module, message.injectionWasm)
+    }
+    let query = outlineQueries.get(message.module)
+    if (!query) {
+      if (message.querySource === undefined) throw new Error('outline query source missing')
+      query = language.query(message.querySource) // throws on grammar/query mismatch
+      outlineQueries.set(message.module, query)
+    }
+
+    // reuse the highlight pass's tree when it parsed this exact text; otherwise
+    // parse a throwaway tree so the incremental cache stays consistent
+    let tree: Parser.Tree
+    let temporary = false
+    if (
+      treeCache !== null &&
+      treeCache.module === message.module &&
+      treeCache.text === message.text
+    ) {
+      tree = treeCache.tree
+    } else {
+      parser.setLanguage(language)
+      const parsed = parser.parse(message.text)
+      if (!parsed) throw new Error('parse failed')
+      tree = parsed
+      temporary = true
+    }
+    try {
+      const matches = query.matches(tree.rootNode) as unknown as OutlineQueryMatch[]
+      const outline = extractOutline(matches, message.text, message.module)
+      return { seq: message.seq, outline }
+    } finally {
+      if (temporary) tree.delete()
+    }
+  } catch {
+    return { seq: message.seq, outline: [], tsFailed: true }
+  }
+}
+
 /** parse the request's text: incrementally against the cache when possible */
 function parseWithCache(parser: Parser, message: TreeSitterRequest): Parser.Tree {
   const cached =
@@ -176,12 +271,7 @@ function parseWithCache(parser: Parser, message: TreeSitterRequest): Parser.Tree
 async function runTreeSitter(message: TreeSitterRequest): Promise<HighlightReply> {
   try {
     const parser = await ensureEngine(message.coreWasm)
-    let language = languages.get(message.module)
-    if (!language) {
-      if (message.grammarWasm === undefined) throw new Error('grammar bytes missing')
-      language = await Parser.Language.load(new Uint8Array(message.grammarWasm))
-      languages.set(message.module, language)
-    }
+    const language = await ensureLanguage(message.module, message.grammarWasm)
     const injection = TREE_SITTER_INJECTIONS[message.module]
     if (injection && !languages.has(injection.module)) {
       if (message.injectionWasm === undefined) throw new Error('injection grammar bytes missing')
@@ -246,6 +336,13 @@ scope.onmessage = (event: MessageEvent) => {
   if (message.kind === 'outline') {
     const outline = outlineParserFor(message.syntax).parse(message.text)
     scope.postMessage({ seq: message.seq, outline } satisfies OutlineReply)
+    return
+  }
+
+  if (message.kind === 'ts-outline') {
+    void runTreeSitterOutline(message).then((reply) =>
+      scope.postMessage(reply satisfies OutlineReply),
+    )
     return
   }
 

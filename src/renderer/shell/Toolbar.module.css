@@ -86,3 +86,40 @@
 .iconButtonActive:hover:not(:disabled) {
   background: var(--accent-tint);
 }
+
+/* macOS-style popup button (the toolbar's syntax picker) */
+.popupButton {
+  height: 26px;
+  max-width: 160px;
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--control-border, rgba(128, 128, 128, 0.35));
+  border-radius: 7px;
+  background: var(--control-bg, transparent);
+  color: var(--text-primary);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: default;
+  -webkit-app-region: no-drag;
+}
+
+.popupButton:hover:not(:disabled) {
+  background: var(--control-hover-bg);
+}
+
+.popupButton:disabled {
+  color: var(--text-disabled);
+}
+
+.popupLabel {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.popupChevrons {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}

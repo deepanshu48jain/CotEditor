@@ -18,6 +18,7 @@ export const COMMAND_TITLES: Record<string, string> = {
   [Cmd.file.openFolder]: 'Open Folder…',
   [Cmd.file.clearRecentDocuments]: 'Clear Menu',
   [Cmd.file.close]: 'Close',
+  [Cmd.file.closeFolder]: 'Close Folder',
   [Cmd.file.save]: 'Save',
   [Cmd.file.saveAs]: 'Save As…',
   [Cmd.file.revert]: 'Revert to Saved',
