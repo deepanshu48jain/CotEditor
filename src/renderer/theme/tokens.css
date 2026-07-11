@@ -1,10 +1,15 @@
 /* Chrome design tokens: macOS Sonoma-like neutrals for light and dark window chrome. */
 :root {
+  /* native form controls and scrollbars follow the chrome appearance */
+  color-scheme: light;
+
   --chrome-bg: #ececec;
+  --window-bg: #f4f4f4;
   --toolbar-bg: #f5f2f2;
   --statusbar-bg: #f1efef;
 
   --chrome-fg: #272727;
+  --chrome-fg-secondary: rgba(60, 60, 60, 0.6);
   --text-primary: #272727;
   --text-secondary: #7c7778;
   --text-disabled: rgba(39, 39, 39, 0.35);
@@ -14,17 +19,30 @@
   --window-border: rgba(0, 0, 0, 0.18);
 
   --accent: #0a60ff;
+  --accent-hover: #0a72e0;
   --accent-selection: #b3d7ff;
   --accent-tint: rgba(10, 96, 255, 0.14);
+
+  --danger: #e0483e;
+  --danger-hover: #c93b32;
 
   --control-bg: #ffffff;
   --control-border: rgba(0, 0, 0, 0.16);
   --control-hover-bg: rgba(0, 0, 0, 0.06);
   --control-active-bg: rgba(0, 0, 0, 0.1);
 
+  --field-bg: rgba(255, 255, 255, 0.5);
+  --input-bg: rgba(255, 255, 255, 0.5);
+  --button-bg: rgba(255, 255, 255, 0.85);
+  --button-hover-bg: rgba(0, 0, 0, 0.05);
+
   --menu-bg: rgba(246, 246, 246, 0.85);
+  --menu-border: rgba(0, 0, 0, 0.16);
+  --menu-separator: rgba(0, 0, 0, 0.12);
   --menu-highlight: var(--accent);
   --menu-highlight-fg: #ffffff;
+
+  --folder-icon: #4aa3e8;
 
   --shadow-window: 0 18px 50px rgba(0, 0, 0, 0.35);
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.2);
@@ -32,11 +50,15 @@
 }
 
 [data-appearance='dark'] {
+  color-scheme: dark;
+
   --chrome-bg: #2d2a2b;
+  --window-bg: #2d2a2b;
   --toolbar-bg: #363334;
   --statusbar-bg: #333031;
 
   --chrome-fg: #dfdfdf;
+  --chrome-fg-secondary: rgba(223, 223, 223, 0.55);
   --text-primary: #dfdfdf;
   --text-secondary: #a29d9e;
   --text-disabled: rgba(223, 223, 223, 0.35);
@@ -46,17 +68,30 @@
   --window-border: rgba(255, 255, 255, 0.14);
 
   --accent: #2f7bf6;
+  --accent-hover: #4a8ef7;
   --accent-selection: #3f638b;
   --accent-tint: rgba(47, 123, 246, 0.22);
+
+  --danger: #ec5f56;
+  --danger-hover: #e0483e;
 
   --control-bg: #413e3f;
   --control-border: rgba(255, 255, 255, 0.18);
   --control-hover-bg: rgba(255, 255, 255, 0.08);
   --control-active-bg: rgba(255, 255, 255, 0.13);
 
+  --field-bg: rgba(255, 255, 255, 0.07);
+  --input-bg: rgba(255, 255, 255, 0.08);
+  --button-bg: #4a4748;
+  --button-hover-bg: rgba(255, 255, 255, 0.1);
+
   --menu-bg: rgba(45, 45, 45, 0.85);
+  --menu-border: rgba(255, 255, 255, 0.16);
+  --menu-separator: rgba(255, 255, 255, 0.14);
   --menu-highlight: var(--accent);
   --menu-highlight-fg: #ffffff;
+
+  --folder-icon: #58aef0;
 
   --shadow-window: 0 18px 50px rgba(0, 0, 0, 0.55);
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.45);

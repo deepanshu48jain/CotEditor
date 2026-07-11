@@ -90,7 +90,9 @@ module.exports = {
       to: 'resources',
     },
   ],
-  icon: 'build/icon.ico',
+  // a 1024px PNG (the owner's AI-generated pen artwork); electron-builder
+  // converts it into the multi-size .ico embedded in the exe and installer
+  icon: 'build/icon.png',
   win: {
     target: [{ target: 'nsis', arch: ['x64'] }],
     ...(signing ? { signtoolOptions: signing } : {}),
