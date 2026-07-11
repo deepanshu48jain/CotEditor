@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 import type { Syntax } from '@shared/syntax/model'
 import { parseTheme, themeToCssVars } from '@shared/theme/model'
-import { Invoke, Push } from '@shared/ipc/channels'
+import { resolveThemeName } from '@shared/theme/resolve'
+import { Invoke, Push, type WindowState } from '@shared/ipc/channels'
+import { DEFAULT_SETTINGS } from '@shared/settings/defaults'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { getSetting, setSetting, useSettingsStore } from '@renderer/app/stores/settingsStore'
 import { useDocStore } from '@renderer/app/stores/docStore'
@@ -26,6 +28,12 @@ const SYNTAX_STYLE_ID = 'cot-syntax-css'
 const syntaxCache = new Map<string, Promise<Syntax | null>>()
 
 let initialized = false
+
+/** the window's effective appearance, mirrored from main's state pushes */
+let usesDarkAppearance = false
+
+/** re-resolve and apply the theme for the current appearance (bound in init) */
+let reapplyTheme: () => void = () => {}
 
 export interface SyntaxThemeStore {
   /** all installed syntax names ('None' is represented separately in the menu) */
@@ -82,39 +90,80 @@ export const useSyntaxThemeStore = create<SyntaxThemeStore>((set, get) => ({
 
     injectSyntaxCss()
 
+    // apply the resolved theme for the current appearance (Swift:
+    // ThemeManager.userDefaultSettingName(inDarkMode:)); until the installed
+    // list arrives, the raw setting applies as-is
+    const reapply = (): void => {
+      const setting = getSetting('theme')
+      const installed = get().themeNames
+      const resolved =
+        installed.length === 0
+          ? setting
+          : resolveThemeName(
+              setting,
+              usesDarkAppearance,
+              getSetting('pinsThemeAppearance'),
+              installed,
+              DEFAULT_SETTINGS.theme,
+            )
+      if (resolved !== get().activeTheme) set({ activeTheme: resolved })
+      void applyTheme(resolved)
+    }
+    reapplyTheme = reapply
+
     void Promise.all([
       cotInvoke(Invoke.syntaxList) as Promise<string[]>,
       cotInvoke(Invoke.themeList) as Promise<string[]>,
     ]).then(([syntaxNames, themeNames]) => {
       set({ syntaxNames, themeNames, ready: true })
+      reapply()
     })
 
-    const themeName = getSetting('theme')
-    set({ activeTheme: themeName })
-    void applyTheme(themeName)
+    set({ activeTheme: getSetting('theme') })
+    reapply()
 
-    // settings may finish loading after init(); mirror an externally-changed theme
-    useSettingsStore.subscribe((state, previous) => {
-      const next = state.settings.theme
-      if (next !== previous.settings.theme && next !== get().activeTheme) {
-        set({ activeTheme: next })
-        void applyTheme(next)
+    // the appearance flips with the OS (or a window override): swap to the
+    // paired theme variant, like upstream document windows do
+    void cotInvoke(Invoke.winGetState).then((initial) => {
+      const dark = (initial as WindowState | null)?.effectiveDark ?? false
+      if (dark !== usesDarkAppearance) {
+        usesDarkAppearance = dark
+        reapply()
       }
     })
 
-    // user-library edits from any window (settings editors) re-sync this one
+    // settings may finish loading after init(); mirror externally-changed
+    // theme choices and the pin toggle
+    useSettingsStore.subscribe((state, previous) => {
+      if (
+        state.settings.theme !== previous.settings.theme ||
+        state.settings.pinsThemeAppearance !== previous.settings.pinsThemeAppearance
+      ) {
+        reapply()
+      }
+    })
+
     const bridge = (
       window as unknown as { cot?: { on: (ch: string, cb: (p: unknown) => void) => () => void } }
     ).cot
+    bridge?.on(Push.winStateChanged, (payload) => {
+      const dark = (payload as WindowState).effectiveDark
+      if (dark !== usesDarkAppearance) {
+        usesDarkAppearance = dark
+        reapply()
+      }
+    })
+    // user-library edits from any window (settings editors) re-sync this one
     bridge?.on(Push.syntaxesChanged, () => void get().refresh())
     bridge?.on(Push.themesChanged, () => void get().refresh())
   },
 
   setActiveTheme: (name) => {
-    if (name === get().activeTheme) return
-    set({ activeTheme: name })
+    // persist the pick; the settings subscription resolves the appearance
+    // variant and applies it (picking "Anura" in a dark window shows
+    // "Anura (Dark)", exactly like upstream)
+    if (name === getSetting('theme')) return
     setSetting('theme', name)
-    void applyTheme(name)
   },
 
   getSyntax: (name) => {
@@ -148,6 +197,6 @@ export const useSyntaxThemeStore = create<SyntaxThemeStore>((set, get) => ({
       cotInvoke(Invoke.themeList) as Promise<string[]>,
     ])
     set({ syntaxNames, themeNames })
-    await applyTheme(get().activeTheme)
+    reapplyTheme() // the installed list changed; the resolved variant may too
   },
 }))

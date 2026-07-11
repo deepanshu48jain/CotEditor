@@ -117,3 +117,34 @@ test('theme switch recolors the editor', async () => {
   expect(after).not.toBe(before)
   await app.close()
 })
+
+test('the OS appearance flip swaps the theme to its paired variant', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  await window.locator('.cm-content').waitFor()
+
+  const readBg = () =>
+    window.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--editor-bg').trim(),
+    )
+  const setSystemDark = (dark: boolean) =>
+    app.evaluate(({ nativeTheme }, value) => {
+      nativeTheme.themeSource = value ? 'dark' : 'light'
+    }, dark)
+
+  // default theme Anura in a light appearance
+  await setSystemDark(false)
+  await expect.poll(readBg).not.toBe('')
+  const lightBg = await readBg()
+
+  // dark appearance: Anura (Dark) applies automatically, like upstream
+  await setSystemDark(true)
+  await expect.poll(readBg, { timeout: 10_000 }).not.toBe(lightBg)
+  const darkBg = await readBg()
+  expect(darkBg).not.toBe(lightBg)
+
+  // and back
+  await setSystemDark(false)
+  await expect.poll(readBg, { timeout: 10_000 }).toBe(lightBg)
+  await app.close()
+})
