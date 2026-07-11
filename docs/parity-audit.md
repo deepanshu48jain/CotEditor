@@ -61,10 +61,10 @@ Status values:
 
 | Surface | Status | Notes |
 | --- | --- | --- |
-| Light editor | Partial | Chrome/editor theme is in place; visual baseline approval is pending. |
-| Dark editor | Partial | Dark tokens and theme handling exist; visual baseline approval is pending. |
-| File browser | Implemented | Lazy sidebar tree with folder operations (create/rename/duplicate/Recycle-Bin delete), filter, hidden-file toggle, symlink/.lnk aliases, image preview, live external-change refresh. Open-in-new-window preference and visual baseline approval pending. |
-| Tools/inspector | Implemented | Document pane (file info, text settings, live counts, character details), Outline, and Warnings panes are all functional. Visual baseline approval pending. |
+| Light editor | Implemented | Approved visual baseline enforced by e2e/visual.spec.ts (COT_VISUAL_BASELINE=1). |
+| Dark editor | Implemented | Anura (Dark) scene approved; baseline enforced by e2e/visual.spec.ts. |
+| File browser | Implemented | Lazy sidebar tree with folder operations (create/rename/duplicate/Recycle-Bin delete), filter, hidden-file toggle, symlink/.lnk aliases, image preview, live external-change refresh. Approved visual baseline enforced (folders sort before files, matching upstream). |
+| Tools/inspector | Implemented | Document pane (file info, text settings, live counts, character details), Outline, and Warnings panes are all functional. Character-inspector and color-editor baselines approved and enforced. |
 | Vertical orientation | Partial | Setting/menu exists; full vertical text layout is not equivalent to Cocoa text system. |
 | Settings window | Implemented | Nine-plus panes with full syntax/theme/key-binding/snippet/mode editors. |
 | Toolbar/navigation/status bars | Implemented | Toolbar (with document-history buttons), navigation bar, and status bar all functional; toolbar customization is a Windows-adapted no-op. |
