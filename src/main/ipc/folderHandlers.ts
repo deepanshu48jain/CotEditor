@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
+import { statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 import { Invoke, Push } from '@shared/ipc/channels'
@@ -11,6 +12,8 @@ import type {
 } from '@shared/ipc/channels'
 import { folderSessions, performFileOp } from '../documents/FolderService'
 import { cancelFolderSearch, runFolderSearch } from '../find/folderSearch'
+import { sessionStore } from '../windows/SessionStore'
+import { settingsService } from '../userdata/SettingsService'
 
 /** preview images larger than this are refused (data-URL round-trip cost) */
 const MAX_PREVIEW_IMAGE_BYTES = 20 * 1024 * 1024
@@ -36,6 +39,7 @@ async function openFolderForWindow(win: BrowserWindow, path: string): Promise<Fo
     if (!win.isDestroyed()) win.webContents.send(Push.folderDirChanged, payload)
   })
   const result: FolderOpenResult = { root: session.root, name: basename(session.root) }
+  sessionStore.setFolderRoot(session.root) // relaunch restores the folder like upstream
   if (!win.isDestroyed()) win.webContents.send(Push.folderOpened, result)
   return result
 }
@@ -67,6 +71,21 @@ export function registerFolderHandlers(): void {
   ipcMain.handle(Invoke.folderClose, async (event) => {
     const win = senderWindow(event)
     if (win) await folderSessions.close(win.id)
+    // an explicit close ends the folder session for good; window teardown at
+    // quit goes through the 'closed' hook above and keeps the saved root
+    sessionStore.setFolderRoot(null)
+  })
+
+  // the folder to restore at launch, honoring the reopen-windows setting
+  ipcMain.handle(Invoke.folderSessionRoot, (): string | null => {
+    if (!settingsService.get('quitAlwaysKeepsWindows')) return null
+    const root = sessionStore.load().folderRoot
+    if (root === null) return null
+    try {
+      return statSync(root).isDirectory() ? root : null
+    } catch {
+      return null // the folder vanished since the last session
+    }
   })
 
   ipcMain.handle(Invoke.folderReadDir, async (event, payload): Promise<FolderReadResult> => {

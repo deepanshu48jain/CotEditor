@@ -28,7 +28,7 @@ import { registerExternalChangeHandler } from '@renderer/app/externalChangeHandl
 import { registerEncodingCommands } from '@renderer/app/encodingCommands'
 import { registerFindCommands } from '@renderer/app/findCommands'
 import { registerMultipleReplaceCommands } from '@renderer/app/multipleReplaceCommands'
-import { registerFileBrowserCommands } from '@renderer/app/fileBrowserCommands'
+import { registerFileBrowserCommands, restoreFolderSession } from '@renderer/app/fileBrowserCommands'
 import { registerSnippetCommands } from '@renderer/app/snippetCommands'
 import { registerPrintCommands } from '@renderer/app/printCommands'
 import { registerAutosavePusher, restoreSessionDocuments } from '@renderer/app/autosave'
@@ -282,10 +282,11 @@ export function AppShell() {
       registerTextMenuCommands(),
     ]
     const disposeKeymap = installKeymap()
-    // restore the previous session (files + autosaved buffers); fall back to
-    // a fresh untitled document when there is nothing to restore
+    // restore the previous session (files + autosaved buffers + the browsed
+    // folder); fall back to a fresh untitled document when nothing restores
     void restoreSessionDocuments().then((restored) => {
       if (!restored && useDocStore.getState().docIds.length === 0) void newUntitledDocument()
+      void restoreFolderSession()
       maybeShowWhatsNew()
     })
     const openQuickActions = () => setQuickActionsOpen(true)

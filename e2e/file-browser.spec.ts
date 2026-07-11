@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, _electron } from '@playwright/test'
 import { join } from 'node:path'
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -174,28 +174,46 @@ test('View > Sidebar toggles visibility once a folder is open', async () => {
   await app.close()
 })
 
-test('Close Folder closes the folder session and its open documents', async () => {
+test('the browsed folder and its open document restore on relaunch', async () => {
+  // upstream parity: there is no Close Folder command — the folder closes
+  // with its window, and "Reopen windows from last session" brings it back
+  const profile = mkdtempSync(join(tmpdir(), 'cot-fb-session-'))
   const dir = makeFixtureFolder()
-  const app = await launchApp()
-  const window = await app.firstWindow()
-  await window.locator('.cm-content').waitFor()
-  await openFolder(window, dir)
 
-  // open a document belonging to the folder
-  const sidebar = window.getByRole('complementary', { name: 'File Browser' })
-  await sidebar.getByRole('treeitem', { name: /readme\.txt/ }).click()
-  await expect(window.locator('.cm-content').first()).toContainText('hello from the browser')
+  const launchWithProfile = async () => {
+    const app = await _electron.launch({
+      args: [
+        '--disable-gpu',
+        '--disable-gpu-compositing',
+        '--in-process-gpu',
+        join(__dirname, '..', 'out', 'main', 'index.js'),
+      ],
+      env: { ...process.env, COT_TEST_USER_DATA: profile },
+    })
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = (async () => ({ response: 2, checkboxChecked: false })) as never
+    })
+    return app
+  }
 
-  await window.getByRole('menuitem', { name: 'File', exact: true }).click()
-  await window.getByRole('menuitem', { name: 'Close Folder' }).click()
+  const first = await launchWithProfile()
+  const window1 = await first.firstWindow()
+  await window1.locator('.cm-content').waitFor()
+  await openFolder(window1, dir)
+  const sidebar1 = window1.getByRole('complementary', { name: 'File Browser' })
+  await sidebar1.getByRole('treeitem', { name: /readme\.txt/ }).click()
+  await expect(window1.locator('.cm-content').first()).toContainText('hello from the browser')
+  await window1.waitForTimeout(1000) // session file write debounce
+  await first.close()
 
-  // upstream parity: the folder's documents close with the folder
-  await expect(sidebar).toHaveCount(0)
-  await expect(window.getByRole('tab', { name: /readme\.txt/ })).toHaveCount(0)
-  await expect(window.locator('.cm-content').first()).not.toContainText('hello from the browser')
-  // the window is never left without a document
-  await expect(window.locator('.cm-content').first()).toBeVisible()
-  await app.close()
+  const second = await launchWithProfile()
+  const window2 = await second.firstWindow()
+  await window2.locator('.cm-content').waitFor()
+  const sidebar2 = window2.getByRole('complementary', { name: 'File Browser' })
+  await expect(sidebar2).toBeVisible({ timeout: 10_000 })
+  await expect(sidebar2.getByRole('treeitem', { name: /readme\.txt/ })).toBeVisible()
+  await expect(window2.locator('.cm-content').first()).toContainText('hello from the browser')
+  await second.close()
 })
 
 test('the zoom button fills the work area and restores the prior frame', async () => {

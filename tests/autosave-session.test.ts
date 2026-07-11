@@ -78,6 +78,21 @@ describe('SessionStore', () => {
   it('loads empty defaults when no session file exists', async () => {
     vi.resetModules()
     const { sessionStore: fresh } = await import('../src/main/windows/SessionStore')
-    expect(fresh.load()).toEqual({ bounds: null, filePaths: [] })
+    expect(fresh.load()).toEqual({ bounds: null, filePaths: [], folderRoot: null })
+  })
+
+  it('persists and clears the browsed folder root', async () => {
+    vi.resetModules()
+    const { sessionStore: fresh } = await import('../src/main/windows/SessionStore')
+    fresh.setFolderRoot('C:\\projects\\demo')
+    fresh.flush()
+    vi.resetModules()
+    const { sessionStore: reloaded } = await import('../src/main/windows/SessionStore')
+    expect(reloaded.load().folderRoot).toBe('C:\\projects\\demo')
+    reloaded.setFolderRoot(null)
+    reloaded.flush()
+    vi.resetModules()
+    const { sessionStore: cleared } = await import('../src/main/windows/SessionStore')
+    expect(cleared.load().folderRoot).toBeNull()
   })
 })

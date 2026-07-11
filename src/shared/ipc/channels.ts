@@ -169,6 +169,8 @@ export const Invoke = {
   folderOpenPath: 'folder:open-path',
   /** stop browsing (drops all folder watches for this window) */
   folderClose: 'folder:close',
+  /** the folder to restore at launch, or null ( -> string | null; honors reopen-windows setting) */
+  folderSessionRoot: 'folder:session-root',
   /** list a directory's entries, registering a live watch on it ({ path } -> FolderReadResult) */
   folderReadDir: 'folder:read-dir',
   /** drop the live watch of a collapsed directory ({ path }) */

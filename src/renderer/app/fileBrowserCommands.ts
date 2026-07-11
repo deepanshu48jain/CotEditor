@@ -4,11 +4,17 @@ import { Cmd } from '@renderer/commands/commandIds'
 import { registerCommands } from '@renderer/commands/registry'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
-import { useDocStore } from '@renderer/app/stores/docStore'
-import { closeDocument, newUntitledDocument } from '@renderer/app/documentCommands'
 
-/** case-insensitive Windows path comparison form */
-const normalizePath = (path: string): string => path.replace(/\//g, '\\').toLowerCase()
+/**
+ * Reopens the last session's folder at launch (upstream restores folder
+ * windows through "Reopen windows from last session"; the gating happens in
+ * main). Call after the command listeners are registered — the sidebar opens
+ * through the same `folder:opened` push as a fresh open.
+ */
+export async function restoreFolderSession(): Promise<void> {
+  const root = (await cotInvoke(Invoke.folderSessionRoot)) as string | null
+  if (root !== null) await cotInvoke(Invoke.folderOpenPath, { path: root })
+}
 
 /**
  * File-browser sidebar commands (Swift: WindowContentViewController's sidebar
@@ -27,27 +33,6 @@ export function registerFileBrowserCommands(): () => void {
   const disposeCommands = registerCommands({
     [Cmd.file.openFolder]: {
       run: () => void cotInvoke(Invoke.folderOpenDialog),
-    },
-    // Windows adaptation: upstream binds a folder to its own window, so
-    // closing the window closes the folder AND its documents. This
-    // single-window port mirrors that: the folder's open documents close
-    // first (a cancelled save prompt aborts the whole close), then the
-    // browsing session ends.
-    [Cmd.file.closeFolder]: {
-      run: async () => {
-        const root = store().root
-        if (root === null) return
-        const prefix = `${normalizePath(root).replace(/\\+$/, '')}\\`
-        for (const docId of [...useDocStore.getState().docIds]) {
-          const path = useDocStore.getState().metas[docId]?.path
-          if (path != null && normalizePath(path).startsWith(prefix)) {
-            if (!(await closeDocument(docId))) return
-          }
-        }
-        store().closeFolder()
-        if (useDocStore.getState().docIds.length === 0) void newUntitledDocument()
-      },
-      isEnabled: () => store().root !== null,
     },
     [Cmd.view.toggleSidebar]: {
       run: () => store().toggleVisible(),

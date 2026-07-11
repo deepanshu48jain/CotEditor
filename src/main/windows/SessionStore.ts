@@ -15,9 +15,11 @@ export interface SessionData {
   bounds: Rectangle | null
   /** absolute paths of the saved documents that were open, in tab order */
   filePaths: string[]
+  /** the folder browsed in the sidebar, if one was open (upstream restores folder windows) */
+  folderRoot: string | null
 }
 
-const EMPTY: SessionData = { bounds: null, filePaths: [] }
+const EMPTY: SessionData = { bounds: null, filePaths: [], folderRoot: null }
 
 class SessionStore {
   private cached: SessionData | null = null
@@ -38,6 +40,7 @@ class SessionStore {
           filePaths: Array.isArray(raw.filePaths)
             ? raw.filePaths.filter((p): p is string => typeof p === 'string')
             : [],
+          folderRoot: typeof raw.folderRoot === 'string' ? raw.folderRoot : null,
         }
       }
     } catch {
@@ -61,6 +64,13 @@ class SessionStore {
       return
     }
     this.cached = { ...current, filePaths }
+    this.scheduleSave()
+  }
+
+  setFolderRoot(folderRoot: string | null): void {
+    const current = this.load()
+    if (current.folderRoot === folderRoot) return
+    this.cached = { ...current, folderRoot }
     this.scheduleSave()
   }
 
