@@ -43,7 +43,7 @@ Status values:
 | Pane | Status | Notes |
 | --- | --- | --- |
 | General | Implemented | Launch/document conflict settings are editable; keep-windows relaunch restore and autosave-in-place are integrated. |
-| Appearance | Partial | Fonts, appearance, opacity, and theme settings are editable. Live per-document font application needs broad verification. |
+| Appearance | Partial | Fonts, appearance, opacity, and theme settings are editable; the applied theme follows the window appearance with its paired (Dark)/(Light) variant, honoring "Pin theme appearance" (upstream ThemeManager semantics). Live per-document font application needs broad verification. |
 | Window | Implemented | View/status bar options apply live; window size/position persists and restores across launches. |
 | Edit | Partial | Indentation, trimming, comments, links, and brace/selection highlighting settings are editable. |
 | Format | Partial | Default line ending, encoding, syntax, hidden syntaxes, and character-count options are editable. |
