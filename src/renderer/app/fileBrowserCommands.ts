@@ -4,6 +4,11 @@ import { Cmd } from '@renderer/commands/commandIds'
 import { registerCommands } from '@renderer/commands/registry'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
+import { useDocStore } from '@renderer/app/stores/docStore'
+import { closeDocument, newUntitledDocument } from '@renderer/app/documentCommands'
+
+/** case-insensitive Windows path comparison form */
+const normalizePath = (path: string): string => path.replace(/\//g, '\\').toLowerCase()
 
 /**
  * Reopens the last session's folder at launch (upstream restores folder
@@ -33,6 +38,29 @@ export function registerFileBrowserCommands(): () => void {
   const disposeCommands = registerCommands({
     [Cmd.file.openFolder]: {
       run: () => void cotInvoke(Invoke.folderOpenDialog),
+    },
+    // Windows adaptation: upstream needs no such command — a folder is its
+    // own window there, dismissed by closing it (and only windows open at
+    // quit are restored). In this single-window port, closing the window IS
+    // quitting, so the session would faithfully bring the folder back
+    // forever; this command is the explicit dismissal. It closes the
+    // folder's open documents (a cancelled save prompt aborts), ends the
+    // browsing session, and clears the folder from the saved session.
+    [Cmd.file.closeFolder]: {
+      run: async () => {
+        const root = store().root
+        if (root === null) return
+        const prefix = `${normalizePath(root).replace(/\\+$/, '')}\\`
+        for (const docId of [...useDocStore.getState().docIds]) {
+          const path = useDocStore.getState().metas[docId]?.path
+          if (path != null && normalizePath(path).startsWith(prefix)) {
+            if (!(await closeDocument(docId))) return
+          }
+        }
+        store().closeFolder() // invokes folder:close, which clears the session root
+        if (useDocStore.getState().docIds.length === 0) void newUntitledDocument()
+      },
+      isEnabled: () => store().root !== null,
     },
     [Cmd.view.toggleSidebar]: {
       run: () => store().toggleVisible(),

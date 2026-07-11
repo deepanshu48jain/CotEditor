@@ -174,9 +174,10 @@ test('View > Sidebar toggles visibility once a folder is open', async () => {
   await app.close()
 })
 
-test('the browsed folder and its open document restore on relaunch', async () => {
-  // upstream parity: there is no Close Folder command — the folder closes
-  // with its window, and "Reopen windows from last session" brings it back
+test('the folder session restores on relaunch and Close Folder ends it for good', async () => {
+  // upstream parity: relaunching restores the browsed folder ("Reopen
+  // windows from last session"); Close Folder is this port's stand-in for
+  // upstream's close-the-folder-window gesture and must stick across runs
   const profile = mkdtempSync(join(tmpdir(), 'cot-fb-session-'))
   const dir = makeFixtureFolder()
 
@@ -213,7 +214,22 @@ test('the browsed folder and its open document restore on relaunch', async () =>
   await expect(sidebar2).toBeVisible({ timeout: 10_000 })
   await expect(sidebar2.getByRole('treeitem', { name: /readme\.txt/ })).toBeVisible()
   await expect(window2.locator('.cm-content').first()).toContainText('hello from the browser')
+
+  // Close Folder (Windows adaptation) ends the session: the folder's
+  // documents close with it, and it must NOT come back after a relaunch
+  await window2.getByRole('menuitem', { name: 'File', exact: true }).click()
+  await window2.getByRole('menuitem', { name: 'Close Folder' }).click()
+  await expect(sidebar2).toHaveCount(0)
+  await expect(window2.getByRole('tab', { name: /readme\.txt/ })).toHaveCount(0)
+  await expect(window2.locator('.cm-content').first()).toBeVisible() // never left empty
+  await window2.waitForTimeout(1000) // session file write debounce
   await second.close()
+
+  const third = await launchWithProfile()
+  const window3 = await third.firstWindow()
+  await window3.locator('.cm-content').waitFor()
+  await expect(window3.getByRole('complementary', { name: 'File Browser' })).toHaveCount(0)
+  await third.close()
 })
 
 test('the zoom button fills the work area and restores the prior frame', async () => {

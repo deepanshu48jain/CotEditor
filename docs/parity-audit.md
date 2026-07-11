@@ -22,7 +22,7 @@ Status values:
 | CotEditor > About | About window with project info | Implemented | In-window About panel with version, attribution, and upstream links; What's New panel shows once per port version. |
 | CotEditor > Settings | Multi-pane settings window | Implemented | All panes functional, including the Mode pane and the full syntax/theme/key-binding/snippet editors. |
 | File > New/Open/Save/Close/Revert | Document lifecycle | Implemented | Full lifecycle with tabbed multi-open, autosave/session restore, external-change conflict handling, and default-extension-by-syntax on save. |
-| File > Open Folder | Folder document | Implemented | Opens a folder into the file-browser sidebar. As upstream (no Close Folder command exists), the folder closes with the window and restores on relaunch via the reopen-windows setting. |
+| File > Open Folder | Folder document | Implemented | Opens a folder into the file-browser sidebar; restores on relaunch via the reopen-windows setting like upstream's folder windows. File > Close Folder (Windows adaptation — upstream dismisses a folder by closing its window) closes the folder's documents and ends the session for good. |
 | File > Open Recent | Recent documents | Implemented | Uses local recent-file manager and clear command. |
 | File > Share | macOS Share sheet | Windows-adapted | Copies the current file path and reports completion. |
 | File > Import/Export Settings | Settings archive transfer | Implemented | Uses `.cotsettings.json` JSON archive with validation. |

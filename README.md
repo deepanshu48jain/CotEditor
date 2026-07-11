@@ -118,10 +118,13 @@ open-source projects can use [SignPath's free OSS signing](https://signpath.org/
   tree-sitter failure) fall back to the regex outline rules. Ruby's bundled
   grammar WASM crashes on parse under web-tree-sitter 0.20.8, so Ruby stays on
   the regex engine for both highlighting and outlines.
-- A folder opened via File > Open Folder closes with the window, exactly like
-  upstream (where a folder is its own window and has no Close Folder command);
-  with "Reopen windows from last session" on, relaunching restores the folder
-  sidebar together with the open documents.
+- A folder opened via File > Open Folder survives relaunch like upstream: with
+  "Reopen windows from last session" on, the sidebar and its open documents
+  come back. **File > Close Folder** is a Windows adaptation with no upstream
+  equivalent — on macOS a folder is its own window and closing that window
+  dismisses it, a gesture this single-window port cannot express; the command
+  closes the folder's documents, ends the session, and keeps the folder from
+  restoring. The folder on disk is never touched.
 - Print page-number header/footer fields render as a dash (not resolvable from
   the DOM).
 
