@@ -17,6 +17,7 @@ import {
   applyMultipleReplace,
   emptyReplacement,
   findAllMultipleReplace,
+  parseMultipleReplaceImport,
   parseMultipleReplace,
   serializeMultipleReplace,
   validateMultipleReplace,
@@ -368,6 +369,32 @@ function PanelBody() {
     setSelectedRow(index)
   }, [definition, updateDefinition])
 
+  const importRulesFromClipboard = useCallback(async (): Promise<void> => {
+    if (definition === null) return
+    let imported
+    try {
+      const text = (await cotInvoke(Invoke.clipboardReadText)) as string
+      imported = parseMultipleReplaceImport(text)
+    } catch (error) {
+      showHud(error instanceof Error ? error.message : 'Could not import replacement rules.')
+      return
+    }
+    const count = imported.definition.replacements.length
+    if (imported.format === 'definition') {
+      updateDefinition(() => imported.definition)
+      setSelectedRow(count > 0 ? 0 : null)
+      showHud(`Imported ${plural(count, 'rule')}`)
+      return
+    }
+    const firstImportedRow = definition.replacements.length
+    updateDefinition((current) => ({
+      ...current,
+      replacements: [...current.replacements, ...imported.definition.replacements],
+    }))
+    setSelectedRow(firstImportedRow)
+    showHud(`Imported ${plural(count, 'rule')}`)
+  }, [definition, showHud, updateDefinition])
+
   const removeRule = useCallback((): void => {
     if (selectedRow === null || definition === null) return
     const count = definition.replacements.length
@@ -652,6 +679,15 @@ function PanelBody() {
                   onClick={addRule}
                 >
                   +
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.gadgetButton} ${styles.importButton}`}
+                  aria-label="Import rules from clipboard"
+                  title="Import TSV or JSON rules from clipboard"
+                  onClick={() => void importRulesFromClipboard()}
+                >
+                  Import
                 </button>
                 <button
                   type="button"

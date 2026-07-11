@@ -3,10 +3,9 @@
  * options). Produces a complete, self-contained HTML string the main process
  * loads into a hidden window and hands to the system print dialog.
  *
- * Layout notes: the body is a single table so Chromium repeats the header row
- * (<thead>) and footer row (<tfoot>) on every printed page — the closest web
- * equivalent of AppKit's page headers. Page numbers are not resolvable from
- * the DOM and render as a dash (documented Windows-port divergence).
+ * Layout notes: Chromium's CSS paged-media margin boxes repeat the custom
+ * headers and footers on every page. They also expose counter(page), so the
+ * Page Number print field is resolved by Chromium at print-layout time.
  */
 
 export type PrintInfo =
@@ -80,7 +79,7 @@ const INVISIBLE_GLYPHS: Array<[RegExp, string]> = [
   [/　/g, '<i class="inv">□</i>'],
 ]
 
-function renderInfo(info: PrintInfo, options: PrintHtmlOptions): string {
+function renderInfo(info: Exclude<PrintInfo, 'pageNumber'>, options: PrintHtmlOptions): string {
   switch (info) {
     case 'none':
       return ''
@@ -99,25 +98,81 @@ function renderInfo(info: PrintInfo, options: PrintHtmlOptions): string {
       const date = new Date(options.modifiedAt)
       return `${date.toLocaleDateString()} ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
     }
-    case 'pageNumber':
-      return '–' // not resolvable from the DOM; Windows-port divergence
   }
 }
 
-/** one header/footer band: secondary left-ish, primary right-ish per alignments */
-function bandHtml(
+/**
+ * Escape a value for a CSS content string. `<` becomes a hex escape because
+ * the string is emitted inside an inline `<style>` element, where a literal
+ * `</style>` in the value would terminate the raw-text block.
+ */
+function cssString(value: string): string {
+  return `"${value
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '')
+    .replace(/\n/g, '\\A ')
+    .replace(/</g, '\\3c ')}"`
+}
+
+/** CSS content token for one print-info choice. */
+function marginContent(info: PrintInfo, options: PrintHtmlOptions): string | null {
+  if (info === 'none') return null
+  if (info === 'pageNumber') return 'counter(page)'
+  const text = renderInfo(info, options)
+  return text ? cssString(text) : null
+}
+
+/** One header/footer band, split into Chromium's left/center/right margin boxes. */
+function marginBand(
   primary: PrintInfo,
   primaryAlign: PrintAlignment,
   secondary: PrintInfo,
   secondaryAlign: PrintAlignment,
   options: PrintHtmlOptions,
-): string {
+): Record<PrintAlignment, string> {
   const cells: Record<PrintAlignment, string[]> = { left: [], center: [], right: [] }
-  const primaryText = renderInfo(primary, options)
-  const secondaryText = renderInfo(secondary, options)
-  if (secondaryText) cells[secondaryAlign].push(escapeHtml(secondaryText))
-  if (primaryText) cells[primaryAlign].push(escapeHtml(primaryText))
-  return `<div class="band"><span class="l">${cells.left.join(' ')}</span><span class="c">${cells.center.join(' ')}</span><span class="r">${cells.right.join(' ')}</span></div>`
+  const secondaryContent = marginContent(secondary, options)
+  const primaryContent = marginContent(primary, options)
+  if (secondaryContent) cells[secondaryAlign].push(secondaryContent)
+  if (primaryContent) cells[primaryAlign].push(primaryContent)
+  // CSS concatenates adjacent content tokens with NO separator, so two fields
+  // sharing an alignment need an explicit " " string between them
+  const joined = (tokens: string[]) => tokens.join(' " " ') || 'none'
+  return {
+    left: joined(cells.left),
+    center: joined(cells.center),
+    right: joined(cells.right),
+  }
+}
+
+function pageMarginCss(options: PrintHtmlOptions): string {
+  if (!options.printsHeaderAndFooter) return ''
+
+  const header = marginBand(
+    options.primaryHeader,
+    options.primaryHeaderAlignment,
+    options.secondaryHeader,
+    options.secondaryHeaderAlignment,
+    options,
+  )
+  const footer = marginBand(
+    options.primaryFooter,
+    options.primaryFooterAlignment,
+    options.secondaryFooter,
+    options.secondaryFooterAlignment,
+    options,
+  )
+  const fontSize = Math.max(8, options.fontSize - 3)
+  const common = `font-family:${cssString(options.fontFamily)},monospace;font-size:${fontSize}px;color:#555;`
+
+  return `
+  @top-left { content:${header.left}; ${common} }
+  @top-center { content:${header.center}; ${common} }
+  @top-right { content:${header.right}; ${common} }
+  @bottom-left { content:${footer.left}; ${common} }
+  @bottom-center { content:${footer.center}; ${common} }
+  @bottom-right { content:${footer.right}; ${common} }`
 }
 
 /** split whole-document spans into per-line segments and emit colored HTML */
@@ -194,29 +249,11 @@ export function buildPrintHtml(options: PrintHtmlOptions): string {
   const background = options.printsBackground && colors ? colors.background : '#fff'
   const invisibleColor = colors?.invisibles ?? '#b0b0b0'
 
-  const header = options.printsHeaderAndFooter
-    ? bandHtml(
-        options.primaryHeader,
-        options.primaryHeaderAlignment,
-        options.secondaryHeader,
-        options.secondaryHeaderAlignment,
-        options,
-      )
-    : ''
-  const footer = options.printsHeaderAndFooter
-    ? bandHtml(
-        options.primaryFooter,
-        options.primaryFooterAlignment,
-        options.secondaryFooter,
-        options.secondaryFooterAlignment,
-        options,
-      )
-    : ''
-
   const colgroup = options.printsLineNumbers
     ? '<colgroup><col style="width:1px"/><col/></colgroup>'
     : '<colgroup><col/></colgroup>'
-  const columns = options.printsLineNumbers ? 2 : 1
+  const pageMargins = options.printsHeaderAndFooter ? '20mm 12mm' : '14mm 12mm'
+  const margins = pageMarginCss(options)
 
   return `<!DOCTYPE html>
 <html>
@@ -224,7 +261,8 @@ export function buildPrintHtml(options: PrintHtmlOptions): string {
 <meta charset="utf-8"/>
 <title>${escapeHtml(options.documentName)}</title>
 <style>
-@page { margin: 14mm 12mm; }
+@page { margin: ${pageMargins};${margins}
+}
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
 body {
@@ -237,12 +275,6 @@ body {
   print-color-adjust: exact;
 }
 table.doc { width: 100%; border-collapse: collapse; }
-thead td, tfoot td { padding: 0; }
-.band { display: flex; gap: 12px; font-size: ${Math.max(8, options.fontSize - 3)}px; color: #555; padding: 2px 0 6px; }
-tfoot .band { padding: 6px 0 2px; }
-.band .l { flex: 1; text-align: left; }
-.band .c { flex: 1; text-align: center; }
-.band .r { flex: 1; text-align: right; }
 td.ln {
   text-align: right;
   vertical-align: top;
@@ -260,8 +292,6 @@ ${syntaxCss}
 <body>
 <table class="doc">
 ${colgroup}
-<thead><tr><td colspan="${columns}">${header}</td></tr></thead>
-<tfoot><tr><td colspan="${columns}">${footer}</td></tr></tfoot>
 <tbody>
 ${rows}
 </tbody>

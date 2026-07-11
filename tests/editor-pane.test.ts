@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS } from '../src/shared/settings/defaults'
 import type { Settings } from '../src/shared/settings/types'
+import type { Syntax } from '../src/shared/syntax/model'
 import { DocumentSession, syncAnnotation } from '../src/renderer/editor/DocumentSession'
-import { buildPaneExtensions } from '../src/renderer/editor/EditorPane'
+import { buildPaneExtensions, resolveEditorFontOptions } from '../src/renderer/editor/EditorPane'
 
 const makeSettings = (overrides: Partial<Settings> = {}): Settings => ({
   ...DEFAULT_SETTINGS,
@@ -33,6 +34,38 @@ describe('buildPaneExtensions (headless)', () => {
 
     const { state: defaultState } = makePane('a')
     expect(defaultState.tabSize).toBe(DEFAULT_SETTINGS.tabWidth)
+  })
+
+  it('resolves the correct live profile for general, code, and syntax-override modes', () => {
+    const settings = makeSettings({
+      fontName: 'Segoe UI',
+      fontSize: 15,
+      shouldAntialias: true,
+      ligature: false,
+      monospacedFontName: 'Cascadia Code',
+      monospacedFontSize: 13,
+      monospacedShouldAntialias: false,
+      monospacedLigature: true,
+    })
+    const codeSyntax = { name: 'TypeScript', kind: 'code' } as Syntax
+
+    expect(resolveEditorFontOptions(settings, null)).toMatchObject({
+      fontName: 'Segoe UI', fontSize: 15, antialias: true, ligature: false,
+    })
+    expect(resolveEditorFontOptions(settings, codeSyntax)).toMatchObject({
+      fontName: 'Cascadia Code', fontSize: 13, antialias: false, ligature: true,
+    })
+
+    const overridden = makeSettings({
+      ...settings,
+      modes: {
+        ...settings.modes,
+        syntaxes: { TypeScript: { fontType: 'standard' } },
+      },
+    })
+    expect(resolveEditorFontOptions(overridden, codeSyntax)).toMatchObject({
+      fontName: 'Segoe UI', fontSize: 15,
+    })
   })
 
   it('routes doc-changing transactions into the session', () => {

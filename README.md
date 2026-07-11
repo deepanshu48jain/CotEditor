@@ -14,6 +14,13 @@ adapting macOS-only features for Windows.
 Electron + React + TypeScript + CodeMirror 6, built with electron-vite and
 packaged with electron-builder (NSIS).
 
+## Project status
+
+All 17 historical parity-roadmap phases are complete. Current work is limited
+to optional features, polish, verification, and intentional platform
+limitations; see `docs/REMAINING.md` for the maintained backlog and
+`docs/parity-audit.md` for the feature-by-feature status.
+
 ## Features
 
 - **Editor**: syntax highlighting for 70 bundled languages (regex engine, with

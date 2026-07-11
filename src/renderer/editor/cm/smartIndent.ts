@@ -25,7 +25,7 @@ export interface SmartIndentConfig {
 
 /** A block delimiter classified the way CotEditor's `IndentToken` enum does. */
 export interface IndentToken {
-  /** `symbolPair` also drives smart outdent; the others only smart indent. */
+  /** `symbolPair` denotes a one-character punctuation pair. */
   kind: 'symbolPair' | 'tokenPair' | 'beginToken'
   begin: string
   end?: string
@@ -61,35 +61,42 @@ export function toIndentTokens(delimiters: readonly IndentDelimiter[]): IndentTo
   return tokens
 }
 
-function escapeRegExp(string: string): string {
-  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
 /** Whether `token` sits immediately before `pos` (ports `matches(token:before:)`). */
 export function matchesBefore(text: string, pos: number, token: string, ignoreCase: boolean): boolean {
-  if (pos <= 0 || token.length === 0) return false
-  const flags = ignoreCase ? 'iu' : 'u'
+  const start = pos - token.length
+  if (start < 0 || token.length === 0) return false
+  const slice = text.slice(start, pos)
+  if (!(ignoreCase ? slice.toLowerCase() === token.toLowerCase() : slice === token)) return false
   if (WORD_BOUNDARY.test(token[0]!)) {
     // word-like token: require a non-word char (or start) before it
-    const regex = new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(token)}$`, flags)
-    return regex.test(text.slice(0, pos))
+    const previous = text[start - 1]
+    if (previous !== undefined && WORD_BOUNDARY.test(previous)) return false
   }
-  const start = pos - token.length
-  if (start < 0) return false
-  const slice = text.slice(start, pos)
-  return ignoreCase ? slice.toLowerCase() === token.toLowerCase() : slice === token
+  return true
 }
 
 /** Whether `token` sits immediately after `pos` (ports `matches(token:after:)`). */
 export function matchesAfter(text: string, pos: number, token: string, ignoreCase: boolean): boolean {
-  if (pos >= text.length || token.length === 0) return false
-  const flags = ignoreCase ? 'iu' : 'u'
-  if (WORD_BOUNDARY.test(token[token.length - 1]!)) {
-    const regex = new RegExp(`^${escapeRegExp(token)}(?![\\p{L}\\p{N}_])`, flags)
-    return regex.test(text.slice(pos))
-  }
+  if (token.length === 0 || pos + token.length > text.length) return false
   const slice = text.slice(pos, pos + token.length)
-  return ignoreCase ? slice.toLowerCase() === token.toLowerCase() : slice === token
+  if (!(ignoreCase ? slice.toLowerCase() === token.toLowerCase() : slice === token)) return false
+  if (WORD_BOUNDARY.test(token[token.length - 1]!)) {
+    // word-like token: require a non-word char (or end) after it
+    const next = text[pos + token.length]
+    if (next !== undefined && WORD_BOUNDARY.test(next)) return false
+  }
+  return true
+}
+
+/**
+ * Whether `token` occupies exactly `pos` with word boundaries on BOTH sides.
+ * {@link matchesAfter} only guards the trailing boundary (its callers sit at
+ * the cursor); scanning arbitrary offsets additionally needs the leading one so
+ * `end` never matches inside `weekend`.
+ */
+function matchesAt(text: string, pos: number, token: string, ignoreCase: boolean): boolean {
+  if (WORD_BOUNDARY.test(token[0]!) && pos > 0 && WORD_BOUNDARY.test(text[pos - 1]!)) return false
+  return matchesAfter(text, pos, token, ignoreCase)
 }
 
 /** The leading run of spaces/tabs of the line that contains `pos`. */
@@ -102,11 +109,30 @@ function lineIndent(text: string, pos: number): string {
   return match ? match[0] : ''
 }
 
+function equalsToken(value: string, token: string, ignoreCase: boolean): boolean {
+  return ignoreCase ? value.toLocaleLowerCase() === token.toLocaleLowerCase() : value === token
+}
+
+/** Visual indent level of a leading whitespace run (ports `indentLevel(at:)`). */
+function indentLevel(indent: string, tabWidth: number): number {
+  let tabs = 0
+  for (const ch of indent) if (ch === '\t') tabs += 1
+  return tabs + Math.floor((indent.length - tabs) / tabWidth)
+}
+
 /** The result of {@link computeNewlineIndent}. */
 export interface NewlineIndent {
   /** Full string to insert in place of the selection (always starts with the break). */
   insert: string
   /** Caret offset from the insertion start after the change. */
+  cursorOffset: number
+}
+
+/** The edit that brings a just-completed closing token back to its opener's indent. */
+export interface SmartOutdentEdit {
+  from: number
+  to: number
+  insert: string
   cursorOffset: number
 }
 
@@ -232,68 +258,123 @@ function smartNewline(view: EditorView, config: SmartIndentConfig): boolean {
   return true
 }
 
-/** Visual indent level of the line containing `pos` (ports `indentLevel(at:)`). */
-function indentLevelAt(view: EditorView, pos: number, tabWidth: number): number {
-  const line = view.state.doc.lineAt(pos)
-  const indent = /^[ \t]*/.exec(line.text)![0]
-  let tabs = 0
-  for (const ch of indent) if (ch === '\t') tabs += 1
-  return tabs + Math.floor((indent.length - tabs) / tabWidth)
-}
+/**
+ * Finds the latest unmatched opener for `closer` before the current line.
+ * A stack (rather than a per-pair backwards scan) matters for syntaxes such as
+ * SQL, where both `BEGIN` and `CASE` share the same `END` token. Unmatched
+ * openers of unrelated pairs above the cursor (say, a stray `[` inside a
+ * string) are skipped rather than blocking the match.
+ */
+function findOpenerIndex(text: string, before: number, closer: string, tokens: readonly IndentToken[]): number | null {
+  const pairs = tokens.filter((token): token is IndentToken & { end: string } => token.end !== undefined)
+  const stack: { index: number; token: IndentToken & { end: string } }[] = []
 
-/** Scans backward for the opener that matches a just-typed closing symbol. */
-function findOpenerIndex(text: string, pos: number, open: string, close: string): number | null {
-  let depth = 0
-  for (let i = pos - 1; i >= 0; i -= 1) {
-    const ch = text[i]
-    if (ch === close) depth += 1
-    else if (ch === open) {
-      if (depth === 0) return i
-      depth -= 1
+  for (let i = 0; i < before; i += 1) {
+    const closing = pairs.find(
+      (token) => i + token.end.length <= before && matchesAt(text, i, token.end, token.ignoreCase),
+    )
+    if (closing !== undefined) {
+      for (let candidate = stack.length - 1; candidate >= 0; candidate -= 1) {
+        const opener = stack[candidate]!
+        if (equalsToken(opener.token.end, closing.end, opener.token.ignoreCase || closing.ignoreCase)) {
+          stack.splice(candidate, 1)
+          break
+        }
+      }
+      i += closing.end.length - 1
+      continue
     }
+
+    const opening = pairs.find(
+      (token) => i + token.begin.length <= before && matchesAt(text, i, token.begin, token.ignoreCase),
+    )
+    if (opening !== undefined) {
+      stack.push({ index: i, token: opening })
+      i += opening.begin.length - 1
+    }
+  }
+
+  for (let candidate = stack.length - 1; candidate >= 0; candidate -= 1) {
+    const opener = stack[candidate]!
+    if (equalsToken(closer, opener.token.end, opener.token.ignoreCase)) return opener.index
   }
   return null
 }
 
 /**
- * Smart outdent input handler: when a closing symbol is typed as the only
- * non-whitespace character on its line, drop the line's indentation to match
- * the opener before inserting the symbol. Returns `false` (letting the symbol
- * insert normally) whenever no adjustment is warranted, so it composes with the
- * auto-pairing input handler placed ahead of it.
+ * Computes the edit needed when a closer has just been completed on an otherwise
+ * blank line. Unlike punctuation-only behavior, this also handles syntax-defined
+ * word closers (`end`, `fi`, `done`, `END`, …) and nested pairs. `text`
+ * deliberately excludes `insert`, matching CodeMirror's input-handler contract.
+ */
+export function computeSmartOutdent(
+  text: string,
+  from: number,
+  to: number,
+  insert: string,
+  tokens: readonly IndentToken[],
+  tabWidth = 4,
+): SmartOutdentEdit | null {
+  if (from !== to || insert.length === 0) return null
+
+  let lineStart = from
+  while (lineStart > 0 && text[lineStart - 1] !== '\n' && text[lineStart - 1] !== '\r') lineStart -= 1
+  let lineEnd = from
+  while (lineEnd < text.length && text[lineEnd] !== '\n' && text[lineEnd] !== '\r') lineEnd += 1
+  if (text.slice(to, lineEnd).length > 0) return null
+
+  const before = text.slice(lineStart, from)
+  const match = /^([ \t]*)(.*)$/.exec(before)
+  if (!match) return null
+  const typedCloser = match[2]! + insert
+  if (!tokens.some((token) => token.end !== undefined && equalsToken(typedCloser, token.end, token.ignoreCase))) {
+    return null
+  }
+
+  const openerIndex = findOpenerIndex(text, lineStart, typedCloser, tokens)
+  if (openerIndex === null) return null
+
+  // like upstream, only ever REDUCE indentation: a closer typed at or below the
+  // opener's visual level stays put (this also leaves equal-level lines alone
+  // when they merely mix tabs and spaces differently)
+  const openerIndent = lineIndent(text, openerIndex)
+  if (indentLevel(match[1]!, tabWidth) <= indentLevel(openerIndent, tabWidth)) return null
+
+  const replacement = openerIndent + typedCloser
+  return { from: lineStart, to: from, insert: replacement, cursorOffset: replacement.length }
+}
+
+/**
+ * Smart outdent input handler: when a closing symbol or syntax-defined closing
+ * word is completed on its own line, drop that line to its matching opener.
+ * Returns `false` (letting the input insert normally) whenever no adjustment is
+ * warranted, so it composes with the auto-pairing handler placed ahead of it.
  */
 function smartOutdent(view: EditorView, from: number, to: number, insert: string, config: SmartIndentConfig): boolean {
   const settings = config.getSettings()
   if (!settings.autoIndent) return false
-  if (from !== to || insert.length !== 1) return false
+  if (from !== to || insert.length === 0) return false
 
-  const tokens = toIndentTokens(config.getSyntax()?.indentation?.blockDelimiters ?? [])
-  const pair = tokens.find((token) => token.kind === 'symbolPair' && token.end === insert)
-  if (!pair || pair.end === undefined) return false
-
+  // cheap line-local gates first: this handler fires on EVERY typed character,
+  // so the document is only materialized once a real closer candidate exists
   const state = view.state
   const line = state.doc.lineAt(from)
-  const before = state.doc.sliceString(line.from, from)
-  const after = state.doc.sliceString(to, line.to)
-  // the line so far must be pure indentation and nothing may follow on it
-  if (!/^[ \t]+$/.test(before) || after.length > 0) return false
+  if (to !== line.to) return false
+  const delimiters = config.getSyntax()?.indentation?.blockDelimiters
+  if (!delimiters || delimiters.length === 0) return false
+  const tokens = toIndentTokens(delimiters)
+  const typedCloser = state.doc.sliceString(line.from, from).replace(/^[ \t]*/, '') + insert
+  if (!tokens.some((token) => token.end !== undefined && equalsToken(typedCloser, token.end, token.ignoreCase))) {
+    return false
+  }
 
   const text = state.doc.toString()
-  const openerIndex = findOpenerIndex(text, from, pair.begin, pair.end)
-  if (openerIndex === null) return false
-
-  const tabWidth = Math.max(1, settings.tabWidth)
-  const desiredLevel = indentLevelAt(view, openerIndex, tabWidth)
-  const currentLevel = indentLevelAt(view, from, tabWidth)
-  if (currentLevel - desiredLevel <= 0) return false
-
-  const openerLine = state.doc.lineAt(openerIndex)
-  const openerIndent = /^[ \t]*/.exec(openerLine.text)![0]
-  const replacement = openerIndent + insert
+  const edit = computeSmartOutdent(text, from, to, insert, tokens, Math.max(1, settings.tabWidth))
+  if (edit === null) return false
 
   view.dispatch({
-    changes: { from: line.from, to: from, insert: replacement },
-    selection: EditorSelection.cursor(line.from + replacement.length),
+    changes: { from: edit.from, to: edit.to, insert: edit.insert },
+    selection: EditorSelection.cursor(edit.from + edit.cursorOffset),
     scrollIntoView: true,
     userEvent: 'input',
   })

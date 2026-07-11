@@ -1,10 +1,15 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Invoke, Push, type DocumentWarnings } from '@shared/ipc/channels'
 import type { InconsistentLineEndingItem } from '@shared/text/lineEndingScan'
 import type { IncompatibleCharacterItem } from '@shared/text/incompatibleScan'
 import { LINE_ENDING_LABELS, type LineEnding } from '@shared/documents/types'
 import { getSession, useDocStore } from '@renderer/app/stores/docStore'
 import { cotInvoke } from '@renderer/app/useWindowState'
+import {
+  sortIncompatibleCharacters,
+  type IncompatibleCharacterSortKey,
+  type SortDirection,
+} from './incompatibleCharacterSort'
 import styles from './WarningsInspector.module.css'
 
 /**
@@ -59,6 +64,10 @@ export function WarningsInspector({ docId, onSelectItem }: WarningsInspectorProp
   const [base, setBase] = useState<LineEnding>('lf')
   const [inconsistent, setInconsistent] = useState<InconsistentLineEndingItem[]>([])
   const [incompatible, setIncompatible] = useState<IncompatibleCharacterItem[]>([])
+  const [incompatibleSort, setIncompatibleSort] = useState<{
+    key: IncompatibleCharacterSortKey
+    direction: SortDirection
+  }>({ key: 'line', direction: 'ascending' })
 
   // open/save-time line-ending scan from main; refreshed on save/revert/reinterpret
   useEffect(() => {
@@ -69,8 +78,6 @@ export function WarningsInspector({ docId, onSelectItem }: WarningsInspectorProp
         const warnings = result as DocumentWarnings
         setBase(warnings.base)
         setInconsistent(warnings.inconsistentLineEndings)
-        // seed incompatibles from the file; the live scan below supersedes it
-        setIncompatible(warnings.incompatibleCharacters)
       })
     }
     fetchWarnings()
@@ -89,6 +96,7 @@ export function WarningsInspector({ docId, onSelectItem }: WarningsInspectorProp
     let cancelled = false
     let lastVersion = -1
     let lastEncoding = ''
+    let currentRequest = 0
     const run = () => {
       const session = getSession(docId)
       if (!session) return
@@ -96,8 +104,18 @@ export function WarningsInspector({ docId, onSelectItem }: WarningsInspectorProp
       if (session.version === lastVersion && encoding === lastEncoding) return
       lastVersion = session.version
       lastEncoding = encoding
+      const version = session.version
+      const request = ++currentRequest
       void cotInvoke(Invoke.encodingLossyCheck, { text: session.getText(), encoding }).then((result) => {
-        if (!cancelled) setIncompatible((result as IncompatibleCharacterItem[]) ?? [])
+        const latestSession = getSession(docId)
+        const latestEncoding = useDocStore.getState().metas[docId]?.encoding ?? 'utf-8'
+        if (
+          cancelled ||
+          request !== currentRequest ||
+          latestSession?.version !== version ||
+          latestEncoding !== encoding
+        ) return
+        setIncompatible((result as IncompatibleCharacterItem[]) ?? [])
       })
     }
     run()
@@ -119,6 +137,22 @@ export function WarningsInspector({ docId, onSelectItem }: WarningsInspectorProp
 
   const jumpToChar = (item: IncompatibleCharacterItem) => {
     onSelectItem([item.index, item.index + item.char.length])
+  }
+
+  const sortedIncompatible = useMemo(
+    () => sortIncompatibleCharacters(incompatible, incompatibleSort),
+    [incompatible, incompatibleSort],
+  )
+
+  const changeIncompatibleSort = (key: IncompatibleCharacterSortKey) => {
+    setIncompatibleSort((current) => ({
+      key,
+      direction: current.key === key && current.direction === 'ascending' ? 'descending' : 'ascending',
+    }))
+  }
+
+  const sortLabel = (key: IncompatibleCharacterSortKey): 'none' | SortDirection => {
+    return incompatibleSort.key === key ? incompatibleSort.direction : 'none'
   }
 
   return (
@@ -159,25 +193,43 @@ export function WarningsInspector({ docId, onSelectItem }: WarningsInspectorProp
         ) : null}
       </section>
 
-      {incompatible.length > 0 ? (
+      {sortedIncompatible.length > 0 ? (
         <section className={styles.section}>
           <h2 className={styles.sectionTitle}>Incompatible Characters</h2>
           <p className={styles.summary}>
-            Found {incompatible.length} incompatible character{incompatible.length === 1 ? '' : 's'}.
+            Found {sortedIncompatible.length} incompatible character{sortedIncompatible.length === 1 ? '' : 's'}.
           </p>
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th className={styles.numCol}>Line</th>
-                  <th>Character</th>
-                  <th>Converted</th>
+                  <th className={styles.numCol} aria-sort={sortLabel('line')}>
+                    <button className={styles.sortButton} type="button" onClick={() => changeIncompatibleSort('line')}>
+                      Line
+                    </button>
+                  </th>
+                  <th className={styles.numCol} aria-sort={sortLabel('column')}>
+                    <button className={styles.sortButton} type="button" onClick={() => changeIncompatibleSort('column')}>
+                      Column
+                    </button>
+                  </th>
+                  <th aria-sort={sortLabel('char')}>
+                    <button className={styles.sortButton} type="button" onClick={() => changeIncompatibleSort('char')}>
+                      Character
+                    </button>
+                  </th>
+                  <th aria-sort={sortLabel('converted')}>
+                    <button className={styles.sortButton} type="button" onClick={() => changeIncompatibleSort('converted')}>
+                      Converted
+                    </button>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {incompatible.map((item, index) => (
-                  <tr key={index} className={styles.clickable} onClick={() => jumpToChar(item)}>
+                {sortedIncompatible.map((item) => (
+                  <tr key={`${item.index}:${item.char}`} className={styles.clickable} onClick={() => jumpToChar(item)}>
                     <td className={styles.numCol}>{item.line}</td>
+                    <td className={styles.numCol}>{item.column}</td>
                     <td>{renderGlyph(item.char)}</td>
                     <td>{renderGlyph(item.converted)}</td>
                   </tr>

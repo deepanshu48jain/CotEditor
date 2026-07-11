@@ -77,6 +77,43 @@
   width: 3.5em;
 }
 
+.sortButton {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  margin: -3px -8px;
+  padding: 3px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
+.sortButton::after {
+  content: '';
+  width: 0;
+  height: 0;
+  margin-left: 4px;
+  border-right: 3px solid transparent;
+  border-left: 3px solid transparent;
+}
+
+th[aria-sort='ascending'] .sortButton::after {
+  border-bottom: 4px solid currentColor;
+}
+
+th[aria-sort='descending'] .sortButton::after {
+  border-top: 4px solid currentColor;
+}
+
+.sortButton:focus-visible {
+  outline: 1px solid var(--accent, #0a84ff);
+  outline-offset: -1px;
+}
+
 .codePoint {
   color: var(--chrome-fg-secondary, rgba(60, 60, 60, 0.5));
   font-family: var(--mono-font, ui-monospace, 'Consolas', monospace);

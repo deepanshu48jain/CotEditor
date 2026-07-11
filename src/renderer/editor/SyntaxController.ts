@@ -328,6 +328,7 @@ export class SyntaxController {
 
   /** Overrides the active syntax and re-parses (used when resolution completes or changes). */
   setSyntax(syntax: Syntax | null): void {
+    if (this.syntaxOverride === syntax) return // unchanged: skip the re-parse
     this.syntaxOverride = syntax
     this.reparse()
   }

@@ -1,5 +1,8 @@
 # CotEditor for Windows — Parity Roadmap (Phases 7–17)
 
+> Historical record: all phases below are complete. For the active optional,
+> polish, and housekeeping backlog, see `docs/REMAINING.md`.
+
 Target: full feature/UI/UX parity with upstream CotEditor 7.0.6 (+ tracked 7.1 items), Windows-adapted per `docs/parity-audit.md`.
 
 Workflow: phases execute in order, autonomously. After each phase: `npm run typecheck` + `npm test` green, relevant e2e extended, `docs/parity-audit.md` rows updated, one commit per phase (`Phase N: <summary>`), this file's status updated. This file is the durable state across context compaction — keep it current.
@@ -98,7 +101,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 **Tests:** `tests/print-render.test.ts` snapshots.
 
-**Completion note:** Implemented with a simpler architecture than planned: instead of a separate `print.html` renderer entry, the pure builder `src/shared/text/printHtml.ts` produces a complete static HTML document (single-table layout so Chromium repeats `<thead>`/`<tfoot>` header/footer bands per printed page; line-number gutter; invisible-glyph substitution; per-term-type theme colors from whole-document highlight spans read out of the CM `highlightField`; B&W mode). `printCommands.ts` collects options from the Print settings (new `printsLineNumbers`/`printsInvisibles` keys + pane checkboxes), resolves the print theme (named / active / Black-and-White), and `printHandlers.ts` loads the HTML into a hidden BrowserWindow → system print dialog. Page-number tokens render as a dash (not resolvable from the DOM) — documented divergence. 8 unit tests; 528 unit / smoke e2e green.
+**Completion note:** Implemented with a simpler architecture than planned: instead of a separate `print.html` renderer entry, the pure builder `src/shared/text/printHtml.ts` produces a complete static HTML document (line-number gutter; invisible-glyph substitution; per-term-type theme colors from whole-document highlight spans read out of the CM `highlightField`; B&W mode). Chromium CSS paged-media margin boxes repeat the custom headers/footers and resolve Page Number fields with `counter(page)`. `printCommands.ts` collects options from the Print settings (new `printsLineNumbers`/`printsInvisibles` keys + pane checkboxes), resolves the print theme (named / active / Black-and-White), and `printHandlers.ts` loads the HTML into a hidden BrowserWindow → system print dialog. 8 unit tests; 528 unit / smoke e2e green.
 
 ---
 

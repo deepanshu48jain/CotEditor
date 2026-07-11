@@ -31,7 +31,7 @@ describe('buildPrintHtml', () => {
     const html = buildPrintHtml({ ...BASE, text: 'a < b\n&amp;' })
     expect(html).toContain('a &lt; b')
     expect(html).toContain('&amp;amp;')
-    expect((html.match(/<tr>/g) ?? []).length).toBe(4) // thead + tfoot + 2 body rows
+    expect((html.match(/<tr>/g) ?? []).length).toBe(2)
   })
 
   it('adds a line-number gutter when enabled', () => {
@@ -84,7 +84,7 @@ describe('buildPrintHtml', () => {
     expect(html).toContain('<span class="s-comments">de</span>')
   })
 
-  it('renders header/footer bands with document info when enabled', () => {
+  it('renders document info in repeating page margin boxes when enabled', () => {
     const html = buildPrintHtml({
       ...BASE,
       printsHeaderAndFooter: true,
@@ -95,11 +95,45 @@ describe('buildPrintHtml', () => {
       primaryFooter: 'filePath',
       primaryFooterAlignment: 'center',
     })
-    expect(html).toContain('sample.js')
+    expect(html).toContain('@top-left { content:"sample.js";')
     expect(html).toContain('Printed on')
-    expect(html).toContain('C:\\proj\\sample.js')
-    expect(html).toContain('<thead>')
-    expect(html).toContain('<tfoot>')
+    expect(html).toContain('@bottom-center { content:"C:\\\\proj\\\\sample.js";')
+    expect(html).not.toContain('<thead>')
+    expect(html).not.toContain('<tfoot>')
+  })
+
+  it('uses Chromium page counters for page-number fields', () => {
+    const html = buildPrintHtml({
+      ...BASE,
+      printsHeaderAndFooter: true,
+      secondaryFooter: 'pageNumber',
+      secondaryFooterAlignment: 'right',
+    })
+    expect(html).toContain('@bottom-right { content:counter(page);')
+    expect(html).not.toContain('–')
+  })
+
+  it('separates two fields sharing an alignment with an explicit space string', () => {
+    const html = buildPrintHtml({
+      ...BASE,
+      printsHeaderAndFooter: true,
+      primaryHeader: 'documentName',
+      primaryHeaderAlignment: 'center',
+      secondaryHeader: 'syntaxName',
+      secondaryHeaderAlignment: 'center',
+    })
+    // CSS concatenates adjacent strings with no separator; secondary leads
+    expect(html).toContain('@top-center { content:"JavaScript" " " "sample.js";')
+  })
+
+  it('escapes < in CSS content strings so </style> cannot break out', () => {
+    const html = buildPrintHtml({
+      ...BASE,
+      printsHeaderAndFooter: true,
+      fontFamily: 'Weird</style>Font',
+    })
+    expect(html).not.toContain('Weird</style>')
+    expect(html).toContain('Weird\\3c /style>Font')
   })
 
   it('omits the bands when headers and footers are off', () => {

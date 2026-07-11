@@ -50,6 +50,8 @@ export interface SplitContainerProps {
   outline: OutlineItem[]
   highlightExtension: Extension
   getSyntax: () => Syntax | null
+  /** resolved syntax, used to refresh mode-dependent visual compartments */
+  syntax: Syntax | null
   getSettings?: () => Settings
   onFocusedSelectionChange: (sel: EditorSelectionSnapshot | null) => void
 }
@@ -58,7 +60,7 @@ const MIN_WEIGHT = 0.12
 
 export const SplitContainer = forwardRef<SplitContainerHandle, SplitContainerProps>(
   function SplitContainer(
-    { session, docId, outline, highlightExtension, getSyntax, getSettings, onFocusedSelectionChange },
+    { session, docId, outline, highlightExtension, getSyntax, syntax, getSettings, onFocusedSelectionChange },
     ref,
   ) {
     const storedKeys = useSplitStore((s) => s.panes[docId])
@@ -217,6 +219,7 @@ export const SplitContainer = forwardRef<SplitContainerHandle, SplitContainerPro
                     paneId={paneId}
                     getSettings={getSettings}
                     getSyntax={getSyntax}
+                    syntax={syntax}
                     highlightExtension={highlightExtension}
                     onSelectionChange={(sel) => handlePaneSelection(key, sel)}
                     onFocus={() => setFocused(docId, key)}

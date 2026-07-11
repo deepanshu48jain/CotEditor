@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseSyntaxPackage } from '@shared/syntax/load'
 import {
   computeNewlineIndent,
+  computeSmartOutdent,
   detectIndentStyle,
   matchesAfter,
   matchesBefore,
@@ -169,5 +170,98 @@ describe('computeNewlineIndent', () => {
     const r = computeNewlineIndent('    {x', 5, 5, '\n', braceTokens, true, 2)
     expect(r.insert).toBe('\n      ') // one level added, no trailing close line
     expect(r.cursorOffset).toBe(7)
+  })
+})
+
+// -- computeSmartOutdent (syntax-defined closing tokens) ---------------------
+
+describe('computeSmartOutdent', () => {
+  it('outdents a single-character closer to its matching opener', () => {
+    const text = '{\n    '
+    expect(computeSmartOutdent(text, text.length, text.length, '}', braceTokens)).toEqual({
+      from: 2,
+      to: 6,
+      insert: '}',
+      cursorOffset: 1,
+    })
+  })
+
+  it('outdents a word closer after its final typed character', () => {
+    const tokens = toIndentTokens([{ begin: 'then', end: 'fi' }])
+    const text = 'if ready; then\n    f'
+    expect(computeSmartOutdent(text, text.length, text.length, 'i', tokens)).toEqual({
+      from: 15,
+      to: text.length,
+      insert: 'fi',
+      cursorOffset: 2,
+    })
+  })
+
+  it('matches nested word blocks with the closest unmatched opener', () => {
+    const tokens = toIndentTokens([{ begin: 'begin', end: 'end' }])
+    const text = 'begin\n  begin\n    en'
+    expect(computeSmartOutdent(text, text.length, text.length, 'd', tokens)).toEqual({
+      from: 14,
+      to: text.length,
+      insert: '  end',
+      cursorOffset: 5,
+    })
+  })
+
+  it('honors case-insensitive syntax delimiters', () => {
+    const tokens = toIndentTokens([{ begin: 'BEGIN', end: 'END', ignoreCase: true }])
+    const text = 'begin\n    en'
+    expect(computeSmartOutdent(text, text.length, text.length, 'D', tokens)?.insert).toBe('enD')
+  })
+
+  it('matches a shared closing token to the latest nested opener', () => {
+    const tokens = toIndentTokens([
+      { begin: 'BEGIN', end: 'END', ignoreCase: true },
+      { begin: 'CASE', end: 'END', ignoreCase: true },
+    ])
+    const text = 'BEGIN\n  CASE\n    EN'
+    expect(computeSmartOutdent(text, text.length, text.length, 'D', tokens)).toMatchObject({
+      from: 13,
+      insert: '  END',
+    })
+  })
+
+  it('does not outdent a closing word with trailing text', () => {
+    const tokens = toIndentTokens([{ begin: 'begin', end: 'end' }])
+    const text = 'begin\n  en + value'
+    expect(computeSmartOutdent(text, 10, 10, 'd', tokens)).toBeNull()
+  })
+
+  it('never INCREASES indentation: a closer typed below the opener level stays put', () => {
+    const text = '  {\n'
+    expect(computeSmartOutdent(text, text.length, text.length, '}', braceTokens)).toBeNull()
+  })
+
+  it('leaves an equal-level line alone even when tabs and spaces differ', () => {
+    // opener indented one tab, closer line four spaces: same visual level at width 4
+    const text = '\t{\n    '
+    expect(computeSmartOutdent(text, text.length, text.length, '}', braceTokens)).toBeNull()
+  })
+
+  it('ignores word tokens embedded inside identifiers when matching openers', () => {
+    const tokens = toIndentTokens([{ begin: 'begin', end: 'end' }])
+    const text = 'begin\n  weekend = 1\n    en'
+    expect(computeSmartOutdent(text, text.length, text.length, 'd', tokens)).toEqual({
+      from: 20,
+      to: text.length,
+      insert: 'end',
+      cursorOffset: 3,
+    })
+  })
+
+  it('skips unmatched openers of unrelated pairs (bracket inside a string)', () => {
+    const tokens = toIndentTokens([{ begin: '{', end: '}' }, { begin: '[', end: ']' }])
+    const text = '{\n  a = "["\n    '
+    expect(computeSmartOutdent(text, text.length, text.length, '}', tokens)).toEqual({
+      from: 12,
+      to: text.length,
+      insert: '}',
+      cursorOffset: 1,
+    })
   })
 })

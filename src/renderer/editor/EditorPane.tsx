@@ -76,6 +76,8 @@ export interface EditorPaneProps {
   getSettings?: () => Settings
   /** live active-syntax source for smart indent / auto-pairs / completion */
   getSyntax?: () => Syntax | null
+  /** resolved syntax value, used to refresh the effective font profile live */
+  syntax?: Syntax | null
   /** syntax-highlight (or any decoration) extension for this pane */
   highlightExtension?: Extension
 }
@@ -263,16 +265,30 @@ function activeLineExt(s: Settings): Extension {
   return s.highlightCurrentLine ? [highlightActiveLine(), highlightActiveLineGutter()] : []
 }
 
-function fontExt(s: Settings, syntax: Syntax | null): Extension {
+export interface EditorFontOptions {
+  fontName: string
+  fontSize: number
+  lineHeight: number
+  antialias: boolean
+  ligature: boolean
+}
+
+/** Resolves the font profile that the current syntax/mode selects. */
+export function resolveEditorFontOptions(s: Settings, syntax: Syntax | null): EditorFontOptions {
   const mode = resolveModeOptions(s, syntax)
   const standard = mode.fontType === 'standard'
-  return fontTheme(
-    standard ? s.fontName : s.monospacedFontName,
-    standard ? s.fontSize : s.monospacedFontSize,
-    s.lineHeight,
-    standard ? s.shouldAntialias : s.monospacedShouldAntialias,
-    standard ? s.ligature : s.monospacedLigature,
-  )
+  return {
+    fontName: standard ? s.fontName : s.monospacedFontName,
+    fontSize: standard ? s.fontSize : s.monospacedFontSize,
+    lineHeight: s.lineHeight,
+    antialias: standard ? s.shouldAntialias : s.monospacedShouldAntialias,
+    ligature: standard ? s.ligature : s.monospacedLigature,
+  }
+}
+
+function fontExt(s: Settings, syntax: Syntax | null): Extension {
+  const options = resolveEditorFontOptions(s, syntax)
+  return fontTheme(options.fontName, options.fontSize, options.lineHeight, options.antialias, options.ligature)
 }
 
 function directionExt(s: Settings): Extension {
@@ -365,7 +381,7 @@ export function buildPaneExtensions(options: PaneExtensionOptions): Extension[] 
 }
 
 export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function EditorPane(
-  { session, paneId, onSelectionChange, onFocus, getSettings, getSyntax, highlightExtension },
+  { session, paneId, onSelectionChange, onFocus, getSettings, getSyntax, syntax, highlightExtension },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -377,6 +393,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
   )
   const getSyntaxRef = useRef<() => Syntax | null>(getSyntax ?? (() => null))
   const getPreventEditingRef = useRef<() => boolean>(() => useUiStore.getState().preventEditing)
+  const compartmentsRef = useRef<PaneCompartments | null>(null)
 
   useEffect(() => {
     onSelectionChangeRef.current = onSelectionChange
@@ -408,6 +425,7 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     if (!parent) return
 
     const compartments = createPaneCompartments()
+    compartmentsRef.current = compartments
     const liveSettings = () => getSettingsRef.current()
     const liveSyntax = () => getSyntaxRef.current()
     const livePreventEditing = () => getPreventEditingRef.current()
@@ -549,9 +567,22 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
       clearActiveView(view)
       if (raf !== 0) cancelAnimationFrame(raf)
       view.destroy()
+      if (compartmentsRef.current === compartments) compartmentsRef.current = null
       viewRef.current = null
     }
   }, [session, paneId])
+
+  // Syntax resolution is asynchronous. When it completes (or a document's
+  // syntax changes), refresh only the mode-selected font compartment in every
+  // existing pane rather than rebuilding the view.
+  useLayoutEffect(() => {
+    const view = viewRef.current
+    const compartments = compartmentsRef.current
+    if (!view || !compartments) return
+    view.dispatch({
+      effects: compartments.font.reconfigure(fontExt(getSettingsRef.current(), syntax ?? null)),
+    })
+  }, [syntax])
 
   return (
     <div

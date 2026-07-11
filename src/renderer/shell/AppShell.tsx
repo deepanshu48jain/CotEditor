@@ -96,7 +96,7 @@ function DocumentArea() {
     selection,
     inspectorVisible && inspectorTab === 'document',
   )
-  const { highlightExtension, outline, getSyntax } = useSyntaxHighlighting(session, meta)
+  const { highlightExtension, outline, getSyntax, syntax } = useSyntaxHighlighting(session, meta)
 
   // primary-selection text for the inspector's Character section (capped:
   // details only render for single graphemes, so long selections are irrelevant)
@@ -174,6 +174,7 @@ function DocumentArea() {
           outline={outline}
           highlightExtension={highlightExtension}
           getSyntax={getSyntax}
+          syntax={syntax}
           getSettings={getSettings}
           onFocusedSelectionChange={onFocusedSelectionChange}
         />

@@ -27,12 +27,12 @@ Status values:
 | File > Share | macOS Share sheet | Windows-adapted | Copies the current file path and reports completion. |
 | File > Import/Export Settings | Settings archive transfer | Implemented | Uses `.cotsettings.json` JSON archive with validation. |
 | File > Page Setup | Native page setup | Windows-adapted | Explains that page options live in the Windows print dialog. |
-| File > Print | Print current document/window | Implemented | Dedicated print layout: line numbers, invisibles, theme/B&W syntax colors, repeating header/footer bands with document info. Page numbers in bands unavailable (Windows divergence). |
+| File > Print | Print current document/window | Implemented | Dedicated print layout: line numbers, invisibles, theme/B&W syntax colors, and custom repeating headers/footers with document info and page numbers. |
 | Edit > standard editing | Undo/redo/cut/copy/paste/select | Implemented | Styled copy, Paste Exactly, Unicode code-point input panel, substitutions, and the Select submenu (line/word/enclosing symbols/column/split-by-lines) are wired. |
 | Format > encoding/syntax/theme | Dynamic menus | Implemented | Uses syntax/theme managers and document metadata. |
-| Format > font controls | Font, antialias, ligatures | Partial | Settings exist; command surface is not fully wired to editor state. |
+| Format > font controls | Font, antialias, ligatures | Implemented | Format commands target the active document's effective font: Standard/Monospaced creates a syntax override, and size, antialias, ligature, and reset actions update that active font live. |
 | Format > writing direction | LTR/RTL/vertical | Partial | Settings and menu IDs exist; vertical writing remains a visual fallback. |
-| View > toolbar/sidebar/inspector | Chrome and side panes | Partial | Toolbar toggle, Quick Actions, inspector tabs, split editor, status/navigation toggles, and the file-browser sidebar exist. Folder finder (Find in Folder) is still missing. |
+| View > toolbar/sidebar/inspector | Chrome and side panes | Implemented | Toolbar toggle, Quick Actions, inspector tabs, split editor, status/navigation toggles, and the file-browser sidebar all exist. The sidebar includes the Find in Folder mode. |
 | Text menu | comments, indentation, line commands, transforms | Implemented | All commands wired: comment toggle/in/out, shift/convert indentation, surround, trim, move/sort/reverse/shuffle/dedupe/duplicate/delete/join lines, case/width/URL transforms, Unicode normalization, Inspect Character, Advanced Character Count, Edit Color Code. |
 | Find menu | find/replace/multiple replace/outline/goto | Implemented | Find/replace, multiple replace, and Find in Folder (streamed sidebar results, open-at-match) are wired. |
 | Window menu | window list and focus | Implemented | Lists document windows and focuses selected windows. |
@@ -54,7 +54,7 @@ Status values:
 | Key Bindings | Implemented | Shortcut recorder per command with conflict/reserved detection and restore; overrides persist in settings and apply live to keymap/menus. |
 | Syntax | Implemented | Full definition editor (highlight rules with live regex validation, outlines, completion, file mapping, comments, kind), user copies over bundled with restore, hide toggle, import/export. |
 | Theme | Implemented | Full color editor with alpha/system toggles, duplicate/rename/delete/restore, import/export, live application. |
-| Multiple Replace | Partial | Selected definition and result font size are editable. Definition editor exists separately. |
+| Multiple Replace | Implemented | Saved definitions, ordered rule editing, validation, highlighting, one-step replacement, and TSV/JSON clipboard import are available. |
 | Donation/About | Windows-adapted | Private build shows About/attribution instead of Store donation UI. |
 
 ## Website Screenshot Surfaces
@@ -75,14 +75,15 @@ Status values:
 | Upstream item | Status | Notes |
 | --- | --- | --- |
 | Tree-sitter-powered highlighting/outlines | Implemented | 25 bundled WASM grammars highlight via node-type classification in the highlight worker; regex engine is the automatic fallback. LaTeX/Makefile/Markdown compile from pinned sources (`resources:treesitter:extra`, Docker + emsdk 3.1.29); Markdown injects the inline grammar into block-level `inline` nodes. Re-parsing is incremental (worker-cached tree + `tree.edit`), classification is viewport-windowed with scroll-driven refresh; regex takes over above ~10 MB. Outlines: upstream's `outline.scm` queries run over the same cached tree for 21 languages, with ported per-language title formatters and depth policies (`src/shared/syntax/treeSitter/outline*.ts`); regex outline rules remain the fallback (and Ruby's, whose WASM crashes on parse). |
-| Smarter syntax-specific indentation | Partial | Basic smart indent and detection exist. Full syntax-aware rules need expansion. |
+| Smarter syntax-specific indentation | Implemented | Syntax packages drive newline indentation, paired closer splitting, nested smart outdent for symbols and word tokens, and per-document indent-style detection. |
 | File browser filter and symlink/alias behavior | Implemented | Filter over loaded tree levels; NTFS symlinks/junctions and Explorer `.lnk` shortcuts resolve as aliases with target badges. |
 | Settings import/export stability | Implemented | Archive import/export added for this port. |
 | Default extension by syntax | Implemented | The Save dialog leads with the active syntax's first mapped extension and file filter. |
 | Unicode 17 character inspector data | Implemented | Bundled UCD 17.0.0 table (names/blocks/categories, Hangul + CJK algorithmic names); Document-inspector Character section and Inspect Character popover consume it. |
 | Modern CSS color code editing | Implemented | Hex (3/4/6/8), rgb()/rgba(), hsl()/hsla() in comma and modern slash syntax; picker panel on Text > Edit Color Code…. Named keywords and oklch() not yet parsed. |
-| Multiple replace TSV/JSON import polish | Partial | Multiple replace manager exists; TSV import and exact upstream edge cases need tests. |
-| Incompatible-character warning sorting/rescan | Partial | Warnings inspector exists; sorting/rescan parity needs verification. |
+| Multiple replace TSV/JSON import polish | Implemented | Clipboard import accepts complete `.cotrpl` JSON definitions, JSON rule arrays/wrappers, and two-column TSV (BOM, LF/CRLF, conventional headers, and malformed-row reporting covered). |
+| Incompatible-character warning sorting/rescan | Implemented | The Warnings inspector sorts by location, character, or conversion and preserves the selected order across live rescans. |
+| Appearance pane live font application | Implemented | Standard and monospaced font settings, antialiasing, ligatures, line height, and syntax-mode overrides update every open editor pane live. |
 
 ## Windows Adaptations
 

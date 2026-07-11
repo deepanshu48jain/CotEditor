@@ -224,6 +224,125 @@ export function serializeMultipleReplace(definition: MultipleReplaceDefinition):
   return JSON.stringify(encoded, null, 2)
 }
 
+// MARK: Import
+
+/** The representation recognized by {@link parseMultipleReplaceImport}. */
+export type MultipleReplaceImportFormat = 'definition' | 'rules-json' | 'tsv'
+
+/** A parsed definition import, suitable for the Multiple Replace editor. */
+export interface MultipleReplaceImport {
+  format: MultipleReplaceImportFormat
+  /**
+   * A complete definition for `.cotrpl` JSON; a default-settings definition
+   * containing only the imported rules for JSON arrays and TSV.
+   */
+  definition: MultipleReplaceDefinition
+}
+
+function parseReplacementArray(raw: unknown): Replacement[] {
+  // Reuse the file decoder so clipboard JSON obeys exactly the same rule
+  // validation/defaults as a saved `.cotrpl` document.
+  return parseMultipleReplace(
+    JSON.stringify({ replacements: raw, settings: defaultMultipleReplaceSettings() }),
+  ).replacements
+}
+
+function isTsvHeader(columns: string[]): boolean {
+  if (columns.length !== 2) return false
+  const normalized = columns.map((column) => column.trim().toLocaleLowerCase())
+  return (
+    (normalized[0] === 'find' || normalized[0] === 'find string') &&
+    (normalized[1] === 'replace' ||
+      normalized[1] === 'replacement' ||
+      normalized[1] === 'replacement string')
+  )
+}
+
+/**
+ * Decodes rule data pasted into the definition editor.
+ *
+ * - Complete `.cotrpl` JSON (an object with `settings`) remains a complete
+ *   definition.
+ * - A JSON array is a concise list of replacement objects.
+ * - TSV is two columns: find string, then replacement string. It tolerates a
+ *   UTF-8 BOM, LF or CRLF, one conventional header row, and trailing blank
+ *   lines. Every nonblank data row must have exactly two columns so a literal
+ *   tab is never silently discarded.
+ *
+ * @throws {MultipleReplaceParseError} when the input is not a supported import.
+ */
+export function parseMultipleReplaceImport(text: string): MultipleReplaceImport {
+  const source = text.replace(/^\uFEFF/, '')
+  const trimmed = source.trim()
+  if (trimmed.length === 0) throw new MultipleReplaceParseError('No replacement rules to import.')
+
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(trimmed)
+    } catch (error) {
+      throw new MultipleReplaceParseError(
+        `not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+    if (Array.isArray(parsed)) {
+      return {
+        format: 'rules-json',
+        definition: {
+          replacements: parseReplacementArray(parsed),
+          settings: defaultMultipleReplaceSettings(),
+        },
+      }
+    }
+    if (!isRecord(parsed)) throw new MultipleReplaceParseError('JSON import must be an object or array.')
+    if (parsed.settings !== undefined) {
+      return { format: 'definition', definition: parseMultipleReplace(trimmed) }
+    }
+    if (!Array.isArray(parsed.replacements)) {
+      throw new MultipleReplaceParseError('JSON import must contain a "replacements" array.')
+    }
+    return {
+      format: 'rules-json',
+      definition: {
+        replacements: parseReplacementArray(parsed.replacements),
+        settings: defaultMultipleReplaceSettings(),
+      },
+    }
+  }
+
+  const replacements: Replacement[] = []
+  const rows = source.split(/\r\n?|\n/)
+  while (rows.at(-1) === '') rows.pop()
+  let seenDataRow = false
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index] ?? ''
+    if (row.length === 0) continue
+    const columns = row.split('\t')
+    // the header is the first NON-BLANK row, not necessarily row 0: a
+    // spreadsheet copy can lead with blank lines
+    if (!seenDataRow && isTsvHeader(columns)) {
+      seenDataRow = true
+      continue
+    }
+    seenDataRow = true
+    if (columns.length !== 2) {
+      throw new MultipleReplaceParseError(
+        `TSV row ${index + 1} must contain exactly two tab-separated columns.`,
+      )
+    }
+    replacements.push({
+      findString: columns[0] ?? '',
+      replacementString: columns[1] ?? '',
+      isEnabled: true,
+    })
+  }
+  if (replacements.length === 0) throw new MultipleReplaceParseError('No replacement rules to import.')
+  return {
+    format: 'tsv',
+    definition: { replacements, settings: defaultMultipleReplaceSettings() },
+  }
+}
+
 // MARK: Apply
 
 /**

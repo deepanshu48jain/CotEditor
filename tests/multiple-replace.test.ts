@@ -6,6 +6,7 @@ import {
   findAllMultipleReplace,
   MultipleReplaceParseError,
   parseMultipleReplace,
+  parseMultipleReplaceImport,
   serializeMultipleReplace,
   validateMultipleReplace,
   type MultipleReplaceDefinition,
@@ -163,6 +164,66 @@ describe('cotrpl codec', () => {
         '{ "replacements": [{ "findString": 1, "replacementString": "x" }], "settings": { "textualOptions": 0, "regexOptions": 0 } }',
       ),
     ).toThrow(MultipleReplaceParseError)
+  })
+})
+
+describe('multiple-replace import', () => {
+  it('imports a complete .cotrpl JSON definition without changing its settings', () => {
+    const imported = parseMultipleReplaceImport(FIXTURE)
+    expect(imported.format).toBe('definition')
+    expect(imported.definition).toEqual(parseMultipleReplace(FIXTURE))
+  })
+
+  it('imports a JSON array of rules with the default shared settings', () => {
+    const imported = parseMultipleReplaceImport(
+      '[{"findString":"cat","replacementString":"dog","ignoresCase":true}]',
+    )
+    expect(imported.format).toBe('rules-json')
+    expect(imported.definition).toEqual(
+      definition([{ findString: 'cat', replacementString: 'dog', ignoresCase: true, usesRegularExpression: false, isEnabled: true }]),
+    )
+  })
+
+  it('imports a JSON replacement wrapper without requiring saved-definition settings', () => {
+    const imported = parseMultipleReplaceImport(
+      '{"replacements":[{"findString":"one","replacementString":"two"}]}',
+    )
+    expect(imported.format).toBe('rules-json')
+    expect(imported.definition.replacements).toEqual([
+      { findString: 'one', replacementString: 'two', usesRegularExpression: false, ignoresCase: false, isEnabled: true },
+    ])
+  })
+
+  it('imports BOM-prefixed CRLF TSV, skips a conventional header, and keeps empty replacement cells', () => {
+    const imported = parseMultipleReplaceImport(
+      '\uFEFFFind String\tReplacement String\r\ncat\tdog\r\nremove\t\r\n\r\n',
+    )
+    expect(imported.format).toBe('tsv')
+    expect(imported.definition.replacements).toEqual([
+      { findString: 'cat', replacementString: 'dog', isEnabled: true },
+      { findString: 'remove', replacementString: '', isEnabled: true },
+    ])
+  })
+
+  it('skips the header even when blank lines precede it', () => {
+    const imported = parseMultipleReplaceImport('\n\nFind String\tReplacement String\ncat\tdog\n')
+    expect(imported.definition.replacements).toEqual([
+      { findString: 'cat', replacementString: 'dog', isEnabled: true },
+    ])
+  })
+
+  it('keeps a header-looking row that appears after data has started', () => {
+    const imported = parseMultipleReplaceImport('cat\tdog\nFind String\tReplacement String\n')
+    expect(imported.definition.replacements).toEqual([
+      { findString: 'cat', replacementString: 'dog', isEnabled: true },
+      { findString: 'Find String', replacementString: 'Replacement String', isEnabled: true },
+    ])
+  })
+
+  it('rejects malformed JSON and TSV rows rather than dropping data', () => {
+    expect(() => parseMultipleReplaceImport('[{')).toThrow(/not valid JSON/i)
+    expect(() => parseMultipleReplaceImport('find\treplace\textra')).toThrow(/row 1/i)
+    expect(() => parseMultipleReplaceImport('find only')).toThrow(/row 1/i)
   })
 })
 

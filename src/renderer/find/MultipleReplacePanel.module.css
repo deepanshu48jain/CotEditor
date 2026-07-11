@@ -262,6 +262,12 @@
   color: var(--text-disabled, rgba(39, 39, 39, 0.35));
 }
 
+.importButton {
+  width: auto;
+  padding: 0 7px;
+  font-size: 11px;
+}
+
 .gadgetSeparator {
   width: 6px;
 }

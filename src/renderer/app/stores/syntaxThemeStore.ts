@@ -26,6 +26,12 @@ const SYNTAX_STYLE_ID = 'cot-syntax-css'
 
 /** per-name syntax promises (dedupes concurrent lookups, caches results) */
 const syntaxCache = new Map<string, Promise<Syntax | null>>()
+const resolvedSyntaxCache = new Map<string, Syntax | null>()
+
+/** Return a syntax already resolved for this renderer, without starting I/O. */
+export function peekSyntax(name: string): Syntax | null | undefined {
+  return resolvedSyntaxCache.get(name)
+}
 
 let initialized = false
 
@@ -169,9 +175,12 @@ export const useSyntaxThemeStore = create<SyntaxThemeStore>((set, get) => ({
   getSyntax: (name) => {
     const cached = syntaxCache.get(name)
     if (cached) return cached
-    const promise = (cotInvoke(Invoke.syntaxGet, { name }) as Promise<Syntax | null>).catch(
-      () => null,
-    )
+    const promise = (cotInvoke(Invoke.syntaxGet, { name }) as Promise<Syntax | null>)
+      .catch(() => null)
+      .then((syntax) => {
+        resolvedSyntaxCache.set(name, syntax)
+        return syntax
+      })
     syntaxCache.set(name, promise)
     return promise
   },
@@ -191,12 +200,20 @@ export const useSyntaxThemeStore = create<SyntaxThemeStore>((set, get) => ({
   setLists: (syntaxNames, themeNames) => set({ syntaxNames, themeNames }),
 
   refresh: async () => {
+    const previouslyResolved = [...syntaxCache.keys()]
     syntaxCache.clear()
+    resolvedSyntaxCache.clear()
     const [syntaxNames, themeNames] = await Promise.all([
       cotInvoke(Invoke.syntaxList) as Promise<string[]>,
       cotInvoke(Invoke.themeList) as Promise<string[]>,
     ])
     set({ syntaxNames, themeNames })
     reapplyTheme() // the installed list changed; the resolved variant may too
+    // re-warm syntaxes that were resolved before the clear, so synchronous
+    // consumers (peekSyntax → Format-menu font state) stay correct for open
+    // documents instead of falling back to the 'general' profile indefinitely
+    for (const name of previouslyResolved) {
+      if (syntaxNames.includes(name)) void get().getSyntax(name)
+    }
   },
 }))
