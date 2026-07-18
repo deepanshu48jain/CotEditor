@@ -15,6 +15,11 @@ export function cotInvoke(channel: string, payload?: unknown): Promise<unknown> 
   return bridge().invoke(channel, payload)
 }
 
+/** System beep (Swift: NSSound.beep). */
+export function beep(): void {
+  void cotInvoke(Invoke.appBeep)
+}
+
 const defaultState: WindowState = {
   maximized: false,
   focused: true,

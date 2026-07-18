@@ -2,8 +2,10 @@ import type { DynamicMenuId, MenuNode, TopLevelMenu } from './types'
 import type { ResolvedMenuEntry } from '@renderer/ui/Menu/model'
 import type { MenuBarMenu } from '@renderer/shell/MenuBar'
 import { COMMAND_TITLES } from './commandTitles'
+import { Cmd } from './commandIds'
 import { effectiveAccelerator } from './keymap'
 import { commandHasState, commandState, executeCommand, isCommandEnabled } from './registry'
+import { getSetting } from '@renderer/app/stores/settingsStore'
 
 /** Dynamic submenu providers (line endings, encodings, syntaxes, themes, ...) registered per phase. */
 export type DynamicMenuProvider = () => ResolvedMenuEntry[]
@@ -35,11 +37,17 @@ const DYNAMIC_TITLES: Record<DynamicMenuId, string> = {
   windows: 'Window',
 }
 
+/** titles that depend on app state, recomputed on every menu open (Swift: validation renames the item) */
+const DYNAMIC_COMMAND_TITLES: Record<string, () => string> = {
+  [Cmd.view.toggleSplitOrientation]: () =>
+    getSetting('splitViewVertical') ? 'Stack Editors Horizontally' : 'Stack Editors Vertically',
+}
+
 function resolveItem(command: string, titleOverride?: string): ResolvedMenuEntry {
   return {
     kind: 'item',
     id: command,
-    title: titleOverride ?? COMMAND_TITLES[command] ?? command,
+    title: titleOverride ?? DYNAMIC_COMMAND_TITLES[command]?.() ?? COMMAND_TITLES[command] ?? command,
     accelerator: effectiveAccelerator(command),
     enabled: isCommandEnabled(command),
     state: commandHasState(command) ? commandState(command) : undefined,

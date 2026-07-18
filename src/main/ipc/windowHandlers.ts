@@ -167,6 +167,10 @@ export function registerWindowHandlers(): void {
     else await dialog.showMessageBox(options)
   })
 
+  ipcMain.handle(Invoke.appBeep, () => {
+    shell.beep()
+  })
+
   ipcMain.handle(Invoke.appPageSetup, async (event) => {
     const win = senderWindow(event)
     const options = {

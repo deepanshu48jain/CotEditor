@@ -66,3 +66,21 @@
 .close:hover {
   background: rgba(0, 0, 0, 0.1);
 }
+
+/* the macOS tab bar's trailing "+" (new tab) button */
+.plus {
+  flex: none;
+  width: 28px;
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary, #6b6b6b);
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.plus:hover {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.08));
+  color: var(--text-primary, var(--chrome-fg));
+}

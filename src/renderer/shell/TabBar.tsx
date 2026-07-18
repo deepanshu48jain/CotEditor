@@ -11,10 +11,12 @@ interface TabBarProps {
   tabs: TabDescriptor[]
   onSelect?: (id: string) => void
   onClose?: (id: string) => void
+  /** open a new untitled document as a tab (the macOS tab bar's "+" button) */
+  onNewTab?: () => void
 }
 
 /** macOS-style window tab bar; shown via View > Show Tab Bar or when several tabs exist. */
-export function TabBar({ tabs, onSelect, onClose }: TabBarProps) {
+export function TabBar({ tabs, onSelect, onClose, onNewTab }: TabBarProps) {
   return (
     <div className={styles.tabBar} data-testid="tab-bar" role="tablist" aria-label="Document Tabs">
       {tabs.map((tab) => (
@@ -42,6 +44,24 @@ export function TabBar({ tabs, onSelect, onClose }: TabBarProps) {
           </span>
         </div>
       ))}
+      {onNewTab ? (
+        <button
+          className={styles.plus}
+          aria-label="New Tab"
+          title="New Tab"
+          onClick={onNewTab}
+        >
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+            <path
+              d="M6 1.5v9M1.5 6h9"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+              fill="none"
+            />
+          </svg>
+        </button>
+      ) : null}
     </div>
   )
 }

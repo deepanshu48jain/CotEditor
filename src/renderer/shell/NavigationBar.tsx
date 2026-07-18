@@ -1,5 +1,10 @@
 import { useRef, useState } from 'react'
+import type { MouseEvent } from 'react'
 import type { OutlineItem } from '@shared/syntax/highlightParser'
+import { Cmd } from '@renderer/commands/commandIds'
+import { executeCommand } from '@renderer/commands/registry'
+import { useSettingsStore } from '@renderer/app/stores/settingsStore'
+import { useMenuHost } from '@renderer/ui/Menu/MenuHost'
 import { Popover } from '@renderer/ui/Popover/Popover'
 import styles from './NavigationBar.module.css'
 
@@ -76,6 +81,8 @@ export function NavigationBar({
 }: NavigationBarProps) {
   const pickerRef = useRef<HTMLButtonElement>(null)
   const [anchor, setAnchor] = useState<DOMRect | null>(null)
+  const { openMenu } = useMenuHost()
+  const vertical = useSettingsStore((s) => s.settings.splitViewVertical)
 
   const hasOutline = items.length > 0
   const prevIndex = findAdjacent(items, currentIndex, -1)
@@ -94,11 +101,35 @@ export function NavigationBar({
     setAnchor((prev) => (prev ? null : (pickerRef.current?.getBoundingClientRect() ?? null)))
   }
 
+  // right-click on the split button offers the stack-orientation toggle
+  // (Swift: NavigationBar's contextMenu on the Split Editor button)
+  const onSplitContextMenu = (event: MouseEvent): void => {
+    event.preventDefault()
+    event.stopPropagation()
+    openMenu({
+      entries: [
+        {
+          kind: 'item',
+          id: 'nav:toggleSplitOrientation',
+          title: vertical ? 'Stack Editors Horizontally' : 'Stack Editors Vertically',
+          enabled: true,
+          onSelect: () => void executeCommand(Cmd.view.toggleSplitOrientation),
+        },
+      ],
+      anchorRect: { x: event.clientX, y: event.clientY, width: 0, height: 0 },
+      placement: 'below',
+    })
+  }
+
+  // the close button and divider keep their space but hide while unsplit
+  const closeVisibility = { visibility: canClose && onCloseSplit ? undefined : ('hidden' as const) }
+
   return (
     <div className={styles.bar} role="toolbar" aria-label="Navigation Bar">
       <button
         type="button"
         className={styles.iconButton}
+        style={closeVisibility}
         disabled={!onCloseSplit || !canClose}
         onClick={onCloseSplit}
         title="Close split editor"
@@ -109,7 +140,7 @@ export function NavigationBar({
 
       {hasOutline && (
         <>
-          <span className={styles.divider} />
+          <span className={styles.divider} style={closeVisibility} />
           <div className={styles.outlineNav}>
             <button
               type="button"
@@ -157,10 +188,11 @@ export function NavigationBar({
         className={styles.iconButton}
         disabled={!onSplit}
         onClick={onSplit}
+        onContextMenu={onSplitContextMenu}
         title="Split editor"
         aria-label="Split Editor"
       >
-        <SplitIcon />
+        <SplitIcon vertical={vertical} />
       </button>
 
       {anchor && hasOutline && (
@@ -231,11 +263,26 @@ function ChevronIcon({ direction }: { direction: 'up' | 'down' | 'expand' }) {
   )
 }
 
-function SplitIcon() {
+/**
+ * Upstream's `split.add` template asset: a rounded square split by a horizontal
+ * line with a small plus in the lower half. Rotated -90° in vertical mode, the
+ * same way upstream rotates the whole button (Swift: .rotationEffect).
+ */
+function SplitIcon({ vertical }: { vertical: boolean }) {
   return (
-    <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true">
-      <rect x="1.5" y="2" width="11" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.2" fill="none" />
-      <path d="M7 2v10" stroke="currentColor" strokeWidth="1.2" />
+    <svg
+      width="11"
+      height="11"
+      viewBox="0 0 11 11"
+      aria-hidden="true"
+      style={vertical ? { transform: 'rotate(-90deg)' } : undefined}
+    >
+      <g fill="none" stroke="currentColor" strokeLinecap="round">
+        <line x1="4" y1="7.5" x2="7" y2="7.5" />
+        <line x1="5.5" y1="6" x2="5.5" y2="9" />
+        <line x1="0" y1="4.5" x2="11" y2="4.5" />
+        <rect rx="2" width="10" height="10" x="0.5" y="0.5" />
+      </g>
     </svg>
   )
 }

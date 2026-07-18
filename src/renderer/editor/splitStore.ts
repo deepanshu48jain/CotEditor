@@ -16,6 +16,9 @@ import type { EditorView } from '@codemirror/view'
 /** the key of the sole pane a document starts with */
 export const FIRST_PANE_KEY = '0'
 
+/** upper bound on panes per document (Swift: maximumNumberOfSplitEditors) */
+export const MAX_SPLIT_PANES = 4
+
 /** Compose the CM/session pane id from a document id and a pane key. */
 export function paneIdFor(docId: string, key: string): string {
   return `${docId}#${key}`
@@ -26,8 +29,8 @@ interface SplitStore {
   panes: Record<string, string[]>
   /** docId -> focused pane key */
   focused: Record<string, string>
-  /** Add a pane after the focused one and focus it. */
-  addPane: (docId: string) => void
+  /** Add a pane after the focused one and focus it; returns the new pane's key, or null at {@link MAX_SPLIT_PANES}. */
+  addPane: (docId: string) => string | null
   /** Remove a pane (the focused one by default); never drops below one pane. */
   closePane: (docId: string, key?: string) => void
   setFocused: (docId: string, key: string) => void
@@ -49,19 +52,21 @@ export const useSplitStore = create<SplitStore>((set, get) => ({
   panes: {},
   focused: {},
 
-  addPane: (docId) =>
-    set((state) => {
-      const keys = keysOf(state.panes, docId)
-      const focusedKey = state.focused[docId] ?? keys[0]!
-      const key = nextKey(keys)
-      const index = keys.indexOf(focusedKey)
-      const insertAt = index < 0 ? keys.length : index + 1
-      const next = [...keys.slice(0, insertAt), key, ...keys.slice(insertAt)]
-      return {
-        panes: { ...state.panes, [docId]: next },
-        focused: { ...state.focused, [docId]: key },
-      }
-    }),
+  addPane: (docId) => {
+    const state = get()
+    const keys = keysOf(state.panes, docId)
+    if (keys.length >= MAX_SPLIT_PANES) return null
+    const focusedKey = state.focused[docId] ?? keys[0]!
+    const key = nextKey(keys)
+    const index = keys.indexOf(focusedKey)
+    const insertAt = index < 0 ? keys.length : index + 1
+    const next = [...keys.slice(0, insertAt), key, ...keys.slice(insertAt)]
+    set({
+      panes: { ...state.panes, [docId]: next },
+      focused: { ...state.focused, [docId]: key },
+    })
+    return key
+  },
 
   closePane: (docId, key) =>
     set((state) => {

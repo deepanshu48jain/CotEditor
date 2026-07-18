@@ -41,6 +41,8 @@ export const Invoke = {
   appShowAbout: 'app:show-about',
   appOpenSettings: 'app:open-settings',
   appShowMessage: 'app:show-message',
+  /** system beep (Swift: NSSound.beep) */
+  appBeep: 'app:beep',
   appPrint: 'app:print',
   /** print a renderer-built static print document ({ html, printBackground } -> boolean) */
   appPrintHtml: 'app:print-html',

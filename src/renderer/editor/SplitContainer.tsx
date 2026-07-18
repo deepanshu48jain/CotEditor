@@ -8,11 +8,12 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import type { Extension } from '@codemirror/state'
+import { EditorSelection, type Extension } from '@codemirror/state'
 import type { Settings } from '@shared/settings/types'
 import type { Syntax } from '@shared/syntax/model'
 import type { OutlineItem } from '@shared/syntax/highlightParser'
 import { useSettingsStore } from '@renderer/app/stores/settingsStore'
+import { beep } from '@renderer/app/useWindowState'
 import { NavigationBar, outlineIndexAtLocation } from '@renderer/shell/NavigationBar'
 import type { DocumentSession } from './DocumentSession'
 import {
@@ -102,6 +103,34 @@ export const SplitContainer = forwardRef<SplitContainerHandle, SplitContainerPro
       }
       focusPaneView(paneIdFor(docId, focusedKey))
     }, [docId, focusedKey, paneCount])
+
+    // seed a pane created by a split with its source pane's selection and
+    // scroll both panes to it (Swift: openSplitTextView copies selectedRange
+    // and calls scrollRangeToVisible on both text views)
+    const prevKeysRef = useRef<string[]>(paneKeys)
+    const paneKeysSignature = paneKeys.join(' ')
+    useEffect(() => {
+      const prevKeys = prevKeysRef.current
+      prevKeysRef.current = paneKeys
+      for (const [index, key] of paneKeys.entries()) {
+        if (prevKeys.includes(key)) continue
+        // the new pane sits right after the pane that was split
+        const sourceKey = paneKeys[index - 1] ?? paneKeys[index + 1]
+        const sourceView = sourceKey ? paneRefs.current[sourceKey]?.getView() : null
+        const view = paneRefs.current[key]?.getView()
+        if (!sourceView || !view) continue
+        const length = view.state.doc.length
+        const selection = EditorSelection.create(
+          sourceView.state.selection.ranges.map((range) =>
+            EditorSelection.range(Math.min(range.anchor, length), Math.min(range.head, length)),
+          ),
+          sourceView.state.selection.mainIndex,
+        )
+        view.dispatch({ selection, scrollIntoView: true })
+        sourceView.dispatch({ scrollIntoView: true })
+      }
+      // paneKeys is rebuilt each render; the joined signature only changes on real layout changes
+    }, [paneKeysSignature]) // eslint-disable-line react-hooks/exhaustive-deps
 
     useImperativeHandle(
       ref,
@@ -206,7 +235,8 @@ export const SplitContainer = forwardRef<SplitContainerHandle, SplitContainerPro
                     onCloseSplit={() => closePane(docId, key)}
                     onSplit={() => {
                       setFocused(docId, key)
-                      addPane(docId)
+                      // at the pane cap the button stays enabled but beeps, as upstream
+                      if (addPane(docId) === null) beep()
                     }}
                   />
                 ) : null}

@@ -438,6 +438,7 @@ export function AppShell() {
                   setActive(id)
                 }}
                 onClose={(id) => void closeDocument(id)}
+                onNewTab={() => void newUntitledDocument()}
               />
             ) : null}
             <DocumentArea />

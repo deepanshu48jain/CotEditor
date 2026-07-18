@@ -6,7 +6,7 @@ import { Invoke } from '@shared/ipc/channels'
 import { Cmd } from '@renderer/commands/commandIds'
 import { registerCommands, type CommandHandler } from '@renderer/commands/registry'
 import { getActiveView } from '@renderer/editor/activeView'
-import { cotInvoke } from '@renderer/app/useWindowState'
+import { beep, cotInvoke } from '@renderer/app/useWindowState'
 import {
   selectColumnDown,
   selectColumnUp,
@@ -258,7 +258,8 @@ export function registerEditorCommands(): () => void {
     [Cmd.view.splitEditor]: {
       run: () => {
         const docId = activeDocId()
-        if (docId) useSplitStore.getState().addPane(docId)
+        // stays enabled at the pane cap but beeps, as upstream does
+        if (docId && useSplitStore.getState().addPane(docId) === null) beep()
       },
       isEnabled: () => activeDocId() !== null,
     },
