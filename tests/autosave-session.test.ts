@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -78,7 +78,31 @@ describe('SessionStore', () => {
   it('loads empty defaults when no session file exists', async () => {
     vi.resetModules()
     const { sessionStore: fresh } = await import('../src/main/windows/SessionStore')
-    expect(fresh.load()).toEqual({ bounds: null, filePaths: [], folderRoot: null })
+    expect(fresh.load()).toEqual({ bounds: null, filePaths: [], activeFilePath: null, folderRoot: null })
+  })
+
+  it('round-trips the active file path through flush', async () => {
+    vi.resetModules()
+    const { sessionStore: fresh } = await import('../src/main/windows/SessionStore')
+    fresh.setActiveFilePath('C:\\b.md')
+    fresh.flush()
+    vi.resetModules()
+    const { sessionStore: reloaded } = await import('../src/main/windows/SessionStore')
+    expect(reloaded.load().activeFilePath).toBe('C:\\b.md')
+  })
+
+  it('treats a session file saved without activeFilePath as null', async () => {
+    // pre-activeFilePath session.json (written by an older build)
+    writeFileSync(
+      join(userDataDir, 'session.json'),
+      JSON.stringify({ bounds: null, filePaths: ['C:\\a.txt'], folderRoot: null }),
+      'utf8',
+    )
+    vi.resetModules()
+    const { sessionStore: fresh } = await import('../src/main/windows/SessionStore')
+    const data = fresh.load()
+    expect(data.filePaths).toEqual(['C:\\a.txt'])
+    expect(data.activeFilePath).toBeNull()
   })
 
   it('persists and clears the browsed folder root', async () => {

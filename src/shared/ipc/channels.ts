@@ -61,6 +61,8 @@ export const Invoke = {
   docSave: 'doc:save',
   docClose: 'doc:close',
   docSetDirty: 'doc:set-dirty',
+  /** report the frontmost document tab for session persistence ({ docId: string | null }) */
+  docSetActive: 'doc:set-active',
   docSetLineEnding: 'doc:set-line-ending',
   docRevert: 'doc:revert',
   /** re-read a document from disk, discarding buffer changes (external-change "Update") */
@@ -317,6 +319,8 @@ export interface SessionRestoreItem {
   text: string
   /** unsaved buffer content recovered from autosave; apply over `text` and mark dirty */
   autosaveText: string | null
+  /** the tab to select after all items are added; at most one item is marked */
+  active: boolean
 }
 
 /** where a syntax/theme comes from: bundled read-only, bundled with a user override, or user-created */

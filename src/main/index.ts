@@ -68,7 +68,10 @@ if (!process.env.COT_TEST_USER_DATA && !app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     registerWindowHandlers()
     registerSettingsHandlers()
-    registerDocumentHandlers()
+    // files double-clicked in Explorer arrive on our own argv at cold start;
+    // they join the session-restore list so the requested file — not the
+    // restored session's last tab — ends up frontmost
+    registerDocumentHandlers(filePathsFromArgv(process.argv, process.cwd()))
     registerEncodingHandlers()
     registerSyntaxHandlers()
     registerReplacementHandlers()
@@ -78,14 +81,7 @@ if (!process.env.COT_TEST_USER_DATA && !app.requestSingleInstanceLock()) {
     registerScriptHandlers()
     cliServer.start()
 
-    const win = windowManager.createDocumentWindow()
-    // files double-clicked in Explorer arrive on our own argv at cold start
-    const coldStartFiles = filePathsFromArgv(process.argv, process.cwd())
-    if (coldStartFiles.length > 0) {
-      win.webContents.once('did-finish-load', () => {
-        void openFilesInWindow(win, coldStartFiles)
-      })
-    }
+    windowManager.createDocumentWindow()
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) windowManager.createDocumentWindow()

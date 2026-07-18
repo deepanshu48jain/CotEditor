@@ -67,13 +67,21 @@ async function openGuarded(win: BrowserWindow, path: string): Promise<DocumentOp
   }
 }
 
+/** frontmost document tab as last reported by the renderer (Invoke.docSetActive) */
+let activeDocId: string | null = null
+
 /** mirror the open saved documents into the session file (relaunch restore) */
 function syncSession(): void {
   sessionStore.setFilePaths(documentStore.openFilePaths())
+  // derive the path at sync time so Save As of an untitled active doc updates it
+  sessionStore.setActiveFilePath(activeDocId ? (documentStore.metaFor(activeDocId)?.path ?? null) : null)
 }
 
 /** the launch restore runs once, for the first window that asks */
 let sessionRestoreConsumed = false
+
+/** files from the launch command line, folded into the session restore list */
+let coldStartFiles: string[] = []
 
 /** build the launch restore list: session file paths + autosaved dirty buffers */
 async function pendingRestores(windowId: number): Promise<SessionRestoreItem[]> {
@@ -87,24 +95,40 @@ async function pendingRestores(windowId: number): Promise<SessionRestoreItem[]> 
 
   const keepsWindows = settingsService.get('quitAlwaysKeepsWindows')
   const sessionPaths = keepsWindows ? sessionStore.load().filePaths : []
-  // files with an autosaved buffer restore even without the session setting
-  const restorePaths = new Set(sessionPaths.map((p) => p.toLowerCase()))
-  for (const key of byPath.keys()) restorePaths.add(key)
   const orderedPaths = [
     ...sessionPaths,
+    // files with an autosaved buffer restore even without the session setting
     ...[...byPath.values()]
       .map(({ entry }) => entry.path!)
       .filter((p) => !sessionPaths.some((s) => s.toLowerCase() === p.toLowerCase())),
   ]
 
+  // command-line files join the restore list (appended last, so they end up as
+  // the rightmost tabs); the last one is the tab the user asked to see
+  const argvLower = new Set(coldStartFiles.map((p) => p.toLowerCase()))
+  orderedPaths.push(
+    ...coldStartFiles.filter((p) => !orderedPaths.some((s) => s.toLowerCase() === p.toLowerCase())),
+  )
+  const lastArgv = coldStartFiles[coldStartFiles.length - 1]?.toLowerCase()
+  // read before syncSession() below overwrites it with the restored state
+  const activePath = lastArgv ?? sessionStore.load().activeFilePath?.toLowerCase()
+  coldStartFiles = []
+
   for (const path of orderedPaths) {
     try {
-      const result = await documentStore.openPath(windowId, path)
+      // explicitly opened files bypass the too-large/binary guards, as they
+      // always did on the direct cold-start path
+      const result = await documentStore.openPath(
+        windowId,
+        path,
+        argvLower.has(path.toLowerCase()) ? { force: true } : undefined,
+      )
       const autosave = byPath.get(path.toLowerCase())
       items.push({
         meta: result.meta,
         text: result.text,
         autosaveText: autosave ? autosave.entry.text : null,
+        active: path.toLowerCase() === activePath,
       })
       if (autosave) autosaveService.clear(autosave.docId)
     } catch {
@@ -116,7 +140,7 @@ async function pendingRestores(windowId: number): Promise<SessionRestoreItem[]> 
   for (const { docId, entry } of autosaves) {
     if (entry.path !== null) continue
     const meta = documentStore.newUntitled(windowId)
-    items.push({ meta, text: '', autosaveText: entry.text })
+    items.push({ meta, text: '', autosaveText: entry.text, active: false })
     autosaveService.clear(docId)
   }
 
@@ -124,7 +148,8 @@ async function pendingRestores(windowId: number): Promise<SessionRestoreItem[]> 
   return items
 }
 
-export function registerDocumentHandlers(): void {
+export function registerDocumentHandlers(argvFiles: string[] = []): void {
+  coldStartFiles = argvFiles
   ipcMain.handle(Invoke.docNew, (event) => {
     const win = senderWindow(event)
     return win ? documentStore.newUntitled(win.id) : null
@@ -199,6 +224,11 @@ export function registerDocumentHandlers(): void {
   ipcMain.handle(Invoke.docSetDirty, (_event, payload) => {
     const { docId, dirty } = payload as { docId: string; dirty: boolean }
     documentStore.setDirty(docId, dirty)
+  })
+
+  ipcMain.handle(Invoke.docSetActive, (_event, payload) => {
+    activeDocId = (payload as { docId: string | null }).docId
+    syncSession()
   })
 
   ipcMain.handle(Invoke.docSetLineEnding, (_event, payload) => {

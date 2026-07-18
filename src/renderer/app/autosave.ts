@@ -59,11 +59,18 @@ export async function autosaveAllDirty(): Promise<void> {
 export async function restoreSessionDocuments(): Promise<boolean> {
   const items = (await cotInvoke(Invoke.sessionPending)) as SessionRestoreItem[]
   for (const item of items) {
-    useDocStore.getState().addDocument(item.meta, item.text)
+    // restore never steals the active tab: add in the background, select once below
+    useDocStore.getState().addDocument(item.meta, item.text, { activate: false })
     if (item.autosaveText !== null && item.autosaveText !== item.text) {
       // an edit (not markSaved) so the restored buffer reads as unsaved work
       getSession(item.meta.docId)?.replaceAll(item.autosaveText)
     }
+  }
+  // an explicitly opened document (CLI/second-instance push landing mid-startup)
+  // outranks the session's remembered tab; without one, select the marked item
+  const store = useDocStore.getState()
+  if (store.activeDocId === null && items.length > 0) {
+    store.setActive((items.find((item) => item.active) ?? items[items.length - 1]!).meta.docId)
   }
   return items.length > 0
 }

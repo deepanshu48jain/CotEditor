@@ -15,11 +15,13 @@ export interface SessionData {
   bounds: Rectangle | null
   /** absolute paths of the saved documents that were open, in tab order */
   filePaths: string[]
+  /** absolute path of the frontmost document tab; null when untitled or unknown */
+  activeFilePath: string | null
   /** the folder browsed in the sidebar, if one was open (upstream restores folder windows) */
   folderRoot: string | null
 }
 
-const EMPTY: SessionData = { bounds: null, filePaths: [], folderRoot: null }
+const EMPTY: SessionData = { bounds: null, filePaths: [], activeFilePath: null, folderRoot: null }
 
 class SessionStore {
   private cached: SessionData | null = null
@@ -40,6 +42,7 @@ class SessionStore {
           filePaths: Array.isArray(raw.filePaths)
             ? raw.filePaths.filter((p): p is string => typeof p === 'string')
             : [],
+          activeFilePath: typeof raw.activeFilePath === 'string' ? raw.activeFilePath : null,
           folderRoot: typeof raw.folderRoot === 'string' ? raw.folderRoot : null,
         }
       }
@@ -64,6 +67,13 @@ class SessionStore {
       return
     }
     this.cached = { ...current, filePaths }
+    this.scheduleSave()
+  }
+
+  setActiveFilePath(activeFilePath: string | null): void {
+    const current = this.load()
+    if (current.activeFilePath === activeFilePath) return
+    this.cached = { ...current, activeFilePath }
     this.scheduleSave()
   }
 

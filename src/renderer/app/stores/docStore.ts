@@ -30,7 +30,7 @@ interface DocState {
   history: string[]
   historyIndex: number
 
-  addDocument: (meta: DocumentMeta, text: string) => void
+  addDocument: (meta: DocumentMeta, text: string, options?: { activate?: boolean }) => void
   updateMeta: (meta: DocumentMeta) => void
   setActive: (docId: string) => void
   markMetaDirty: (docId: string, dirty: boolean) => void
@@ -58,7 +58,7 @@ export const useDocStore = create<DocState>((set, get) => ({
   history: [],
   historyIndex: -1,
 
-  addDocument: (meta, text) => {
+  addDocument: (meta, text, options) => {
     const session = new DocumentSession(meta.docId, text, {
       onDirtyChanged: (dirty) => {
         set((s) => ({ contentDirty: { ...s.contentDirty, [meta.docId]: dirty } }))
@@ -66,13 +66,17 @@ export const useDocStore = create<DocState>((set, get) => ({
       },
     })
     sessions.set(meta.docId, session)
+    // activate: false (session restore) leaves the active tab and the
+    // back/forward history untouched — history only records visited tabs
+    const activate = options?.activate ?? true
     set((s) => ({
       docIds: [...s.docIds, meta.docId],
       metas: { ...s.metas, [meta.docId]: meta },
       metaDirty: { ...s.metaDirty, [meta.docId]: false },
       contentDirty: { ...s.contentDirty, [meta.docId]: false },
-      activeDocId: meta.docId,
-      ...pushHistory(s.history, s.historyIndex, meta.docId),
+      ...(activate
+        ? { activeDocId: meta.docId, ...pushHistory(s.history, s.historyIndex, meta.docId) }
+        : {}),
     }))
   },
 

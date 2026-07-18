@@ -235,6 +235,13 @@ export function registerDocumentCommands(): () => void {
   refreshRecents()
   const recentsTimer = window.setInterval(refreshRecents, 5000)
 
+  // mirror the frontmost tab to main so the session can restore it next launch
+  const unsubActive = useDocStore.subscribe((state, prev) => {
+    if (state.activeDocId !== prev.activeDocId) {
+      void cotInvoke(Invoke.docSetActive, { docId: state.activeDocId })
+    }
+  })
+
   const unsubMeta = bridge.on(Push.docMetaChanged, (payload) => {
     useDocStore.getState().updateMeta(payload as DocumentMeta)
   })
@@ -253,6 +260,7 @@ export function registerDocumentCommands(): () => void {
     window.clearInterval(recentsTimer)
     window.removeEventListener('keydown', onKeyChange, true)
     window.removeEventListener('keyup', onKeyChange, true)
+    unsubActive()
     unsubMeta()
     unsubOpen()
     unsubClose()
