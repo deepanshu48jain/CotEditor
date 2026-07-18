@@ -254,12 +254,7 @@ export function AppShell() {
   const metaDirty = useDocStore((s) => s.metaDirty)
   const activeDocId = useDocStore((s) => s.activeDocId)
   const setActive = useDocStore((s) => s.setActive)
-  const history = useDocStore((s) => s.history)
-  const historyIndex = useDocStore((s) => s.historyIndex)
   const [quickActionsOpen, setQuickActionsOpen] = useState(false)
-
-  const canGoBack = history.slice(0, historyIndex).some((id) => metas[id] !== undefined)
-  const canGoForward = history.slice(historyIndex + 1).some((id) => metas[id] !== undefined)
 
   useEffect(() => {
     initSettingsStore()
@@ -343,42 +338,6 @@ export function AppShell() {
             <Toolbar
               title={activeMeta?.displayName ?? 'Untitled'}
               subtitle={activeMeta?.path ?? undefined}
-              leading={
-                <>
-                  <ToolbarIconButton
-                    title="Back"
-                    disabled={!canGoBack}
-                    onClick={() => useDocStore.getState().goBack()}
-                  >
-                    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
-                      <path
-                        d="M10 3L5 8l5 5"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        fill="none"
-                      />
-                    </svg>
-                  </ToolbarIconButton>
-                  <ToolbarIconButton
-                    title="Forward"
-                    disabled={!canGoForward}
-                    onClick={() => useDocStore.getState().goForward()}
-                  >
-                    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
-                      <path
-                        d="M6 3l5 5-5 5"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        fill="none"
-                      />
-                    </svg>
-                  </ToolbarIconButton>
-                </>
-              }
               trailing={
                 <>
                   <ToolbarPopupButton
