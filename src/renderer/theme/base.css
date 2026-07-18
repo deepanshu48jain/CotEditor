@@ -43,6 +43,15 @@ body {
   cursor: default;
 }
 
+/* Native <select> popups derive their sheet from the select's computed style;
+   the theme's translucent field background composites over the popup's white
+   backdrop and washes out, leaving dark-appearance text unreadable. Options
+   need opaque colors of their own (the closed control is unaffected). */
+select option {
+  background-color: var(--control-bg, #ffffff);
+  color: var(--chrome-fg, #272727);
+}
+
 /* Rounded, shadowed window body imitating a macOS window on a transparent frameless BrowserWindow */
 .window-chrome {
   height: 100%;
