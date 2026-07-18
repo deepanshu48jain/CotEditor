@@ -44,7 +44,7 @@ export const Invoke = {
   /** system beep (Swift: NSSound.beep) */
   appBeep: 'app:beep',
   appPrint: 'app:print',
-  /** print a renderer-built static print document ({ html, printBackground } -> boolean) */
+  /** print a renderer-built static print document ({ html } -> boolean; backgrounds via print-color-adjust CSS) */
   appPrintHtml: 'app:print-html',
   appPageSetup: 'app:page-setup',
   clipboardReadText: 'clipboard:read-text',

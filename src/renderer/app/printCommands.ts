@@ -97,7 +97,7 @@ async function printActiveDocument(): Promise<void> {
     spans: collectSpans(),
   })
 
-  await cotInvoke(Invoke.appPrintHtml, { html, printBackground: getSetting('printBackground') })
+  await cotInvoke(Invoke.appPrintHtml, { html })
 }
 
 export function registerPrintCommands(): () => void {
