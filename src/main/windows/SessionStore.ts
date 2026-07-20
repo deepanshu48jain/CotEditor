@@ -10,18 +10,71 @@ import { dirname, join } from 'node:path'
  * is gated by the `quitAlwaysKeepsWindows` setting at launch.
  */
 
+/** One document window's restorable state (upstream reopens each window). */
+export interface WindowSession {
+  /** the folder browsed in this window, if it is a folder window; else null */
+  folderRoot: string | null
+  /** absolute paths of the saved documents open in this window, in tab order */
+  filePaths: string[]
+  /** absolute path of this window's frontmost document; null when untitled/unknown */
+  activeFilePath: string | null
+}
+
 export interface SessionData {
   /** last document-window bounds */
   bounds: Rectangle | null
-  /** absolute paths of the saved documents that were open, in tab order */
-  filePaths: string[]
-  /** absolute path of the frontmost document tab; null when untitled or unknown */
-  activeFilePath: string | null
-  /** the folder browsed in the sidebar, if one was open (upstream restores folder windows) */
-  folderRoot: string | null
+  /** every document window that was open, restored individually on relaunch */
+  windows: WindowSession[]
 }
 
-const EMPTY: SessionData = { bounds: null, filePaths: [], activeFilePath: null, folderRoot: null }
+const EMPTY: SessionData = { bounds: null, windows: [] }
+
+interface LegacySessionData {
+  filePaths?: unknown
+  activeFilePath?: unknown
+  folderRoot?: unknown
+}
+
+/** Read the pre-per-window session shape into a single window, for a smooth upgrade. */
+function migrateLegacy(raw: LegacySessionData): WindowSession[] {
+  const filePaths = Array.isArray(raw.filePaths)
+    ? raw.filePaths.filter((p): p is string => typeof p === 'string')
+    : []
+  const folderRoot = typeof raw.folderRoot === 'string' ? raw.folderRoot : null
+  if (filePaths.length === 0 && folderRoot === null) return []
+  return [
+    {
+      folderRoot,
+      filePaths,
+      activeFilePath: typeof raw.activeFilePath === 'string' ? raw.activeFilePath : null,
+    },
+  ]
+}
+
+function sameWindows(a: WindowSession[], b: WindowSession[]): boolean {
+  if (a.length !== b.length) return false
+  return a.every((wa, i) => {
+    const wb = b[i]!
+    return (
+      wa.folderRoot === wb.folderRoot &&
+      wa.activeFilePath === wb.activeFilePath &&
+      wa.filePaths.length === wb.filePaths.length &&
+      wa.filePaths.every((p, j) => p === wb.filePaths[j])
+    )
+  })
+}
+
+function parseWindow(raw: unknown): WindowSession | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const w = raw as Record<string, unknown>
+  return {
+    folderRoot: typeof w.folderRoot === 'string' ? w.folderRoot : null,
+    filePaths: Array.isArray(w.filePaths)
+      ? w.filePaths.filter((p): p is string => typeof p === 'string')
+      : [],
+    activeFilePath: typeof w.activeFilePath === 'string' ? w.activeFilePath : null,
+  }
+}
 
 class SessionStore {
   private cached: SessionData | null = null
@@ -36,15 +89,12 @@ class SessionStore {
     let data = EMPTY
     try {
       if (existsSync(this.file)) {
-        const raw = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<SessionData>
-        data = {
-          bounds: raw.bounds ?? null,
-          filePaths: Array.isArray(raw.filePaths)
-            ? raw.filePaths.filter((p): p is string => typeof p === 'string')
-            : [],
-          activeFilePath: typeof raw.activeFilePath === 'string' ? raw.activeFilePath : null,
-          folderRoot: typeof raw.folderRoot === 'string' ? raw.folderRoot : null,
-        }
+        const raw = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<SessionData> &
+          LegacySessionData
+        const windows = Array.isArray(raw.windows)
+          ? raw.windows.map(parseWindow).filter((w): w is WindowSession => w !== null)
+          : migrateLegacy(raw)
+        data = { bounds: raw.bounds ?? null, windows }
       }
     } catch {
       data = EMPTY
@@ -58,29 +108,10 @@ class SessionStore {
     this.scheduleSave()
   }
 
-  setFilePaths(filePaths: string[]): void {
+  setWindows(windows: WindowSession[]): void {
     const current = this.load()
-    if (
-      current.filePaths.length === filePaths.length &&
-      current.filePaths.every((path, i) => path === filePaths[i])
-    ) {
-      return
-    }
-    this.cached = { ...current, filePaths }
-    this.scheduleSave()
-  }
-
-  setActiveFilePath(activeFilePath: string | null): void {
-    const current = this.load()
-    if (current.activeFilePath === activeFilePath) return
-    this.cached = { ...current, activeFilePath }
-    this.scheduleSave()
-  }
-
-  setFolderRoot(folderRoot: string | null): void {
-    const current = this.load()
-    if (current.folderRoot === folderRoot) return
-    this.cached = { ...current, folderRoot }
+    if (sameWindows(current.windows, windows)) return
+    this.cached = { ...current, windows }
     this.scheduleSave()
   }
 

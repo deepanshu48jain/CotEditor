@@ -115,6 +115,11 @@ export function registerWindowHandlers(): void {
     windowManager.createDocumentWindow()
   })
 
+  ipcMain.handle(Invoke.winPendingOpenPaths, (event): string[] => {
+    const win = senderWindow(event)
+    return win ? windowManager.takePendingOpenPaths(win.id) : []
+  })
+
   ipcMain.handle(Invoke.winList, (event): WindowListItem[] => {
     const current = senderWindow(event)
     return windowManager.getDocumentWindows().map((win) => ({

@@ -17,6 +17,8 @@ class WindowManager {
   private readonly closeApproved = new Set<number>()
   /** windowId -> folder root the window should open on boot (folder windows) */
   private readonly pendingFolderRoots = new Map<number, string>()
+  /** windowId -> files a freshly created window should open on boot */
+  private readonly pendingOpenPaths = new Map<number, string[]>()
   private lastFocused: BrowserWindow | null = null
   private settingsWindow: BrowserWindow | null = null
   private quitting = false
@@ -52,6 +54,25 @@ class WindowManager {
     const root = this.pendingFolderRoots.get(windowId) ?? null
     this.pendingFolderRoots.delete(windowId)
     return root
+  }
+
+  /**
+   * Open files in a fresh document window (upstream: File > Open always spawns a
+   * standalone window). Used from a folder window so unrelated files never join
+   * the folder window's tabs. The renderer pulls the paths via
+   * `win:pending-open-paths` once its listeners are ready.
+   */
+  createDocumentWindowWithFiles(paths: string[]): BrowserWindow {
+    const win = this.createDocumentWindow()
+    this.pendingOpenPaths.set(win.id, paths)
+    return win
+  }
+
+  /** the files this window was created to open, consumed once on boot */
+  takePendingOpenPaths(windowId: number): string[] {
+    const paths = this.pendingOpenPaths.get(windowId) ?? []
+    this.pendingOpenPaths.delete(windowId)
+    return paths
   }
 
   constructor() {
@@ -143,6 +164,7 @@ class WindowManager {
       this.records.delete(id)
       this.closeApproved.delete(id)
       this.pendingFolderRoots.delete(id)
+      this.pendingOpenPaths.delete(id)
       if (this.lastFocused === win) this.lastFocused = null
     })
 

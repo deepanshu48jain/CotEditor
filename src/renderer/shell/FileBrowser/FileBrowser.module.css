@@ -90,6 +90,26 @@
   opacity: 0.55;
 }
 
+/* the folder child currently shown in the editor (folder windows have no tabs,
+   so the sidebar is the current-file indicator) */
+.rowActive .name {
+  font-weight: 600;
+}
+
+/* an open folder child with unsaved changes, kept alive though tab-less */
+.dirtyDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: var(--chrome-fg-secondary, rgba(60, 60, 60, 0.7));
+}
+
+.rowSelected .dirtyDot {
+  background: rgba(255, 255, 255, 0.9);
+}
+
 .disclosure {
   flex: none;
   width: 14px;

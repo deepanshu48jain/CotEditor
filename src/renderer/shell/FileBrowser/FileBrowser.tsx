@@ -10,6 +10,7 @@ import {
   visibleRows,
   type FileBrowserRow,
 } from '@renderer/app/stores/fileBrowserStore'
+import { useDocStore } from '@renderer/app/stores/docStore'
 import { closeDocument, openPath } from '@renderer/app/documentCommands'
 import { FolderFind } from './FolderFind'
 import styles from './FileBrowser.module.css'
@@ -29,6 +30,11 @@ const IMAGE_EXTENSIONS = new Set([
 function isImagePath(path: string): boolean {
   const dot = path.lastIndexOf('.')
   return dot >= 0 && IMAGE_EXTENSIONS.has(path.slice(dot).toLowerCase())
+}
+
+/** case-insensitive Windows path key for matching tree rows to open documents */
+function pathKey(path: string): string {
+  return path.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
 }
 
 async function runFileOp(request: FolderFileOpRequest): Promise<string | null> {
@@ -51,6 +57,25 @@ export function FileBrowser() {
   const rows = useMemo(() => visibleRows(store), [store])
   const { openMenu } = useMenuHost()
   const treeRef = useRef<HTMLDivElement>(null)
+
+  // A folder window shows one child at a time and has no tab bar, so the
+  // sidebar marks the current file (bold) and open-but-unsaved children (a dot).
+  const activeKey = useDocStore((s) => {
+    const path = s.activeDocId ? (s.metas[s.activeDocId]?.path ?? null) : null
+    return path ? pathKey(path) : null
+  })
+  const dirtyKeyList = useDocStore((s) => {
+    const keys: string[] = []
+    for (const id of s.docIds) {
+      const path = s.metas[id]?.path
+      if (path && ((s.contentDirty[id] ?? false) || (s.metaDirty[id] ?? false))) keys.push(pathKey(path))
+    }
+    return keys.sort().join('\n') // primitive result keeps selector equality stable
+  })
+  const dirtyKeys = useMemo(
+    () => new Set(dirtyKeyList ? dirtyKeyList.split('\n') : []),
+    [dirtyKeyList],
+  )
 
   const openEntry = useCallback((row: FileBrowserRow) => {
     const target = row.entry.isAlias && row.entry.aliasTarget ? row.entry.aliasTarget : row.entry.path
@@ -296,16 +321,21 @@ export function FileBrowser() {
                 {store.filter ? 'No matches' : 'Empty folder'}
               </p>
             ) : (
-              rows.map((row) => (
-                <TreeRow
-                  key={row.entry.path}
-                  row={row}
-                  selected={row.entry.path === store.selectedPath}
-                  renaming={row.entry.path === store.renamingPath}
-                  onOpen={openEntry}
-                  onContextMenu={onRowContextMenu}
-                />
-              ))
+              rows.map((row) => {
+                const key = row.entry.kind === 'file' ? pathKey(row.entry.path) : null
+                return (
+                  <TreeRow
+                    key={row.entry.path}
+                    row={row}
+                    selected={row.entry.path === store.selectedPath}
+                    renaming={row.entry.path === store.renamingPath}
+                    active={key !== null && key === activeKey}
+                    dirty={key !== null && dirtyKeys.has(key)}
+                    onOpen={openEntry}
+                    onContextMenu={onRowContextMenu}
+                  />
+                )
+              })
             )}
           </div>
           <div className={styles.filterWrap}>
@@ -329,14 +359,17 @@ interface TreeRowProps {
   row: FileBrowserRow
   selected: boolean
   renaming: boolean
+  active: boolean
+  dirty: boolean
   onOpen: (row: FileBrowserRow) => void
   onContextMenu: (event: MouseEvent, row: FileBrowserRow) => void
 }
 
-function TreeRow({ row, selected, renaming, onOpen, onContextMenu }: TreeRowProps) {
+function TreeRow({ row, selected, renaming, active, dirty, onOpen, onContextMenu }: TreeRowProps) {
   const { entry, depth, dirPath, expanded } = row
   const classes = [styles.row]
   if (selected) classes.push(styles.rowSelected)
+  if (active) classes.push(styles.rowActive)
   if (entry.hidden) classes.push(styles.rowHidden)
 
   return (
@@ -383,6 +416,7 @@ function TreeRow({ row, selected, renaming, onOpen, onContextMenu }: TreeRowProp
           ↗
         </span>
       ) : null}
+      {dirty ? <span className={styles.dirtyDot} title="Unsaved changes" aria-label="Unsaved changes" /> : null}
     </div>
   )
 }

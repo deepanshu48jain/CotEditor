@@ -5,7 +5,11 @@ import { Push } from '@shared/ipc/channels'
 import { windowManager } from './windows/WindowManager'
 import { registerWindowHandlers } from './ipc/windowHandlers'
 import { registerSettingsHandlers } from './ipc/settingsHandlers'
-import { registerDocumentHandlers } from './ipc/documentHandlers'
+import {
+  registerDocumentHandlers,
+  planSessionRestore,
+  registerWindowRestore,
+} from './ipc/documentHandlers'
 import { registerEncodingHandlers } from './ipc/encodingHandlers'
 import { registerSyntaxHandlers } from './ipc/syntaxHandlers'
 import { registerReplacementHandlers } from './ipc/replacementHandlers'
@@ -14,7 +18,6 @@ import { registerUcdHandlers } from './ipc/ucdHandlers'
 import { registerPrintHandlers } from './ipc/printHandlers'
 import { registerScriptHandlers } from './ipc/scriptHandlers'
 import { sessionStore } from './windows/SessionStore'
-import { settingsService } from './userdata/SettingsService'
 import { DocumentAlreadyOpenError, documentStore } from './documents/DocumentStore'
 import { cliServer } from './cli/CliServer'
 
@@ -24,14 +27,6 @@ app.commandLine.appendSwitch('disable-gpu')
 // e2e tests point userData at a throwaway dir so they never touch the real profile
 if (process.env.COT_TEST_USER_DATA) {
   app.setPath('userData', process.env.COT_TEST_USER_DATA)
-}
-
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory()
-  } catch {
-    return false
-  }
 }
 
 /** file paths from a command line (cold start or second instance) */
@@ -93,15 +88,20 @@ if (!process.env.COT_TEST_USER_DATA && !app.requestSingleInstanceLock()) {
     registerScriptHandlers()
     cliServer.start()
 
-    // Restore the last session's folder as its own window (upstream opens each
-    // folder as a DirectoryDocument window). Session-document restore is
-    // once-only, so the first window to boot receives the restored tabs — the
-    // folder window when there is one, otherwise a plain document window.
-    const keepsWindows = settingsService.get('quitAlwaysKeepsWindows')
-    const savedRoot = keepsWindows ? sessionStore.load().folderRoot : null
-    const folderRoot = savedRoot !== null && isDirectory(savedRoot) ? savedRoot : null
-    if (folderRoot) windowManager.createFolderWindow(folderRoot)
-    else windowManager.createDocumentWindow()
+    // Restore each window from the last session (upstream reopens every window):
+    // folder windows and plain document windows alike, each pulling its own docs
+    // via sessionPending once its listeners are ready.
+    const specs = planSessionRestore()
+    if (specs.length === 0) {
+      windowManager.createDocumentWindow()
+    } else {
+      for (const spec of specs) {
+        const win = spec.folderRoot
+          ? windowManager.createFolderWindow(spec.folderRoot)
+          : windowManager.createDocumentWindow()
+        registerWindowRestore(win.id, spec)
+      }
+    }
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) windowManager.createDocumentWindow()

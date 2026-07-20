@@ -11,9 +11,11 @@ import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
  * pending root once, and the sidebar opens through the same `folder:opened`
  * push as a fresh open. Plain document windows get null and do nothing.
  */
-export async function restoreFolderSession(): Promise<void> {
+export async function restoreFolderSession(): Promise<boolean> {
   const root = (await cotInvoke(Invoke.folderSessionRoot)) as string | null
-  if (root !== null) await cotInvoke(Invoke.folderOpenPath, { path: root })
+  if (root === null) return false
+  await cotInvoke(Invoke.folderOpenPath, { path: root })
+  return true
 }
 
 /**
@@ -31,8 +33,9 @@ export function registerFileBrowserCommands(): () => void {
   const store = () => useFileBrowserStore.getState()
 
   const disposeCommands = registerCommands({
-    // Open Folder always opens the folder in its own window (upstream opens a
-    // DirectoryDocument window); closing that window closes the folder.
+    // Open Folder opens the folder in its own window (upstream opens a
+    // DirectoryDocument window, leaving any existing window untouched); closing
+    // that window closes the folder.
     [Cmd.file.openFolder]: {
       run: () =>
         void cotInvoke(Invoke.folderChooseDialog).then((path) => {
@@ -71,7 +74,7 @@ export function registerFileBrowserCommands(): () => void {
     },
   })
 
-  // a folder opened for this window (dialog, second instance, drag onto app)
+  // the folder this window was created to browse, pushed once when it opens on boot
   const unsubOpened = bridge.on(Push.folderOpened, (payload) => {
     void store().openFolder(payload as FolderOpenResult)
   })

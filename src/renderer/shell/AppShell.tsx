@@ -21,8 +21,10 @@ import {
   closeDocument,
   folderHistoryBack,
   folderHistoryForward,
+  newDocumentInProperWindow,
   newUntitledDocument,
   registerDocumentCommands,
+  restorePendingOpenFiles,
 } from '@renderer/app/documentCommands'
 import { canGoBack, canGoForward, useFolderHistory } from '@renderer/app/stores/folderHistoryStore'
 import { registerSyntaxThemeCommands } from '@renderer/app/syntaxThemeCommands'
@@ -291,10 +293,21 @@ export function AppShell() {
     ]
     const disposeKeymap = installKeymap()
     // restore the previous session (files + autosaved buffers + the browsed
-    // folder); fall back to a fresh untitled document when nothing restores
-    void restoreSessionDocuments().then((restored) => {
-      if (!restored && useDocStore.getState().docIds.length === 0) void newUntitledDocument()
-      void restoreFolderSession()
+    // folder), or open the files this window was created for (File > Open from a
+    // folder window); fall back to a fresh untitled document when nothing does.
+    void restoreSessionDocuments().then(async (restored) => {
+      const openedPending = await restorePendingOpenFiles()
+      // A folder window opens to an empty editor (macOS DirectoryDocument shows
+      // no document until one is picked), so it must not get an untitled scratch.
+      const openedFolder = await restoreFolderSession()
+      if (
+        !restored &&
+        !openedPending &&
+        !openedFolder &&
+        useDocStore.getState().docIds.length === 0
+      ) {
+        void newUntitledDocument()
+      }
       maybeShowWhatsNew()
     })
     const openQuickActions = () => setQuickActionsOpen(true)
@@ -439,7 +452,9 @@ export function AppShell() {
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row' }}>
           <FileBrowser />
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-            {showTabBar || docIds.length > 1 ? (
+            {/* A folder window shows one child at a time and is navigated from the
+                sidebar, matching macOS DirectoryDocument — so it has no tab bar. */}
+            {folderRoot === null && (showTabBar || docIds.length > 1) ? (
               <TabBar
                 tabs={tabs}
                 onSelect={(id) => {
@@ -447,7 +462,7 @@ export function AppShell() {
                   setActive(id)
                 }}
                 onClose={(id) => void closeDocument(id)}
-                onNewTab={() => void newUntitledDocument()}
+                onNewTab={() => newDocumentInProperWindow()}
               />
             ) : null}
             <DocumentArea />

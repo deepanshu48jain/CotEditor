@@ -1,5 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
+import { statSync } from 'node:fs'
 import { basename } from 'node:path'
 import { Invoke } from '@shared/ipc/channels'
 import type { EncodingLossyCheckRequest } from '@shared/ipc/channels'
@@ -16,10 +17,11 @@ import {
   type OpenOptions,
 } from '../documents/DocumentStore'
 import { folderSessions } from '../documents/FolderService'
+import { windowManager } from '../windows/WindowManager'
 import { recentFiles } from '../documents/RecentFiles'
 import { autosaveService, type AutosaveEntry } from '../documents/AutosaveService'
 import { cliServer } from '../cli/CliServer'
-import { sessionStore } from '../windows/SessionStore'
+import { sessionStore, type WindowSession } from '../windows/SessionStore'
 import { settingsService } from '../userdata/SettingsService'
 import type { SessionRestoreItem } from '@shared/ipc/channels'
 
@@ -92,24 +94,94 @@ async function openGuarded(
   }
 }
 
-/** frontmost document tab as last reported by the renderer (Invoke.docSetActive) */
-let activeDocId: string | null = null
+/** each window's frontmost document, as last reported via Invoke.docSetActive */
+const activeByWindow = new Map<number, string | null>()
 
-/** mirror the open saved documents into the session file (relaunch restore) */
-function syncSession(): void {
-  sessionStore.setFilePaths(documentStore.openFilePaths())
-  // derive the path at sync time so Save As of an untitled active doc updates it
-  sessionStore.setActiveFilePath(activeDocId ? (documentStore.metaFor(activeDocId)?.path ?? null) : null)
+/** the folder + saved files a window should reopen on boot (per-window restore) */
+interface WindowRestoreSpec {
+  folderRoot: string | null
+  paths: string[]
+  activePath: string | null
+  /** receives command-line files and autosaved buffers with no window of their own */
+  primary: boolean
 }
 
-/** the launch restore runs once, for the first window that asks */
-let sessionRestoreConsumed = false
+/** windowId -> what that restored window still needs to open (consumed once on boot) */
+const windowRestores = new Map<number, WindowRestoreSpec>()
 
-/** files from the launch command line, folded into the session restore list */
+/** every saved path across all restore specs, for spotting autosaves orphaned by a closed window */
+let plannedPaths = new Set<string>()
+
+/** files from the launch command line, folded into the primary window's restore */
 let coldStartFiles: string[] = []
 
-/** build the launch restore list: session file paths + autosaved dirty buffers */
-async function pendingRestores(windowId: number): Promise<SessionRestoreItem[]> {
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+/** Snapshot every live document window's restorable state (folder + saved files + active). */
+function buildWindowSessions(): WindowSession[] {
+  return windowManager
+    .getDocumentWindows()
+    .map((win): WindowSession => {
+      const activeDocId = activeByWindow.get(win.id) ?? null
+      return {
+        folderRoot: folderSessions.get(win.id)?.root ?? null,
+        filePaths: documentStore.openFilePathsForWindow(win.id),
+        activeFilePath: activeDocId ? (documentStore.metaFor(activeDocId)?.path ?? null) : null,
+      }
+    })
+    .filter((w) => w.folderRoot !== null || w.filePaths.length > 0)
+}
+
+/** Mirror the live windows into the session file (relaunch restore). */
+export function syncSession(): void {
+  sessionStore.setWindows(buildWindowSessions())
+}
+
+/**
+ * Plan the launch restore: one spec per saved window — folder windows and plain
+ * document windows alike — plus a primary window to host command-line files and
+ * autosaved buffers when no saved window can. Empty when nothing needs restoring.
+ */
+export function planSessionRestore(): WindowRestoreSpec[] {
+  const keepsWindows = settingsService.get('quitAlwaysKeepsWindows')
+  const saved = keepsWindows ? sessionStore.load().windows : []
+  const specs: WindowRestoreSpec[] = saved
+    .map((w) => ({
+      folderRoot: w.folderRoot !== null && isDirectory(w.folderRoot) ? w.folderRoot : null,
+      paths: [...w.filePaths],
+      activePath: w.activeFilePath,
+      primary: false,
+    }))
+    .filter((s) => s.folderRoot !== null || s.paths.length > 0)
+
+  plannedPaths = new Set(specs.flatMap((s) => s.paths.map((p) => p.toLowerCase())))
+
+  // command-line files and autosaved buffers need a window even without a session
+  const needsPrimary = coldStartFiles.length > 0 || autosaveService.pending().length > 0
+  if (needsPrimary) {
+    const plain = specs.find((s) => s.folderRoot === null)
+    if (plain) plain.primary = true
+    else specs.push({ folderRoot: null, paths: [], activePath: null, primary: true })
+  }
+  return specs
+}
+
+/** Attach a restore spec to a freshly created window; consumed by sessionPending. */
+export function registerWindowRestore(windowId: number, spec: WindowRestoreSpec): void {
+  windowRestores.set(windowId, spec)
+}
+
+/** One window's restore items: its saved files (+ primary extras) with autosave overlays. */
+async function buildRestoreItems(
+  windowId: number,
+  spec: WindowRestoreSpec,
+): Promise<SessionRestoreItem[]> {
   const items: SessionRestoreItem[] = []
   const autosaves = autosaveService.pending()
   const byPath = new Map(
@@ -118,31 +190,29 @@ async function pendingRestores(windowId: number): Promise<SessionRestoreItem[]> 
       .map(({ docId, entry }) => [entry.path!.toLowerCase(), { docId, entry }]),
   )
 
-  const keepsWindows = settingsService.get('quitAlwaysKeepsWindows')
-  const sessionPaths = keepsWindows ? sessionStore.load().filePaths : []
-  const orderedPaths = [
-    ...sessionPaths,
-    // files with an autosaved buffer restore even without the session setting
-    ...[...byPath.values()]
-      .map(({ entry }) => entry.path!)
-      .filter((p) => !sessionPaths.some((s) => s.toLowerCase() === p.toLowerCase())),
-  ]
+  const paths = [...spec.paths]
+  const argvLower = new Set<string>()
+  if (spec.primary) {
+    // command-line files (appended last so they are the rightmost/frontmost tabs)
+    for (const p of coldStartFiles) {
+      argvLower.add(p.toLowerCase())
+      if (!paths.some((s) => s.toLowerCase() === p.toLowerCase())) paths.push(p)
+    }
+    // autosaved files whose window is gone from the session restore into the primary
+    for (const { entry } of byPath.values()) {
+      const p = entry.path!
+      if (plannedPaths.has(p.toLowerCase())) continue
+      if (!paths.some((s) => s.toLowerCase() === p.toLowerCase())) paths.push(p)
+    }
+  }
 
-  // command-line files join the restore list (appended last, so they end up as
-  // the rightmost tabs); the last one is the tab the user asked to see
-  const argvLower = new Set(coldStartFiles.map((p) => p.toLowerCase()))
-  orderedPaths.push(
-    ...coldStartFiles.filter((p) => !orderedPaths.some((s) => s.toLowerCase() === p.toLowerCase())),
-  )
-  const lastArgv = coldStartFiles[coldStartFiles.length - 1]?.toLowerCase()
-  // read before syncSession() below overwrites it with the restored state
-  const activePath = lastArgv ?? sessionStore.load().activeFilePath?.toLowerCase()
-  coldStartFiles = []
+  const lastArgv = spec.primary ? coldStartFiles[coldStartFiles.length - 1]?.toLowerCase() : undefined
+  const activeLower = lastArgv ?? spec.activePath?.toLowerCase() ?? null
+  if (spec.primary) coldStartFiles = []
 
-  for (const path of orderedPaths) {
+  for (const path of paths) {
     try {
-      // explicitly opened files bypass the too-large/binary guards, as they
-      // always did on the direct cold-start path
+      // command-line files bypass the too-large/binary guards, as on cold start
       const result = await documentStore.openPath(
         windowId,
         path,
@@ -153,7 +223,7 @@ async function pendingRestores(windowId: number): Promise<SessionRestoreItem[]> 
         meta: result.meta,
         text: result.text,
         autosaveText: autosave ? autosave.entry.text : null,
-        active: path.toLowerCase() === activePath,
+        active: path.toLowerCase() === activeLower,
       })
       if (autosave) autosaveService.clear(autosave.docId)
     } catch {
@@ -161,20 +231,41 @@ async function pendingRestores(windowId: number): Promise<SessionRestoreItem[]> 
     }
   }
 
-  // untitled autosaves become fresh untitled documents carrying their text
-  for (const { docId, entry } of autosaves) {
-    if (entry.path !== null) continue
-    const meta = documentStore.newUntitled(windowId)
-    items.push({ meta, text: '', autosaveText: entry.text, active: false })
-    autosaveService.clear(docId)
+  // untitled autosaves become fresh untitled documents in the primary window
+  if (spec.primary) {
+    for (const { docId, entry } of autosaves) {
+      if (entry.path !== null) continue
+      const meta = documentStore.newUntitled(windowId)
+      items.push({ meta, text: '', autosaveText: entry.text, active: false })
+      autosaveService.clear(docId)
+    }
   }
 
+  // persist the just-restored state so a folder window's files survive a quit
+  // right after boot (regardless of whether the sidebar or the docs opened first)
   syncSession()
   return items
 }
 
 export function registerDocumentHandlers(argvFiles: string[] = []): void {
   coldStartFiles = argvFiles
+
+  // When a window closes, forget its documents so the session stops listing it.
+  // (Skipped while quitting: the cached session already reflects the windows open
+  // at quit, and tearing them down one by one must not shrink it.)
+  app.on('browser-window-created', (_event, win) => {
+    win.on('closed', () => {
+      documentStore.closeWindow(win.id)
+      activeByWindow.delete(win.id)
+      windowRestores.delete(win.id)
+      if (windowManager.isQuitting) return
+      const othersLive = BrowserWindow.getAllWindows().some(
+        (other) => other.id !== win.id && !other.isDestroyed(),
+      )
+      if (othersLive) syncSession()
+    })
+  })
+
   ipcMain.handle(Invoke.docNew, (event) => {
     const win = senderWindow(event)
     return win ? documentStore.newUntitled(win.id) : null
@@ -182,9 +273,11 @@ export function registerDocumentHandlers(argvFiles: string[] = []): void {
 
   ipcMain.handle(Invoke.sessionPending, async (event): Promise<SessionRestoreItem[]> => {
     const win = senderWindow(event)
-    if (!win || sessionRestoreConsumed) return []
-    sessionRestoreConsumed = true
-    return pendingRestores(win.id)
+    if (!win) return []
+    const spec = windowRestores.get(win.id)
+    if (!spec) return []
+    windowRestores.delete(win.id)
+    return buildRestoreItems(win.id, spec)
   })
 
   ipcMain.handle(Invoke.docAutosave, (_event, payload) => {
@@ -217,6 +310,27 @@ export function registerDocumentHandlers(argvFiles: string[] = []): void {
       if (result) results.push(result)
     }
     return results
+  })
+
+  // File > Open from a folder window: pick files, then open them in a fresh
+  // document window so the folder window stays dedicated to its folder
+  // (upstream's File > Open always spawns a standalone window).
+  ipcMain.handle(Invoke.docOpenDialogNewWindow, async (event): Promise<void> => {
+    const win = senderWindow(event)
+    if (!win) return
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      properties: ['openFile', 'multiSelections'],
+      filters: OPEN_FILTERS,
+    })
+    if (canceled || filePaths.length === 0) return
+    windowManager.createDocumentWindowWithFiles(filePaths)
+  })
+
+  ipcMain.handle(Invoke.docOpenNewWindow, (_event, payload): void => {
+    const { paths } = payload as { paths?: unknown }
+    const files = Array.isArray(paths) ? paths.filter((p): p is string => typeof p === 'string') : []
+    if (files.length === 0) return
+    windowManager.createDocumentWindowWithFiles(files)
   })
 
   ipcMain.handle(Invoke.docOpenPath, async (event, payload): Promise<DocumentOpenResult | null> => {
@@ -265,12 +379,14 @@ export function registerDocumentHandlers(argvFiles: string[] = []): void {
   })
 
   ipcMain.handle(Invoke.docSetActive, (event, payload): string[] => {
-    activeDocId = (payload as { docId: string | null }).docId
+    const docId = (payload as { docId: string | null }).docId
     const win = senderWindow(event)
-    const released = win ? documentStore.releaseCleanFolderDocuments(win.id, activeDocId) : []
-    for (const docId of released) {
-      autosaveService.clear(docId)
-      cliServer.notifyDocClosed(docId)
+    if (!win) return []
+    activeByWindow.set(win.id, docId)
+    const released = documentStore.releaseCleanFolderDocuments(win.id, docId)
+    for (const id of released) {
+      autosaveService.clear(id)
+      cliServer.notifyDocClosed(id)
     }
     syncSession()
     return released

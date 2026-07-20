@@ -24,11 +24,49 @@ export async function newUntitledDocument(): Promise<void> {
   useDocStore.getState().addDocument(meta, '')
 }
 
+/** true when this window browses a folder (upstream: a DirectoryDocument window) */
+function inFolderWindow(): boolean {
+  return useFileBrowserStore.getState().root !== null
+}
+
 async function openViaDialog(): Promise<void> {
+  // A folder window stays dedicated to its folder: File > Open there spawns a
+  // separate document window (upstream never routes File > Open into a folder).
+  if (inFolderWindow()) {
+    await cotInvoke(Invoke.docOpenDialogNewWindow)
+    return
+  }
   const results = (await cotInvoke(Invoke.docOpenDialog)) as DocumentOpenResult[]
   for (const result of results) {
     addOrActivateDocument(result)
   }
+}
+
+/** Open Recent / other file-open menu paths: in a folder window, open in a
+ * separate document window rather than as a tab beside the folder's children. */
+function openFileFromMenu(path: string): void {
+  if (inFolderWindow()) void cotInvoke(Invoke.docOpenNewWindow, { paths: [path] })
+  else void openPath(path)
+}
+
+/** New / New Tab: in a folder window an untitled document belongs in its own
+ * window (it is not a folder child), matching upstream's standalone New. */
+export function newDocumentInProperWindow(): void {
+  if (inFolderWindow()) void cotInvoke(Invoke.winNew)
+  else void newUntitledDocument()
+}
+
+/**
+ * Open the files a freshly created document window was asked to open (the
+ * new-window half of File > Open / Open Recent from a folder window). Pulled
+ * once on boot; returns whether any file was requested so the caller can skip
+ * the empty-untitled fallback.
+ */
+export async function restorePendingOpenFiles(): Promise<boolean> {
+  const paths = (await cotInvoke(Invoke.winPendingOpenPaths)) as string[]
+  if (!Array.isArray(paths) || paths.length === 0) return false
+  for (const path of paths) await openPath(path)
+  return true
 }
 
 function addOrActivateDocument(result: DocumentOpenResult): void {
@@ -172,8 +210,8 @@ export function registerDocumentCommands(): () => void {
   }).cot
 
   const disposeCommands = registerCommands({
-    [Cmd.file.new]: { run: () => void newUntitledDocument() },
-    [Cmd.file.newTab]: { run: () => void newUntitledDocument() },
+    [Cmd.file.new]: { run: () => newDocumentInProperWindow() },
+    [Cmd.file.newTab]: { run: () => newDocumentInProperWindow() },
     [Cmd.file.open]: { run: () => void openViaDialog() },
     [Cmd.file.save]: {
       run: () => {
@@ -250,7 +288,7 @@ export function registerDocumentCommands(): () => void {
         id: `recent:${path}`,
         title: path.split(/[\\/]/).pop() ?? path,
         enabled: true,
-        onSelect: () => void openPath(path),
+        onSelect: () => openFileFromMenu(path),
       }),
     ),
     ...(recentPathsCache.length > 0 ? [{ kind: 'separator' } as const] : []),

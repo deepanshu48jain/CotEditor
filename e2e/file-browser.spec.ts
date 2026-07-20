@@ -54,10 +54,32 @@ test('expanding a directory lazily loads its children; clicking a file opens it'
 
   await sidebar.getByRole('treeitem', { name: /readme\.txt/ }).click()
   await expect(window.locator('.cm-content').first()).toContainText('hello from the browser')
-  // Opening the same folder child focuses its existing document instead of
-  // creating another tab (CotEditor's NSDocumentController behavior).
+  // A folder window shows one child at a time (no tab bar); re-clicking the same
+  // child keeps its single document shown instead of opening a duplicate.
   await sidebar.getByRole('treeitem', { name: /readme\.txt/ }).click()
-  await expect(window.getByRole('tab', { name: /readme\.txt/ })).toHaveCount(1)
+  await expect(window.locator('.cm-content').first()).toContainText('hello from the browser')
+  await app.close()
+})
+
+test('a folder window shows one child at a time with no tab bar', async () => {
+  // upstream parity: a DirectoryDocument window swaps its single current child
+  // (navigated from the sidebar) rather than accumulating tabs.
+  const dir = makeFixtureFolder()
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  await window.locator('.cm-content').waitFor()
+  await openFolder(window, dir)
+
+  const sidebar = window.getByRole('complementary', { name: 'File Browser' })
+  await sidebar.getByRole('treeitem', { name: /readme\.txt/ }).click()
+  await expect(window.locator('.cm-content').first()).toContainText('hello from the browser')
+
+  // clicking another child swaps the editor in place; the previous clean child is
+  // released, and folder windows never show a tab bar for their children
+  await sidebar.getByRole('treeitem', { name: /notes\.md/ }).click()
+  await expect(window.locator('.cm-content').first()).toContainText('# notes')
+  await expect(window.locator('.cm-content').first()).not.toContainText('hello from the browser')
+  await expect(window.getByRole('tab', { name: /readme|notes/ })).toHaveCount(0)
   await app.close()
 })
 
@@ -70,7 +92,7 @@ test('renaming or trashing an open folder file keeps its document lifecycle sync
 
   const sidebar = window.getByRole('complementary', { name: 'File Browser' })
   await sidebar.getByRole('treeitem', { name: /readme\.txt/ }).click()
-  await expect(window.getByRole('tab', { name: /readme\.txt/ })).toHaveCount(1)
+  await expect(window.locator('.cm-content').first()).toContainText('hello from the browser')
 
   const run = (payload: unknown) =>
     window.evaluate(async (request) => {
@@ -83,10 +105,15 @@ test('renaming or trashing an open folder file keeps its document lifecycle sync
   expect((await run({ op: 'rename', path: original, newName: 'renamed.txt' })) as { ok: boolean }).toMatchObject({
     ok: true,
   })
-  await expect(window.getByRole('tab', { name: /renamed\.txt/ })).toHaveCount(1)
+  // no tab bar in a folder window, so the sidebar row and the still-shown content
+  // stand in for the open child's document following the rename
+  await expect(sidebar.getByRole('treeitem', { name: /renamed\.txt/ })).toBeVisible()
+  await expect(window.locator('.cm-content').first()).toContainText('hello from the browser')
 
   expect((await run({ op: 'trash', path: renamed })) as { ok: boolean }).toMatchObject({ ok: true })
-  await expect(window.getByRole('tab', { name: /renamed\.txt/ })).toHaveCount(0)
+  // trashing the open child closes its document: its content is no longer shown
+  await expect(sidebar.getByRole('treeitem', { name: /renamed\.txt/ })).toHaveCount(0)
+  await expect(window.locator('.cm-content').first()).not.toContainText('hello from the browser')
   await app.close()
 })
 
@@ -222,7 +249,7 @@ test('Open Folder opens a folder window; closing it closes the folder', async ()
     return cot.invoke('folder:new-window', { path: folderPath })
   }, dir)
   const folderWindow = await folderWindowPromise
-  await folderWindow.locator('.cm-content').waitFor()
+  // a fresh folder window opens to an empty editor (no untitled), so wait on the sidebar
   await expect(folderWindow.getByRole('complementary', { name: 'File Browser' })).toBeVisible({
     timeout: 10_000,
   })
@@ -238,6 +265,54 @@ test('Open Folder opens a folder window; closing it closes the folder', async ()
     .catch(() => {})
   await expect.poll(() => app.windows().length).toBe(1)
   await expect(docWindow.getByRole('complementary', { name: 'File Browser' })).toHaveCount(0)
+  await app.close()
+})
+
+test('File > Open from a folder window opens the file in a separate window', async () => {
+  // upstream parity: a folder window stays dedicated to its folder. File > Open
+  // there spawns a standalone document window instead of adding a tab beside the
+  // folder's children (upstream's File > Open never routes into a folder window).
+  const dir = makeFixtureFolder()
+  const outside = join(mkdtempSync(join(tmpdir(), 'cot-outside-')), 'loose.txt')
+  writeFileSync(outside, 'a loose standalone file\n', 'utf8')
+
+  const app = await launchApp()
+  const docWindow = await app.firstWindow()
+  await docWindow.locator('.cm-content').waitFor()
+
+  // open a folder in its own window
+  const folderWindowPromise = app.waitForEvent('window')
+  await docWindow.evaluate((folderPath) => {
+    const cot = (globalThis as unknown as { cot: { invoke: (c: string, p?: unknown) => Promise<unknown> } }).cot
+    return cot.invoke('folder:new-window', { path: folderPath })
+  }, dir)
+  const folderWindow = await folderWindowPromise
+  // a fresh folder window opens to an empty editor (no untitled), so wait on the sidebar
+  await expect(folderWindow.getByRole('complementary', { name: 'File Browser' })).toBeVisible({
+    timeout: 10_000,
+  })
+  expect(app.windows().length).toBe(2)
+
+  // File > Open from the folder window; the open panel returns a loose file
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [file] })) as never
+  }, outside)
+
+  const openedWindowPromise = app.waitForEvent('window')
+  await folderWindow.evaluate(() => {
+    const cot = (globalThis as unknown as { cot: { invoke: (c: string, p?: unknown) => Promise<unknown> } }).cot
+    return cot.invoke('doc:open-dialog-new-window')
+  })
+  const openedWindow = await openedWindowPromise
+
+  // the loose file opened in its own plain window, not inside the folder window
+  await expect(openedWindow.locator('.cm-content').first()).toContainText('a loose standalone file')
+  await expect(openedWindow.getByRole('complementary', { name: 'File Browser' })).toHaveCount(0)
+  expect(app.windows().length).toBe(3)
+  // the folder window is untouched: no loose tab, sidebar still present
+  await expect(folderWindow.getByRole('tab', { name: /loose\.txt/ })).toHaveCount(0)
+  await expect(folderWindow.getByRole('complementary', { name: 'File Browser' })).toBeVisible()
+
   await app.close()
 })
 
@@ -280,6 +355,86 @@ test('the folder session restores on relaunch', async () => {
   await expect(sidebar2).toBeVisible({ timeout: 10_000 })
   await expect(sidebar2.getByRole('treeitem', { name: /readme\.txt/ })).toBeVisible()
   await expect(window2.locator('.cm-content').first()).toContainText('hello from the browser')
+
+  await second.close()
+})
+
+test('a folder window and a document window each restore as their own window', async () => {
+  // #3: multi-window sessions no longer collapse — upstream reopens every window,
+  // so a folder window and a separate document window both come back individually.
+  const profile = mkdtempSync(join(tmpdir(), 'cot-multi-session-'))
+  const dir = makeFixtureFolder()
+  const loose = join(mkdtempSync(join(tmpdir(), 'cot-loose-')), 'loose.txt')
+  writeFileSync(loose, 'loose window content\n', 'utf8')
+
+  const invoke = (page: Page, channel: string, payload?: unknown) =>
+    page.evaluate(
+      ({ channel, payload }) => {
+        const cot = (globalThis as unknown as { cot: { invoke: (c: string, p?: unknown) => Promise<unknown> } }).cot
+        return cot.invoke(channel, payload)
+      },
+      { channel, payload },
+    )
+
+  const launchWithProfile = async () => {
+    const app = await _electron.launch({
+      args: [
+        '--disable-gpu',
+        '--disable-gpu-compositing',
+        '--in-process-gpu',
+        join(__dirname, '..', 'out', 'main', 'index.js'),
+      ],
+      env: { ...process.env, COT_TEST_USER_DATA: profile },
+    })
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = (async () => ({ response: 2, checkboxChecked: false })) as never
+    })
+    return app
+  }
+
+  const first = await launchWithProfile()
+  const docWindow = await first.firstWindow()
+  await docWindow.locator('.cm-content').waitFor()
+
+  // a folder window with a selected child
+  const folderPromise = first.waitForEvent('window')
+  await invoke(docWindow, 'folder:new-window', { path: dir })
+  const folderWindow = await folderPromise
+  await expect(folderWindow.getByRole('complementary', { name: 'File Browser' })).toBeVisible({
+    timeout: 10_000,
+  })
+  await folderWindow.getByRole('treeitem', { name: /readme\.txt/ }).click()
+  await expect(folderWindow.locator('.cm-content').first()).toContainText('hello from the browser')
+
+  // a separate plain document window holding a loose file
+  const loosePromise = first.waitForEvent('window')
+  await invoke(docWindow, 'doc:open-new-window', { paths: [loose] })
+  const looseWindow = await loosePromise
+  await expect(looseWindow.locator('.cm-content').first()).toContainText('loose window content')
+
+  await docWindow.waitForTimeout(1000) // session-file write debounce
+  await first.close()
+
+  // relaunch: two windows come back — the folder window and the document window
+  const second = await launchWithProfile()
+  await expect.poll(() => second.windows().length, { timeout: 15_000 }).toBe(2)
+  for (const w of second.windows()) {
+    await w.locator('.cm-content, [role="complementary"]').first().waitFor({ timeout: 10_000 })
+  }
+
+  const windows = second.windows()
+  const sidebarCounts = await Promise.all(
+    windows.map((w) => w.getByRole('complementary', { name: 'File Browser' }).count()),
+  )
+  const restoredFolder = windows[sidebarCounts.findIndex((c) => c > 0)]
+  const restoredDoc = windows[sidebarCounts.findIndex((c) => c === 0)]
+  expect(restoredFolder).toBeTruthy()
+  expect(restoredDoc).toBeTruthy()
+
+  await expect(restoredFolder!.getByRole('complementary', { name: 'File Browser' })).toBeVisible()
+  await expect(restoredFolder!.locator('.cm-content').first()).toContainText('hello from the browser')
+  await expect(restoredDoc!.getByRole('complementary', { name: 'File Browser' })).toHaveCount(0)
+  await expect(restoredDoc!.locator('.cm-content').first()).toContainText('loose window content')
 
   await second.close()
 })

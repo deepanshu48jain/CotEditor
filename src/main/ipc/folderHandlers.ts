@@ -16,7 +16,7 @@ import { documentStore } from '../documents/DocumentStore'
 import { autosaveService } from '../documents/AutosaveService'
 import { cliServer } from '../cli/CliServer'
 import { cancelFolderSearch, runFolderSearch } from '../find/folderSearch'
-import { sessionStore } from '../windows/SessionStore'
+import { syncSession } from './documentHandlers'
 
 /** preview images larger than this are refused (data-URL round-trip cost) */
 const MAX_PREVIEW_IMAGE_BYTES = 20 * 1024 * 1024
@@ -43,26 +43,21 @@ async function openFolderForWindow(win: BrowserWindow, path: string): Promise<Fo
     if (!win.isDestroyed()) win.webContents.send(Push.folderDirChanged, payload)
   })
   const result: FolderOpenResult = { root: session.root, name: basename(session.root) }
-  sessionStore.setFolderRoot(session.root) // relaunch restores the folder like upstream
+  // record this window as a folder window so relaunch restores it (upstream reopens
+  // each folder window); the root is derived per-window from the live folder sessions
+  syncSession()
   if (!win.isDestroyed()) win.webContents.send(Push.folderOpened, result)
   return result
 }
 
 export function registerFolderHandlers(): void {
   // A folder is bound to its window (upstream DirectoryDocument): closing the
-  // window ends its browsing session and drops the chokidar watches. If the user
-  // closed it while other windows keep the app running, forget the folder so it
-  // does not restore next launch; a folder still open at quit is remembered.
-  // (When it is the only window, leave the saved root so relaunch restores it —
-  // and so quit ordering, where 'closed' may precede before-quit, can't lose it.)
+  // window ends its browsing session and drops the chokidar watches. The session
+  // file is updated separately (documentHandlers' window-closed hook), which
+  // reflects the folder window's disappearance for relaunch.
   app.on('browser-window-created', (_event, win) => {
     win.on('closed', () => {
       void folderSessions.close(win.id)
-      if (windowManager.isQuitting) return
-      const otherWindowOpen = BrowserWindow.getAllWindows().some(
-        (other) => other.id !== win.id && !other.isDestroyed(),
-      )
-      if (otherWindowOpen) sessionStore.setFolderRoot(folderSessions.roots()[0] ?? null)
     })
   })
 

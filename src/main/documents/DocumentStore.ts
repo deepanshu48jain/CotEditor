@@ -154,6 +154,22 @@ class DocumentStore {
       .filter((path): path is string => path !== null)
   }
 
+  /** saved-document paths open in one window, in open (tab) order (per-window session) */
+  openFilePathsForWindow(windowId: number): string[] {
+    return [...this.records.values()]
+      .filter((record) => record.windowId === windowId && record.meta.path !== null)
+      .map((record) => record.meta.path as string)
+  }
+
+  /** Drop every record for a window that has closed (its editors are gone). */
+  closeWindow(windowId: number): void {
+    for (const [docId, record] of this.records) {
+      if (record.windowId !== windowId) continue
+      this.records.delete(docId)
+      fileWatcher.unwatch(docId)
+    }
+  }
+
   /** meta of one open document, or null (autosave bookkeeping) */
   metaFor(docId: string): DocumentMeta | null {
     const record = this.records.get(docId)

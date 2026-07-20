@@ -35,6 +35,8 @@ export const Invoke = {
   winNew: 'win:new',
   winList: 'win:list',
   winFocus: 'win:focus',
+  /** files a freshly created document window should open on boot ( -> string[]), consumed once */
+  winPendingOpenPaths: 'win:pending-open-paths',
   /** close for real, bypassing the dirty-documents interception */
   winDestroy: 'win:destroy',
 
@@ -59,6 +61,11 @@ export const Invoke = {
 
   docNew: 'doc:new',
   docOpenDialog: 'doc:open-dialog',
+  /** show the open panel, then open the chosen files in a NEW document window
+   * (used from a folder window so the folder window stays dedicated to its folder) */
+  docOpenDialogNewWindow: 'doc:open-dialog-new-window',
+  /** open the given files in a NEW document window ({ paths: string[] }) */
+  docOpenNewWindow: 'doc:open-new-window',
   docOpenPath: 'doc:open-path',
   /** document IDs whose file is `path` or a child of it ({ path } -> string[]) */
   docDocumentsAtPath: 'doc:documents-at-path',
