@@ -260,6 +260,7 @@ export function AppShell() {
   const inspectorVisible = useInspectorStore((s) => s.visible)
   // folder-document history (CotEditor 7.1): back/forward shown only for folder documents
   const folderRoot = useFileBrowserStore((s) => s.root)
+  const folderName = useFileBrowserStore((s) => s.rootName)
   const historyCanGoBack = useFolderHistory(canGoBack)
   const historyCanGoForward = useFolderHistory(canGoForward)
   const docIds = useDocStore((s) => s.docIds)
@@ -330,9 +331,17 @@ export function AppShell() {
   const activeMeta = activeDocId ? metas[activeDocId] : undefined
   const isDirty = (id: string) => (contentDirty[id] ?? false) || (metaDirty[id] ?? false)
 
+  // A folder (DirectoryDocument) window always titles on the folder name, with the
+  // current child file shown as the subtitle — upstream keeps the DirectoryDocument
+  // as the window's document, so it drives the main title and the child only ever
+  // populates the subtitle. Plain document windows keep their own name/path.
+  const barTitle = folderRoot !== null ? folderName : (activeMeta?.displayName ?? 'Untitled')
+  const barSubtitle = folderRoot !== null ? activeMeta?.displayName : activeMeta?.path
+
   useEffect(() => {
-    document.title = activeMeta ? activeMeta.displayName : 'CotEditor'
-  }, [activeMeta])
+    document.title =
+      folderRoot !== null ? folderName : activeMeta ? activeMeta.displayName : 'CotEditor'
+  }, [activeMeta, folderRoot, folderName])
 
   const tabs = docIds.map((id) => {
     const meta = metas[id]
@@ -361,8 +370,8 @@ export function AppShell() {
         toolbar={
           showToolbar ? (
             <Toolbar
-              title={activeMeta?.displayName ?? 'Untitled'}
-              subtitle={activeMeta?.path ?? undefined}
+              title={barTitle}
+              subtitle={barSubtitle}
               leading={
                 folderRoot !== null ? (
                   <>

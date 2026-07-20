@@ -1,5 +1,5 @@
 import { test, expect, _electron } from '@playwright/test'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { launchApp } from './helpers'
@@ -254,6 +254,11 @@ test('Open Folder opens a folder window; closing it closes the folder', async ()
     timeout: 10_000,
   })
   expect(app.windows().length).toBe(2)
+
+  // upstream: a DirectoryDocument window titles on the folder name (never "Untitled"),
+  // with the current child file as the subtitle (none open here)
+  await expect.poll(() => folderWindow.title()).toBe(basename(dir))
+  await expect(folderWindow.getByText('Untitled', { exact: true })).toHaveCount(0)
 
   // closing the folder window ends the folder session; the document window stays.
   // (fire-and-forget: destroying the window tears its page down before evaluate resolves)
