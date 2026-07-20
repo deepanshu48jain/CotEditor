@@ -56,6 +56,8 @@ export interface DocumentMeta {
 export interface DocumentOpenResult {
   meta: DocumentMeta
   text: string
+  /** true when the document was already open in this window and was focused instead */
+  alreadyOpen?: boolean
 }
 
 export interface DocumentSaveRequest {

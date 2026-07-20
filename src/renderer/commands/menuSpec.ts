@@ -60,7 +60,6 @@ export const MENU_SPEC: TopLevelMenu[] = [
       dynamic('recentDocuments'),
       separator,
       item(Cmd.file.close),
-      item(Cmd.file.closeFolder),
       item(Cmd.file.save),
       item(Cmd.file.saveAs),
       item(Cmd.file.revert),

@@ -10,7 +10,7 @@ import {
   visibleRows,
   type FileBrowserRow,
 } from '@renderer/app/stores/fileBrowserStore'
-import { openPath } from '@renderer/app/documentCommands'
+import { closeDocument, openPath } from '@renderer/app/documentCommands'
 import { FolderFind } from './FolderFind'
 import styles from './FileBrowser.module.css'
 
@@ -32,6 +32,12 @@ function isImagePath(path: string): boolean {
 }
 
 async function runFileOp(request: FolderFileOpRequest): Promise<string | null> {
+  if (request.op === 'trash') {
+    const docIds = (await cotInvoke(Invoke.docDocumentsAtPath, { path: request.path })) as string[]
+    for (const docId of docIds) {
+      if (!(await closeDocument(docId))) return null
+    }
+  }
   const result = (await cotInvoke(Invoke.folderFileOp, request)) as FolderOpResult
   if (!result.ok) {
     void cotInvoke(Invoke.appShowMessage, { type: 'warning', message: result.error })
@@ -57,7 +63,7 @@ export function FileBrowser() {
       return
     }
     useFileBrowserStore.getState().setPreview(null)
-    void openPath(target)
+    void openPath(target, useFileBrowserStore.getState().root)
   }, [])
 
   const contextEntries = useCallback(

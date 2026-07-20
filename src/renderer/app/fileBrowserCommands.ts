@@ -4,11 +4,7 @@ import { Cmd } from '@renderer/commands/commandIds'
 import { registerCommands } from '@renderer/commands/registry'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
-import { useDocStore } from '@renderer/app/stores/docStore'
-import { closeDocument, newUntitledDocument } from '@renderer/app/documentCommands'
-
-/** case-insensitive Windows path comparison form */
-const normalizePath = (path: string): string => path.replace(/\//g, '\\').toLowerCase()
+import { closeDocument } from '@renderer/app/documentCommands'
 
 /**
  * Reopens the last session's folder at launch (upstream restores folder
@@ -19,6 +15,27 @@ const normalizePath = (path: string): string => path.replace(/\//g, '\\').toLowe
 export async function restoreFolderSession(): Promise<void> {
   const root = (await cotInvoke(Invoke.folderSessionRoot)) as string | null
   if (root !== null) await cotInvoke(Invoke.folderOpenPath, { path: root })
+}
+
+/**
+ * Switch this window's single browsing root to `path`. Upstream opens each
+ * folder in its own window, so replacing the root here stands in for closing
+ * the old folder window: the outgoing folder's open documents are closed first
+ * (a cancelled save prompt aborts the switch), then the new root is adopted.
+ * `folderChooseDialog` only picks the path so this teardown runs before the
+ * session is torn down.
+ */
+async function openFolder(path: string): Promise<void> {
+  const currentRoot = useFileBrowserStore.getState().root
+  if (currentRoot !== null) {
+    const docIds = (await cotInvoke(Invoke.docDocumentsAtPath, {
+      path: currentRoot,
+    })) as string[]
+    for (const docId of docIds) {
+      if (!(await closeDocument(docId))) return // user cancelled a save prompt
+    }
+  }
+  await cotInvoke(Invoke.folderOpenPath, { path })
 }
 
 /**
@@ -37,30 +54,10 @@ export function registerFileBrowserCommands(): () => void {
 
   const disposeCommands = registerCommands({
     [Cmd.file.openFolder]: {
-      run: () => void cotInvoke(Invoke.folderOpenDialog),
-    },
-    // Windows adaptation: upstream needs no such command — a folder is its
-    // own window there, dismissed by closing it (and only windows open at
-    // quit are restored). In this single-window port, closing the window IS
-    // quitting, so the session would faithfully bring the folder back
-    // forever; this command is the explicit dismissal. It closes the
-    // folder's open documents (a cancelled save prompt aborts), ends the
-    // browsing session, and clears the folder from the saved session.
-    [Cmd.file.closeFolder]: {
-      run: async () => {
-        const root = store().root
-        if (root === null) return
-        const prefix = `${normalizePath(root).replace(/\\+$/, '')}\\`
-        for (const docId of [...useDocStore.getState().docIds]) {
-          const path = useDocStore.getState().metas[docId]?.path
-          if (path != null && normalizePath(path).startsWith(prefix)) {
-            if (!(await closeDocument(docId))) return
-          }
-        }
-        store().closeFolder() // invokes folder:close, which clears the session root
-        if (useDocStore.getState().docIds.length === 0) void newUntitledDocument()
-      },
-      isEnabled: () => store().root !== null,
+      run: () =>
+        void cotInvoke(Invoke.folderChooseDialog).then((path) => {
+          if (typeof path === 'string') void openFolder(path)
+        }),
     },
     [Cmd.view.toggleSidebar]: {
       run: () => store().toggleVisible(),

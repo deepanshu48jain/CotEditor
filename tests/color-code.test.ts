@@ -36,6 +36,15 @@ describe('parseColorCode', () => {
     expect(parseColorCode('hsl(60deg, 100%, 50%)')).toMatchObject({ r: 255, g: 255, b: 0 })
   })
 
+  it('parses hwb() with optional slash alpha (CSS Color 4)', () => {
+    expect(parseColorCode('hwb(0 0% 0%)')).toMatchObject({ r: 255, g: 0, b: 0, a: 1, format: 'hwb' })
+    expect(parseColorCode('hwb(120 0% 0%)')).toMatchObject({ r: 0, g: 255, b: 0 })
+    expect(parseColorCode('hwb(0 50% 0%)')).toMatchObject({ r: 255, g: 128, b: 128 })
+    expect(parseColorCode('hwb(0 100% 0%)')).toMatchObject({ r: 255, g: 255, b: 255 })
+    expect(parseColorCode('hwb(0 0% 100%)')).toMatchObject({ r: 0, g: 0, b: 0 })
+    expect(parseColorCode('hwb(0 0% 0% / 50%)')).toMatchObject({ r: 255, g: 0, b: 0, a: 0.5 })
+  })
+
   it('rejects non-colors', () => {
     expect(parseColorCode('')).toBeNull()
     expect(parseColorCode('hello')).toBeNull()
@@ -58,6 +67,20 @@ describe('formatColorCode', () => {
   it('uses short hex only when representable', () => {
     expect(formatColorCode({ r: 255, g: 0, b: 170, a: 1 }, 'shortHex')).toBe('#f0a')
     expect(formatColorCode({ r: 254, g: 0, b: 170, a: 1 }, 'shortHex')).toBe('#fe00aa')
+  })
+
+  it('serializes hwb() and includes slash alpha only when translucent', () => {
+    expect(formatColorCode({ r: 255, g: 0, b: 0, a: 1 }, 'hwb')).toBe('hwb(0 0% 0%)')
+    expect(formatColorCode({ r: 255, g: 0, b: 0, a: 0.5 }, 'hwb')).toBe('hwb(0 0% 0% / 0.5)')
+    expect(formatColorCode({ r: 128, g: 128, b: 128, a: 1 }, 'hwb')).toBe('hwb(0 50% 50%)')
+  })
+
+  it('round-trips through hwb within rounding error', () => {
+    const source = parseColorCode('#3366cc')!
+    const back = parseColorCode(formatColorCode(source, 'hwb'))!
+    expect(Math.abs(back.r - source.r)).toBeLessThanOrEqual(3)
+    expect(Math.abs(back.g - source.g)).toBeLessThanOrEqual(3)
+    expect(Math.abs(back.b - source.b)).toBeLessThanOrEqual(3)
   })
 
   it('round-trips through hsl within rounding error', () => {

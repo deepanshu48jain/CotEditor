@@ -1,7 +1,7 @@
 {
   "name": "coteditor-windows",
   "productName": "CotEditor",
-  "version": "0.1.0",
+  "version": "1.18.0",
   "description": "Unofficial Windows port of CotEditor, the plain-text editor for macOS",
   "main": "out/main/index.js",
   "license": "Apache-2.0",

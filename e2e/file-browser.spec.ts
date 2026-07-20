@@ -54,6 +54,39 @@ test('expanding a directory lazily loads its children; clicking a file opens it'
 
   await sidebar.getByRole('treeitem', { name: /readme\.txt/ }).click()
   await expect(window.locator('.cm-content').first()).toContainText('hello from the browser')
+  // Opening the same folder child focuses its existing document instead of
+  // creating another tab (CotEditor's NSDocumentController behavior).
+  await sidebar.getByRole('treeitem', { name: /readme\.txt/ }).click()
+  await expect(window.getByRole('tab', { name: /readme\.txt/ })).toHaveCount(1)
+  await app.close()
+})
+
+test('renaming or trashing an open folder file keeps its document lifecycle synchronized', async () => {
+  const dir = makeFixtureFolder()
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  await window.locator('.cm-content').waitFor()
+  await openFolder(window, dir)
+
+  const sidebar = window.getByRole('complementary', { name: 'File Browser' })
+  await sidebar.getByRole('treeitem', { name: /readme\.txt/ }).click()
+  await expect(window.getByRole('tab', { name: /readme\.txt/ })).toHaveCount(1)
+
+  const run = (payload: unknown) =>
+    window.evaluate(async (request) => {
+      const cot = (globalThis as unknown as { cot: { invoke: (c: string, p?: unknown) => Promise<unknown> } }).cot
+      return cot.invoke('folder:file-op', request)
+    }, payload)
+
+  const original = join(dir, 'readme.txt')
+  const renamed = join(dir, 'renamed.txt')
+  expect((await run({ op: 'rename', path: original, newName: 'renamed.txt' })) as { ok: boolean }).toMatchObject({
+    ok: true,
+  })
+  await expect(window.getByRole('tab', { name: /renamed\.txt/ })).toHaveCount(1)
+
+  expect((await run({ op: 'trash', path: renamed })) as { ok: boolean }).toMatchObject({ ok: true })
+  await expect(window.getByRole('tab', { name: /renamed\.txt/ })).toHaveCount(0)
   await app.close()
 })
 
@@ -174,10 +207,9 @@ test('View > Sidebar toggles visibility once a folder is open', async () => {
   await app.close()
 })
 
-test('the folder session restores on relaunch and Close Folder ends it for good', async () => {
-  // upstream parity: relaunching restores the browsed folder ("Reopen
-  // windows from last session"); Close Folder is this port's stand-in for
-  // upstream's close-the-folder-window gesture and must stick across runs
+test('the folder session restores on relaunch', async () => {
+  // upstream parity: relaunching restores the browsed folder through the
+  // Reopen Windows setting.
   const profile = mkdtempSync(join(tmpdir(), 'cot-fb-session-'))
   const dir = makeFixtureFolder()
 
@@ -215,21 +247,7 @@ test('the folder session restores on relaunch and Close Folder ends it for good'
   await expect(sidebar2.getByRole('treeitem', { name: /readme\.txt/ })).toBeVisible()
   await expect(window2.locator('.cm-content').first()).toContainText('hello from the browser')
 
-  // Close Folder (Windows adaptation) ends the session: the folder's
-  // documents close with it, and it must NOT come back after a relaunch
-  await window2.getByRole('menuitem', { name: 'File', exact: true }).click()
-  await window2.getByRole('menuitem', { name: 'Close Folder' }).click()
-  await expect(sidebar2).toHaveCount(0)
-  await expect(window2.getByRole('tab', { name: /readme\.txt/ })).toHaveCount(0)
-  await expect(window2.locator('.cm-content').first()).toBeVisible() // never left empty
-  await window2.waitForTimeout(1000) // session file write debounce
   await second.close()
-
-  const third = await launchWithProfile()
-  const window3 = await third.firstWindow()
-  await window3.locator('.cm-content').waitFor()
-  await expect(window3.getByRole('complementary', { name: 'File Browser' })).toHaveCount(0)
-  await third.close()
 })
 
 test('the zoom button fills the work area and restores the prior frame', async () => {

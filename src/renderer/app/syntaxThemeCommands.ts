@@ -1,10 +1,13 @@
+import { Invoke } from '@shared/ipc/channels'
 import { Cmd } from '@renderer/commands/commandIds'
 import { registerCommands } from '@renderer/commands/registry'
+import { cotInvoke } from '@renderer/app/useWindowState'
 import { registerDynamicMenu } from '@renderer/commands/resolveMenu'
 import type { ResolvedMenuEntry } from '@renderer/ui/Menu/model'
 import { activeMeta } from '@renderer/app/stores/docStore'
 import { getSetting } from '@renderer/app/stores/settingsStore'
 import { useSyntaxThemeStore } from '@renderer/app/stores/syntaxThemeStore'
+import { syntaxMenuNames } from '@shared/syntax/syntaxMenu'
 
 /** menu title for the "clear syntax" choice (Swift: none-style menu item) */
 const NONE_SYNTAX_TITLE = 'None'
@@ -44,7 +47,13 @@ export function registerSyntaxThemeCommands(): () => void {
       { kind: 'separator' },
     ]
 
-    for (const name of [...syntaxNames].sort((a, b) => a.localeCompare(b))) {
+    const menuNames = syntaxMenuNames(
+      syntaxNames,
+      getSetting('hiddenSyntaxes'),
+      getSetting('syntaxOrder'),
+      activeName,
+    )
+    for (const name of menuNames) {
       entries.push({
         kind: 'item',
         id: `syntax:${name}`,
@@ -54,6 +63,18 @@ export function registerSyntaxThemeCommands(): () => void {
         onSelect: () => assign(name),
       })
     }
+
+    entries.push(
+      { kind: 'separator' },
+      {
+        kind: 'item',
+        id: 'syntax:customize',
+        title: 'Customize Syntax Menu…',
+        enabled: true,
+        state: 'off',
+        onSelect: () => void cotInvoke(Invoke.appOpenSettings, { pane: 'syntax' }),
+      },
+    )
 
     return entries
   })

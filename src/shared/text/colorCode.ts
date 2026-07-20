@@ -5,7 +5,15 @@
  * and hsl()/hsla() in both comma and modern space syntax.
  */
 
-export type ColorFormat = 'hex' | 'hexWithAlpha' | 'shortHex' | 'rgb' | 'rgba' | 'hsl' | 'hsla'
+export type ColorFormat =
+  | 'hex'
+  | 'hexWithAlpha'
+  | 'shortHex'
+  | 'rgb'
+  | 'rgba'
+  | 'hsl'
+  | 'hsla'
+  | 'hwb'
 
 export interface ParsedColor {
   /** 0–255 */
@@ -113,6 +121,20 @@ function parseHsl(text: string): ParsedColor | null {
   return { r, g, b, a, format: aText !== undefined ? 'hsla' : 'hsl' }
 }
 
+/** modern hwb() only: hue degrees, whiteness/blackness percentages, optional /alpha */
+function parseHwb(text: string): ParsedColor | null {
+  const parsed = functionalArgs(text, ['hwb'])
+  if (!parsed || parsed.args.length < 3 || parsed.args.length > 4) return null
+  const [hText, wText, kText, aText] = parsed.args
+  const h = Number(hText!.replace(/deg$/i, ''))
+  const w = channel(wText!, 1)
+  const k = channel(kText!, 1)
+  const a = alphaChannel(aText)
+  if (!Number.isFinite(h) || w === null || k === null || a === null) return null
+  const { r, g, b } = hwbToRgb(((h % 360) + 360) % 360, w, k)
+  return { r, g, b, a, format: 'hwb' }
+}
+
 export function hslToRgb(h: number, s: number, l: number): { r: number; g: number; b: number } {
   const c = (1 - Math.abs(2 * l - 1)) * s
   const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
@@ -148,13 +170,34 @@ export function rgbToHsl(r: number, g: number, b: number): { h: number; s: numbe
   return { h, s, l }
 }
 
+/** CSS Color 4 hwb() → rgb. w/k are whiteness/blackness in [0,1]. */
+export function hwbToRgb(h: number, w: number, k: number): { r: number; g: number; b: number } {
+  // whiteness + blackness ≥ 1 collapses to a gray; otherwise scale the
+  // pure-hue color by the remaining range and lift it by the whiteness.
+  if (w + k >= 1) {
+    const gray = Math.round((w / (w + k)) * 255)
+    return { r: gray, g: gray, b: gray }
+  }
+  const pure = hslToRgb(h, 1, 0.5)
+  const factor = 1 - w - k
+  const lift = (c: number) => Math.round(((c / 255) * factor + w) * 255)
+  return { r: lift(pure.r), g: lift(pure.g), b: lift(pure.b) }
+}
+
+export function rgbToHwb(r: number, g: number, b: number): { h: number; w: number; k: number } {
+  const { h } = rgbToHsl(r, g, b)
+  const w = Math.min(r, g, b) / 255
+  const k = 1 - Math.max(r, g, b) / 255
+  return { h, w, k }
+}
+
 // ---- public API ----------------------------------------------------------------
 
 /** Parse a CSS color code; null when `text` is not one. */
 export function parseColorCode(text: string): ParsedColor | null {
   const trimmed = text.trim()
   if (trimmed.length === 0) return null
-  return parseHex(trimmed) ?? parseRgb(trimmed) ?? parseHsl(trimmed)
+  return parseHex(trimmed) ?? parseRgb(trimmed) ?? parseHsl(trimmed) ?? parseHwb(trimmed)
 }
 
 const toHexPair = (value: number) => clamp(Math.round(value), 0, 255).toString(16).padStart(2, '0')
@@ -185,6 +228,11 @@ export function formatColorCode(color: Omit<ParsedColor, 'format'>, format: Colo
       const { h, s, l } = rgbToHsl(r, g, b)
       return `hsla(${Math.round(h)}, ${Math.round(s * 100)}%, ${Math.round(l * 100)}%, ${roundAlpha(a)})`
     }
+    case 'hwb': {
+      const { h, w, k } = rgbToHwb(r, g, b)
+      const base = `hwb(${Math.round(h)} ${Math.round(w * 100)}% ${Math.round(k * 100)}%`
+      return a < 1 ? `${base} / ${roundAlpha(a)})` : `${base})`
+    }
   }
 }
 
@@ -200,4 +248,5 @@ export const COLOR_FORMAT_LABELS: Record<ColorFormat, string> = {
   rgba: 'CSS RGBA',
   hsl: 'CSS HSL',
   hsla: 'CSS HSLA',
+  hwb: 'CSS HWB',
 }

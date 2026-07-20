@@ -20,7 +20,6 @@ export const Cmd = {
     // rendered inside the dynamic Open Recent submenu
     clearRecentDocuments: 'file.clearRecentDocuments',
     close: 'file.close',
-    closeFolder: 'file.closeFolder',
     save: 'file.save',
     saveAs: 'file.saveAs',
     revert: 'file.revert',

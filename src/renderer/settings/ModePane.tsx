@@ -157,6 +157,30 @@ export function ModePane() {
             <option value="monospaced">Monospaced</option>
           </select>
         </label>
+        <label className={styles.fieldRow}>
+          <span>Indentation</span>
+          <select
+            value={effective.indentStyle ?? 'inherit'}
+            onChange={(e) => apply({ indentStyle: e.target.value as ModeOptions['indentStyle'] })}
+          >
+            <option value="inherit">Use default</option>
+            <option value="space">Spaces</option>
+            <option value="tab">Tabs</option>
+          </select>
+        </label>
+        <label className={styles.fieldRow}>
+          <span>Indent width</span>
+          <select
+            value={String(effective.indentWidth ?? 0)}
+            onChange={(e) => apply({ indentWidth: Number(e.target.value) })}
+          >
+            <option value="0">Use default</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="8">8</option>
+          </select>
+        </label>
         {FLAG_LABELS.map(([key, label]) => (
           <label key={key} className={styles.checkRow}>
             <input

@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog } from 'electron'
 import { constants } from 'node:fs'
 import { access, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { Push } from '@shared/ipc/channels'
 import type {
   DocExternalConflictPayload,
@@ -76,9 +76,35 @@ export class DocumentOpenError extends Error {
   }
 }
 
+/** A saved file already has a live document, so creating a second editor is unsafe. */
+export class DocumentAlreadyOpenError extends Error {
+  readonly docId: string
+  readonly windowId: number
+
+  constructor(docId: string, windowId: number, displayName: string) {
+    super(`\"${displayName}\" is already open`)
+    this.name = 'DocumentAlreadyOpenError'
+    this.docId = docId
+    this.windowId = windowId
+  }
+}
+
 export interface OpenOptions {
   /** skip the too-large and binary guards (Open Anyway) */
   force?: boolean
+  /** folder document that owns this file; null/undefined means a standalone document */
+  folderRoot?: string | null
+}
+
+/** Windows paths are case-insensitive, while other platforms preserve case. */
+function normalizedPath(path: string): string {
+  const resolved = resolve(path)
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+}
+
+function isSameOrDescendant(path: string, root: string): boolean {
+  const relativePath = relative(root, path)
+  return relativePath === '' || (!relativePath.startsWith('..') && !relativePath.includes(':'))
 }
 
 /**
@@ -100,6 +126,8 @@ export function nextUntitledName(existingNames: readonly string[]): string {
 interface DocumentRecord {
   meta: DocumentMeta
   windowId: number
+  /** non-null only while this document belongs to an opened folder session */
+  folderRoot: string | null
   /** byte length on disk at last open/save; null until an untitled doc is saved */
   savedByteLength: number | null
   /**
@@ -141,6 +169,65 @@ class DocumentStore {
     return this.records.get(docId)?.meta ?? null
   }
 
+  /** Select a live document in its owning window. */
+  focus(docId: string): void {
+    const record = this.records.get(docId)
+    if (!record) return
+    const win = BrowserWindow.fromId(record.windowId)
+    if (!win || win.isDestroyed()) return
+    if (win.isMinimized()) win.restore()
+    win.focus()
+    win.webContents.send(Push.docActivate, { docId })
+  }
+
+  /** Live files at `path`, or nested in it when `path` is a directory. */
+  documentIdsAtPath(windowId: number, path: string): string[] {
+    const normalizedTarget = normalizedPath(path)
+    return [...this.records.values()]
+      .filter(
+        (record) =>
+          record.windowId === windowId &&
+          record.meta.path !== null &&
+          isSameOrDescendant(normalizedPath(record.meta.path), normalizedTarget),
+      )
+      .map((record) => record.meta.docId)
+  }
+
+  /** CotEditor releases clean, inactive child documents when the frontmost file changes. */
+  releaseCleanFolderDocuments(windowId: number, activeDocId: string | null): string[] {
+    const released = [...this.records.values()]
+      .filter(
+        (record) =>
+          record.windowId === windowId &&
+          record.folderRoot !== null &&
+          record.meta.docId !== activeDocId &&
+          !record.meta.dirty,
+      )
+      .map((record) => record.meta.docId)
+    for (const docId of released) this.close(docId)
+    return released
+  }
+
+  /** Keep open documents attached to a filesystem rename/move. */
+  async movePaths(source: string, target: string): Promise<void> {
+    const normalizedSource = normalizedPath(source)
+    for (const record of this.records.values()) {
+      const path = record.meta.path
+      if (path === null || !isSameOrDescendant(normalizedPath(path), normalizedSource)) continue
+      const nextPath =
+        normalizedPath(path) === normalizedSource ? target : join(target, relative(source, path))
+      fileWatcher.unwatch(record.meta.docId)
+      record.meta.path = nextPath
+      record.meta.displayName = basename(nextPath)
+      const info = await stat(nextPath).catch(() => null)
+      fileWatcher.watch(record.meta.docId, nextPath, {
+        mtimeMs: info?.mtimeMs ?? record.meta.modifiedAt ?? Date.now(),
+        size: info?.size ?? record.meta.fileSize ?? 0,
+      })
+      this.pushMeta(record)
+    }
+  }
+
   newUntitled(windowId: number): DocumentMeta {
     const untitledNames = [...this.records.values()]
       .filter((record) => record.meta.path === null)
@@ -161,11 +248,32 @@ class DocumentStore {
       modifiedAt: null,
       syntaxName: null,
     }
-    this.records.set(meta.docId, { meta, windowId, savedByteLength: null, rawText: '' })
+    this.records.set(meta.docId, {
+      meta,
+      windowId,
+      folderRoot: null,
+      savedByteLength: null,
+      rawText: '',
+    })
     return meta
   }
 
   async openPath(windowId: number, path: string, options: OpenOptions = {}): Promise<DocumentOpenResult> {
+    const folderRoot = options.folderRoot ? normalizedPath(options.folderRoot) : null
+    const existing = [...this.records.values()].find(
+      (record) => record.meta.path !== null && normalizedPath(record.meta.path) === normalizedPath(path),
+    )
+    if (existing) {
+      // A standalone open can focus any existing document in its own window.
+      // Folder opens are stricter: only the same folder document may reuse it.
+      if (
+        existing.windowId === windowId &&
+        (folderRoot === null || existing.folderRoot === folderRoot)
+      ) {
+        return { meta: { ...existing.meta }, text: '', alreadyOpen: true }
+      }
+      throw new DocumentAlreadyOpenError(existing.meta.docId, existing.windowId, existing.meta.displayName)
+    }
     const info = await stat(path)
     if (!options.force && info.size > settingsService.get('largeFileAlertThreshold')) {
       throw new DocumentOpenError('tooLarge', info.size)
@@ -203,7 +311,13 @@ class DocumentStore {
       modifiedAt: info.mtimeMs,
       syntaxName: null,
     }
-    this.records.set(meta.docId, { meta, windowId, savedByteLength: buf.length, rawText })
+    this.records.set(meta.docId, {
+      meta,
+      windowId,
+      folderRoot,
+      savedByteLength: buf.length,
+      rawText,
+    })
     fileWatcher.watch(meta.docId, path, { mtimeMs: info.mtimeMs, size: info.size })
 
     app.addRecentDocument(path)
@@ -219,6 +333,12 @@ class DocumentStore {
     const record = this.records.get(request.docId)
     if (!record) return { ok: false, error: `unknown document: ${request.docId}` }
     const { meta } = record
+
+    // Folder children stay in their folder. This is the same restriction as
+    // CotEditor's DirectoryDocument, whose Save As command is unavailable.
+    if (record.folderRoot !== null && request.pickNewPath) {
+      return { ok: false, error: 'Folder documents cannot be saved to another location.' }
+    }
 
     let path = meta.path
     if (path === null || request.pickNewPath) {

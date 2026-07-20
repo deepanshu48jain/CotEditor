@@ -79,7 +79,7 @@ function insertColorCode(code: string): void {
   view.focus()
 }
 
-const FORMATS: ColorFormat[] = ['hex', 'hexWithAlpha', 'rgb', 'rgba', 'hsl', 'hsla']
+const FORMATS: ColorFormat[] = ['hex', 'hexWithAlpha', 'rgb', 'rgba', 'hsl', 'hsla', 'hwb']
 
 export function ColorCodePanelHost() {
   const open = useColorPanel((s) => s.open)

@@ -21,6 +21,8 @@ export const DEFAULT_MODE_OPTIONS: Record<SyntaxKind, ModeOptions> = {
     automaticSpellingCorrection: false,
     completionWordTypes: ['standard', 'document'],
     automaticCompletion: false,
+    indentStyle: 'inherit',
+    indentWidth: 0,
   },
   code: {
     fontType: 'monospaced',
@@ -35,6 +37,8 @@ export const DEFAULT_MODE_OPTIONS: Record<SyntaxKind, ModeOptions> = {
     automaticSpellingCorrection: false,
     completionWordTypes: ['document', 'syntax'],
     automaticCompletion: false,
+    indentStyle: 'inherit',
+    indentWidth: 0,
   },
 }
 
@@ -229,6 +233,7 @@ export const DEFAULT_SETTINGS: Settings = {
   referToEncodingTag: true,
   syntax: 'Plain Text',
   hiddenSyntaxes: [],
+  syntaxOrder: [],
   usesTreeSitter: true,
 
   // Snippets

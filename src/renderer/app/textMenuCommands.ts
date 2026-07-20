@@ -8,9 +8,10 @@ import { getActiveView } from '@renderer/editor/activeView'
 import {
   transformSelectionOrDocument,
 } from '@renderer/editor/cm/textCommands'
-import { getSetting } from '@renderer/app/stores/settingsStore'
+import { getSetting, useSettingsStore } from '@renderer/app/stores/settingsStore'
 import { activeMeta } from '@renderer/app/stores/docStore'
 import { useSyntaxThemeStore } from '@renderer/app/stores/syntaxThemeStore'
+import { resolveIndentOptions } from '@renderer/editor/cm/modeOptions'
 import type { EditPlan, TextRange } from '@shared/text/editPlan'
 import {
   deleteDuplicateLine,
@@ -24,7 +25,7 @@ import {
   sortLinesAscending,
   trimTrailingWhitespace,
 } from '@shared/text/lineProcessing'
-import { convertIndentation, indent, outdent } from '@shared/text/indentation'
+import { convertIndentation, indent, outdent, type IndentStyle } from '@shared/text/indentation'
 import { commentOut, toggleComment, uncomment } from '@shared/text/commenting'
 import { surround } from '@shared/text/editing'
 import {
@@ -166,8 +167,18 @@ function commentCommand(kind: 'toggle' | 'inline' | 'block' | 'uncomment'): Comm
   }
 }
 
-function indentStyle(): 'tab' | 'space' {
-  return getSetting('autoExpandTab') ? 'space' : 'tab'
+/**
+ * The active document's effective indentation (per-Mode override, else the
+ * global Edit setting), resolved async because the syntax may need loading —
+ * the same pattern the comment commands use. Keeps Text › Shift/Convert
+ * consistent with what typing Tab inserts.
+ */
+async function activeIndent(): Promise<{ style: IndentStyle; width: number }> {
+  const settings = useSettingsStore.getState().settings
+  const name = activeMeta()?.syntaxName ?? null
+  const syntax = name ? await useSyntaxThemeStore.getState().getSyntax(name) : null
+  const { useSpaces, width } = resolveIndentOptions(settings, syntax)
+  return { style: useSpaces ? 'space' : 'tab', width }
 }
 
 function surroundCommand(open: string, close: string): CommandHandler {
@@ -199,33 +210,41 @@ export function registerTextMenuCommands(): () => void {
     // Indentation
     [Cmd.text.shiftRight]: {
       run: () => {
-        const view = activeEditable()
-        if (view) {
-          applyPlan(view, indent(view.state.doc.toString(), indentStyle(), getSetting('tabWidth'), selectionRanges(view)))
-        }
+        if (!activeEditable()) return
+        void activeIndent().then(({ style, width }) => {
+          const view = activeEditable()
+          if (view) applyPlan(view, indent(view.state.doc.toString(), style, width, selectionRanges(view)))
+        })
       },
       isEnabled: () => activeEditable() !== null,
     },
     [Cmd.text.shiftLeft]: {
       run: () => {
-        const view = activeEditable()
-        if (view) {
-          applyPlan(view, outdent(view.state.doc.toString(), indentStyle(), getSetting('tabWidth'), selectionRanges(view)))
-        }
+        if (!activeEditable()) return
+        void activeIndent().then(({ style, width }) => {
+          const view = activeEditable()
+          if (view) applyPlan(view, outdent(view.state.doc.toString(), style, width, selectionRanges(view)))
+        })
       },
       isEnabled: () => activeEditable() !== null,
     },
     [Cmd.text.convertIndentationToSpaces]: {
       run: () => {
-        const view = activeEditable()
-        if (view) applyPlan(view, convertIndentation(view.state.doc.toString(), 'space', getSetting('tabWidth'), selectionRanges(view)))
+        if (!activeEditable()) return
+        void activeIndent().then(({ width }) => {
+          const view = activeEditable()
+          if (view) applyPlan(view, convertIndentation(view.state.doc.toString(), 'space', width, selectionRanges(view)))
+        })
       },
       isEnabled: () => activeEditable() !== null,
     },
     [Cmd.text.convertIndentationToTabs]: {
       run: () => {
-        const view = activeEditable()
-        if (view) applyPlan(view, convertIndentation(view.state.doc.toString(), 'tab', getSetting('tabWidth'), selectionRanges(view)))
+        if (!activeEditable()) return
+        void activeIndent().then(({ width }) => {
+          const view = activeEditable()
+          if (view) applyPlan(view, convertIndentation(view.state.doc.toString(), 'tab', width, selectionRanges(view)))
+        })
       },
       isEnabled: () => activeEditable() !== null,
     },

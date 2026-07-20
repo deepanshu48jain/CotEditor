@@ -44,6 +44,8 @@ export interface PrintHtmlOptions {
   fontFamily: string
   fontSize: number
   lineHeight: number
+  /** document tab width in spaces; drives CSS tab-size so printed tabs match the editor (default 4) */
+  tabWidth?: number
   printsLineNumbers: boolean
   printsInvisibles: boolean
   /** null = black on white (ignores colors even when spans are given) */
@@ -94,9 +96,11 @@ function renderInfo(info: Exclude<PrintInfo, 'pageNumber'>, options: PrintHtmlOp
       return `Printed on ${date.toLocaleDateString()} ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
     }
     case 'lastModifiedDate': {
-      if (options.modifiedAt === null) return ''
+      // Match CotEditor's PrintTextView: an unsaved document has no file
+      // modification date, so its selected field displays an en dash.
+      if (options.modifiedAt === null) return '–'
       const date = new Date(options.modifiedAt)
-      return `${date.toLocaleDateString()} ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+      return `Last modified on ${date.toLocaleDateString()} ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
     }
   }
 }
@@ -132,10 +136,10 @@ function marginBand(
   options: PrintHtmlOptions,
 ): Record<PrintAlignment, string> {
   const cells: Record<PrintAlignment, string[]> = { left: [], center: [], right: [] }
-  const secondaryContent = marginContent(secondary, options)
   const primaryContent = marginContent(primary, options)
-  if (secondaryContent) cells[secondaryAlign].push(secondaryContent)
+  const secondaryContent = marginContent(secondary, options)
   if (primaryContent) cells[primaryAlign].push(primaryContent)
+  if (secondaryContent) cells[secondaryAlign].push(secondaryContent)
   // CSS concatenates adjacent content tokens with NO separator, so two fields
   // sharing an alignment need an explicit " " string between them
   const joined = (tokens: string[]) => tokens.join(' " " ') || 'none'
@@ -163,8 +167,9 @@ function pageMarginCss(options: PrintHtmlOptions): string {
     options.secondaryFooterAlignment,
     options,
   )
-  const fontSize = Math.max(8, options.fontSize - 3)
-  const common = `font-family:${cssString(options.fontFamily)},monospace;font-size:${fontSize}px;color:#555;`
+  // Upstream uses NSFont.userFont(ofSize: 9) for every page header/footer,
+  // independent of the document's print font size.
+  const common = `font-family:${cssString(options.fontFamily)},monospace;font-size:9pt;color:#555;`
 
   return `
   @top-left { content:${header.left}; ${common} }
@@ -284,7 +289,7 @@ td.ln {
   white-space: nowrap;
   font-size: ${Math.max(7, options.fontSize - 4)}px;
 }
-td.code { white-space: pre-wrap; word-break: break-word; vertical-align: top; }
+td.code { white-space: pre-wrap; word-break: break-word; vertical-align: top; tab-size: ${options.tabWidth ?? 4}; }
 i.inv { font-style: normal; color: ${invisibleColor}; }
 ${syntaxCss}
 </style>

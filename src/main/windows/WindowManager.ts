@@ -139,9 +139,10 @@ class WindowManager {
     return win
   }
 
-  createSettingsWindow(): BrowserWindow {
+  createSettingsWindow(pane?: string): BrowserWindow {
     if (this.settingsWindow && !this.settingsWindow.isDestroyed()) {
       this.settingsWindow.focus()
+      if (pane) this.settingsWindow.webContents.send(Push.settingsShowPane, { pane })
       return this.settingsWindow
     }
 
@@ -178,6 +179,12 @@ class WindowManager {
       this.records.delete(id)
       if (this.settingsWindow === win) this.settingsWindow = null
     })
+
+    if (pane) {
+      win.webContents.once('did-finish-load', () => {
+        if (!win.isDestroyed()) win.webContents.send(Push.settingsShowPane, { pane })
+      })
+    }
 
     if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
       void win.loadURL(`${process.env.ELECTRON_RENDERER_URL}/settings.html`)

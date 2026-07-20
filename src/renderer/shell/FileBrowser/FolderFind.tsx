@@ -66,7 +66,7 @@ function startSearch(): void {
 /** open a match's file and select the range once the editor mounts */
 async function openMatch(path: string, from: number, to: number): Promise<void> {
   useFileBrowserStore.getState().setPreview(null)
-  await openPath(path)
+  await openPath(path, useFileBrowserStore.getState().root)
   window.setTimeout(() => {
     const view = getActiveView()
     if (!view) return

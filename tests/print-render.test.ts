@@ -47,6 +47,13 @@ describe('buildPrintHtml', () => {
     expect(html).toContain('<i class="inv">→</i>')
   })
 
+  it('applies the document tab width as CSS tab-size, defaulting to 4', () => {
+    // upstream 7.1.0 fix: a document's customized tab width must apply when printing
+    expect(buildPrintHtml(BASE)).toContain('tab-size: 4')
+    expect(buildPrintHtml({ ...BASE, tabWidth: 8 })).toContain('tab-size: 8')
+    expect(buildPrintHtml({ ...BASE, tabWidth: 2 })).toContain('tab-size: 2')
+  })
+
   it('colors spans from the theme and emits per-type CSS', () => {
     const html = buildPrintHtml({
       ...BASE,
@@ -122,8 +129,32 @@ describe('buildPrintHtml', () => {
       secondaryHeader: 'syntaxName',
       secondaryHeaderAlignment: 'center',
     })
-    // CSS concatenates adjacent strings with no separator; secondary leads
-    expect(html).toContain('@top-center { content:"JavaScript" " " "sample.js";')
+    // CSS concatenates adjacent strings with no separator; preserve CotEditor
+    // order: primary field, then secondary field.
+    expect(html).toContain('@top-center { content:"sample.js" " " "JavaScript";')
+  })
+
+  it('uses CotEditor wording for a modified-date field and its no-date fallback', () => {
+    const noDate = buildPrintHtml({
+      ...BASE,
+      printsHeaderAndFooter: true,
+      primaryHeader: 'lastModifiedDate',
+    })
+    expect(noDate).toContain('@top-left { content:"–";')
+
+    const dated = buildPrintHtml({
+      ...BASE,
+      printsHeaderAndFooter: true,
+      primaryHeader: 'lastModifiedDate',
+      modifiedAt: new Date(2026, 6, 9, 9, 30).getTime(),
+    })
+    expect(dated).toContain('Last modified on')
+  })
+
+  it('uses the upstream fixed 9-point header and footer font', () => {
+    const html = buildPrintHtml({ ...BASE, printsHeaderAndFooter: true, fontSize: 24 })
+    expect(html).toContain('font-size:9pt')
+    expect(html).not.toContain('font-size:21px;color:#555')
   })
 
   it('escapes < in CSS content strings so </style> cannot break out', () => {

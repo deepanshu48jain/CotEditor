@@ -31,5 +31,5 @@ None currently tracked.
   between local `main` and `origin/main`; push when the remote matters.
 - **Stale installed copy** — development runs use `dist\win-unpacked`. If the
   Start-Menu install (file associations, `cot` on PATH) is in use, re-run
-  `dist\CotEditor-Setup-0.1.0.exe` to bring it up to date (also refreshes the
+  `dist\CotEditor-Setup-1.18.0.exe` to bring it up to date (also refreshes the
   pen icon and all recent fixes).

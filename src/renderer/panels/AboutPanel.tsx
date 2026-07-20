@@ -10,7 +10,7 @@ import styles from './AboutPanel.module.css'
  * both are simple in-window modal cards.
  */
 
-export const PORT_VERSION = '0.1.0'
+export const PORT_VERSION = '1.18.0'
 
 interface AboutState {
   aboutOpen: boolean

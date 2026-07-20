@@ -19,9 +19,12 @@ import { useInspectorStore } from '@renderer/app/stores/inspectorStore'
 import { registerPhase1Commands } from '@renderer/app/phase1Commands'
 import {
   closeDocument,
+  folderHistoryBack,
+  folderHistoryForward,
   newUntitledDocument,
   registerDocumentCommands,
 } from '@renderer/app/documentCommands'
+import { canGoBack, canGoForward, useFolderHistory } from '@renderer/app/stores/folderHistoryStore'
 import { registerSyntaxThemeCommands } from '@renderer/app/syntaxThemeCommands'
 import { registerInspectorCommands } from '@renderer/app/inspectorCommands'
 import { registerExternalChangeHandler } from '@renderer/app/externalChangeHandler'
@@ -48,6 +51,7 @@ import { useSyntaxThemeStore } from '@renderer/app/stores/syntaxThemeStore'
 import type { EditorSelectionSnapshot } from '@renderer/editor/EditorPane'
 import { SplitContainer, type SplitContainerHandle } from '@renderer/editor/SplitContainer'
 import { detectIndentStyle, type DetectedIndentStyle } from '@renderer/editor/cm/smartIndent'
+import { resolveIndentOptions } from '@renderer/editor/cm/modeOptions'
 import { registerEditorCommands } from '@renderer/app/editorCommands'
 import { registerFormatViewCommands } from '@renderer/app/formatViewCommands'
 import { useSyntaxHighlighting } from '@renderer/editor/useSyntaxHighlighting'
@@ -119,10 +123,14 @@ function DocumentArea() {
   const getSettings = useCallback((): Settings => {
     const settings = useSettingsStore.getState().settings
     const override = overrideRef.current
-    return override
-      ? { ...settings, autoExpandTab: override.useSpaces, tabWidth: override.width }
-      : settings
-  }, [])
+    if (override) {
+      return { ...settings, autoExpandTab: override.useSpaces, tabWidth: override.width }
+    }
+    // no per-document detected style: fall back to the active Mode's indentation
+    // (CotEditor 7.1 per-Mode indentation), which itself defers to the globals
+    const indent = resolveIndentOptions(settings, getSyntax())
+    return { ...settings, autoExpandTab: indent.useSpaces, tabWidth: indent.width }
+  }, [getSyntax])
 
   // selection resets when switching documents
   useEffect(() => setSelection(null), [activeDocId])
@@ -248,6 +256,10 @@ export function AppShell() {
   const showTabBar = useUiStore((s) => s.showTabBar)
   const showToolbar = useUiStore((s) => s.showToolbar)
   const inspectorVisible = useInspectorStore((s) => s.visible)
+  // folder-document history (CotEditor 7.1): back/forward shown only for folder documents
+  const folderRoot = useFileBrowserStore((s) => s.root)
+  const historyCanGoBack = useFolderHistory(canGoBack)
+  const historyCanGoForward = useFolderHistory(canGoForward)
   const docIds = useDocStore((s) => s.docIds)
   const metas = useDocStore((s) => s.metas)
   const contentDirty = useDocStore((s) => s.contentDirty)
@@ -338,6 +350,44 @@ export function AppShell() {
             <Toolbar
               title={activeMeta?.displayName ?? 'Untitled'}
               subtitle={activeMeta?.path ?? undefined}
+              leading={
+                folderRoot !== null ? (
+                  <>
+                    <ToolbarIconButton
+                      title="Back"
+                      disabled={!historyCanGoBack}
+                      onClick={() => folderHistoryBack()}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                        <path
+                          d="M10 3L5 8l5 5"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          fill="none"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </ToolbarIconButton>
+                    <ToolbarIconButton
+                      title="Forward"
+                      disabled={!historyCanGoForward}
+                      onClick={() => folderHistoryForward()}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                        <path
+                          d="M6 3l5 5-5 5"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          fill="none"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </ToolbarIconButton>
+                  </>
+                ) : undefined
+              }
               trailing={
                 <>
                   <ToolbarPopupButton

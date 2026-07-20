@@ -22,7 +22,7 @@ Status values:
 | CotEditor > About | About window with project info | Implemented | In-window About panel with version, attribution, and upstream links; What's New panel shows once per port version. |
 | CotEditor > Settings | Multi-pane settings window | Implemented | All panes functional, including the Mode pane and the full syntax/theme/key-binding/snippet editors. |
 | File > New/Open/Save/Close/Revert | Document lifecycle | Implemented | Full lifecycle with tabbed multi-open, autosave/session restore, external-change conflict handling, and default-extension-by-syntax on save. |
-| File > Open Folder | Folder document | Implemented | Opens a folder into the file-browser sidebar; restores on relaunch via the reopen-windows setting like upstream's folder windows. File > Close Folder (Windows adaptation — upstream dismisses a folder by closing its window) closes the folder's documents and ends the session for good. |
+| File > Open Folder | Folder document | Implemented | Opens a folder into the file-browser sidebar; restores on relaunch via the reopen-windows setting like upstream's folder windows. |
 | File > Open Recent | Recent documents | Implemented | Uses local recent-file manager and clear command. |
 | File > Share | macOS Share sheet | Windows-adapted | Copies the current file path and reports completion. |
 | File > Import/Export Settings | Settings archive transfer | Implemented | Uses `.cotsettings.json` JSON archive with validation. |
@@ -67,7 +67,7 @@ Status values:
 | Tools/inspector | Implemented | Document pane (file info, text settings, live counts, character details), Outline, and Warnings panes are all functional. Character-inspector and color-editor baselines approved and enforced. |
 | Vertical orientation | Partial | Setting/menu exists; full vertical text layout is not equivalent to Cocoa text system. |
 | Settings window | Implemented | Nine-plus panes with full syntax/theme/key-binding/snippet/mode editors. |
-| Toolbar/navigation/status bars | Implemented | Toolbar (document-history buttons, syntax popup, inspector toggle — matching the website screenshots), navigation bar (outline picker fed by tree-sitter or regex, honoring View > Navigation Bar), and status bar all functional; toolbar customization is a Windows-adapted no-op. |
+| Toolbar/navigation/status bars | Implemented | Toolbar (syntax popup, inspector toggle), navigation bar (outline picker fed by tree-sitter or regex, honoring View > Navigation Bar), and status bar all functional; toolbar customization is a Windows-adapted no-op. The always-on back/forward buttons (commit 6803897) were replaced with folder-document history navigation — back/forward appear in the toolbar only while a folder is open, matching upstream 7.1.0. |
 | Tabs and split editor | Implemented | Tabbed documents with draft names and horizontal/vertical split editors. |
 
 ## Recent Upstream 7.x Items To Track
@@ -80,10 +80,15 @@ Status values:
 | Settings import/export stability | Implemented | Archive import/export added for this port. |
 | Default extension by syntax | Implemented | The Save dialog leads with the active syntax's first mapped extension and file filter. |
 | Unicode 17 character inspector data | Implemented | Bundled UCD 17.0.0 table (names/blocks/categories, Hangul + CJK algorithmic names); Document-inspector Character section and Inspect Character popover consume it. |
-| Modern CSS color code editing | Implemented | Hex (3/4/6/8), rgb()/rgba(), hsl()/hsla() in comma and modern slash syntax; picker panel on Text > Edit Color Code…. Named keywords and oklch() not yet parsed. |
+| Modern CSS color code editing | Partial | Hex (3/4/6/8), rgb()/rgba(), hsl()/hsla(), and hwb() (upstream 7.0.3) in comma and modern slash syntax; picker panel on Text > Edit Color Code…. Named keywords and oklch() not yet parsed. |
 | Multiple replace TSV/JSON import polish | Implemented | Clipboard import accepts complete `.cotrpl` JSON definitions, JSON rule arrays/wrappers, and two-column TSV (BOM, LF/CRLF, conventional headers, and malformed-row reporting covered). |
 | Incompatible-character warning sorting/rescan | Implemented | The Warnings inspector sorts by location, character, or conversion and preserves the selected order across live rescans. |
 | Appearance pane live font application | Implemented | Standard and monospaced font settings, antialiasing, ligatures, line height, and syntax-mode overrides update every open editor pane live. |
+| Per-Mode indentation style & width (7.1.0) | Implemented | Each Mode (and per-syntax override) can set spaces-vs-tabs and width via `ModeOptions.indentStyle`/`indentWidth`; `'inherit'`/`0` defer to the global Edit setting. The editor resolves the effective indent (detected per-document > Mode > global) for Tab, smart newline, tab-size display, indent guides, hanging indent, and the Text › Shift/Convert Indentation commands (`resolveIndentOptions`). |
+| Folder-document history navigation (7.1.0) | Implemented | Toolbar back/forward appear only while a folder is open; history is path-keyed (folder children are released when clean, so back/forward re-open by path). `folderHistoryStore` + recording on activation in `documentCommands`. |
+| Print applies per-document tab width (7.1.0 fix) | Implemented | The print layout emits CSS `tab-size` from the document's tab width so printed tabs match the editor. |
+| Customize Syntax Menu (7.1.0) | Implemented | The Syntax settings pane reorders (↑/↓) and hides syntaxes; the Format › Syntax menu and toolbar popup honor the order and hidden set (`syntaxMenuNames`, `settings.syntaxOrder`). A "Customize Syntax Menu…" item at the foot of the menu deep-links to the pane. |
+| Status bar toggle placement (7.1.0) | Implemented | The Show Status Bar toggle now lives in the Appearance settings pane, matching upstream 7.1.0. |
 
 ## Windows Adaptations
 

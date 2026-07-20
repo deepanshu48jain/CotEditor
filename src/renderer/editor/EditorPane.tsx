@@ -498,6 +498,12 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
         effects.push(compartments.indentGuides.reconfigure(indentGuidesExt(s, liveSettings)))
         effects.push(compartments.hanging.reconfigure(hangingIndentExt(s)))
       }
+      // per-Mode indentation: a modes change can alter the effective indent width
+      if (next.modes !== prev.modes) {
+        effects.push(compartments.tab.reconfigure(EditorState.tabSize.of(s.tabWidth)))
+        effects.push(compartments.indentGuides.reconfigure(indentGuidesExt(s, liveSettings)))
+        effects.push(compartments.hanging.reconfigure(hangingIndentExt(s)))
+      }
       if (
         next.fontName !== prev.fontName ||
         next.fontSize !== prev.fontSize ||
@@ -579,8 +585,17 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     const view = viewRef.current
     const compartments = compartmentsRef.current
     if (!view || !compartments) return
+    // switching a document's syntax can change its Mode, hence its effective font
+    // AND its per-Mode indentation width (tab-size display, guides, hanging indent)
+    const s = getSettingsRef.current()
+    const live = () => getSettingsRef.current()
     view.dispatch({
-      effects: compartments.font.reconfigure(fontExt(getSettingsRef.current(), syntax ?? null)),
+      effects: [
+        compartments.font.reconfigure(fontExt(s, syntax ?? null)),
+        compartments.tab.reconfigure(EditorState.tabSize.of(s.tabWidth)),
+        compartments.indentGuides.reconfigure(indentGuidesExt(s, live)),
+        compartments.hanging.reconfigure(hangingIndentExt(s)),
+      ],
     })
   }, [syntax])
 

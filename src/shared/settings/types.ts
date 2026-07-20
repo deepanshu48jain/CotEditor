@@ -63,6 +63,10 @@ export interface ModeOptions {
   completionWordTypes: CompletionWordType[]
   /** show the completion list automatically while typing */
   automaticCompletion: boolean
+  /** indentation style for documents in this mode; 'inherit' defers to the global Edit setting */
+  indentStyle: 'inherit' | 'space' | 'tab'
+  /** indent width in spaces; 0 defers to the global tab width */
+  indentWidth: number
 }
 
 export type SyntaxKind = 'general' | 'code'
@@ -191,6 +195,8 @@ export interface Settings {
   /** default syntax name for new documents (Swift raw key: defaultColoringStyleName) */
   syntax: string
   hiddenSyntaxes: string[]
+  /** custom syntax-menu order (names first, in this order); the rest follow alphabetically */
+  syntaxOrder: string[]
   /** use the tree-sitter engine for supported syntaxes (regex is the fallback) */
   usesTreeSitter: boolean
 

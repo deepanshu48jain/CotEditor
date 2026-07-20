@@ -60,6 +60,8 @@ export const Invoke = {
   docNew: 'doc:new',
   docOpenDialog: 'doc:open-dialog',
   docOpenPath: 'doc:open-path',
+  /** document IDs whose file is `path` or a child of it ({ path } -> string[]) */
+  docDocumentsAtPath: 'doc:documents-at-path',
   docSave: 'doc:save',
   docClose: 'doc:close',
   docSetDirty: 'doc:set-dirty',
@@ -169,10 +171,10 @@ export const Invoke = {
 
   /** pick a folder via dialog and open it as this window's browsing root (-> FolderOpenResult | null) */
   folderOpenDialog: 'folder:open-dialog',
+  /** choose a folder without opening it, so the renderer can safely close the current folder first */
+  folderChooseDialog: 'folder:choose-dialog',
   /** open a specific folder path as this window's browsing root ({ path } -> FolderOpenResult | null) */
   folderOpenPath: 'folder:open-path',
-  /** stop browsing (drops all folder watches for this window) */
-  folderClose: 'folder:close',
   /** the folder to restore at launch, or null ( -> string | null; honors reopen-windows setting) */
   folderSessionRoot: 'folder:session-root',
   /** list a directory's entries, registering a live watch on it ({ path } -> FolderReadResult) */
@@ -193,9 +195,15 @@ export const Invoke = {
 export const Push = {
   winStateChanged: 'win:state-changed',
   settingsChanged: 'settings:changed',
+  /** open the settings window on a specific pane ({ pane: string }) */
+  settingsShowPane: 'settings:show-pane',
   menuCommand: 'menu:command',
   /** main opened a file targeted at this window (drag onto app, second instance, recents) */
   docOpenInWindow: 'doc:open-in-window',
+  /** focus a document that is already open in this renderer window */
+  docActivate: 'doc:activate',
+  /** a filesystem operation removed a document that was still open */
+  docClosed: 'doc:closed',
   docMetaChanged: 'doc:meta-changed',
   /** the document's raw text/encoding changed (open/save/revert): re-fetch docWarnings */
   docWarningsChanged: 'doc:warnings-changed',

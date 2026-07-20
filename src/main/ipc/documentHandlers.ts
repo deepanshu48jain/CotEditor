@@ -9,7 +9,13 @@ import {
   type DocumentSaveRequest,
   type LineEnding,
 } from '@shared/documents/types'
-import { DocumentOpenError, documentStore } from '../documents/DocumentStore'
+import {
+  DocumentAlreadyOpenError,
+  DocumentOpenError,
+  documentStore,
+  type OpenOptions,
+} from '../documents/DocumentStore'
+import { folderSessions } from '../documents/FolderService'
 import { recentFiles } from '../documents/RecentFiles'
 import { autosaveService, type AutosaveEntry } from '../documents/AutosaveService'
 import { cliServer } from '../cli/CliServer'
@@ -36,10 +42,29 @@ function formatSize(bytes: number): string {
 }
 
 /** opens a path, turning the too-large/binary guards into an Open Anyway alert */
-async function openGuarded(win: BrowserWindow, path: string): Promise<DocumentOpenResult | null> {
+async function openGuarded(
+  win: BrowserWindow,
+  path: string,
+  options: OpenOptions = {},
+): Promise<DocumentOpenResult | null> {
   try {
-    return await documentStore.openPath(win.id, path)
+    return await documentStore.openPath(win.id, path, options)
   } catch (error) {
+    if (error instanceof DocumentAlreadyOpenError) {
+      if (options.folderRoot !== undefined) {
+        await dialog.showMessageBox(win, {
+          type: 'warning',
+          message: `\"${basename(path)}\" is already open in another document window.`,
+          detail: 'Close the existing document before opening it from this folder.',
+          buttons: ['OK'],
+          defaultId: 0,
+          noLink: true,
+        })
+      } else {
+        documentStore.focus(error.docId)
+      }
+      return null
+    }
     if (!(error instanceof DocumentOpenError)) throw error
     const name = basename(path)
     const { message, detail } =
@@ -63,7 +88,7 @@ async function openGuarded(win: BrowserWindow, path: string): Promise<DocumentOp
       noLink: true,
     })
     if (response !== 1) return null
-    return documentStore.openPath(win.id, path, { force: true })
+    return documentStore.openPath(win.id, path, { ...options, force: true })
   }
 }
 
@@ -197,10 +222,23 @@ export function registerDocumentHandlers(argvFiles: string[] = []): void {
   ipcMain.handle(Invoke.docOpenPath, async (event, payload): Promise<DocumentOpenResult | null> => {
     const win = senderWindow(event)
     if (!win) return null
-    const { path } = payload as { path: string }
-    const result = await openGuarded(win, path)
+    const { path, folderRoot } = payload as { path: string; folderRoot?: string | null }
+    const session = folderSessions.get(win.id)
+    const ownsFolder =
+      folderRoot !== null &&
+      folderRoot !== undefined &&
+      session !== null &&
+      session.root.toLowerCase() === folderRoot.toLowerCase()
+    const result = await openGuarded(win, path, ownsFolder ? { folderRoot } : undefined)
     syncSession()
     return result
+  })
+
+  ipcMain.handle(Invoke.docDocumentsAtPath, (event, payload): string[] => {
+    const win = senderWindow(event)
+    if (!win) return []
+    const { path } = payload as { path: string }
+    return documentStore.documentIdsAtPath(win.id, path)
   })
 
   ipcMain.handle(Invoke.docSave, async (_event, payload) => {
@@ -226,9 +264,16 @@ export function registerDocumentHandlers(argvFiles: string[] = []): void {
     documentStore.setDirty(docId, dirty)
   })
 
-  ipcMain.handle(Invoke.docSetActive, (_event, payload) => {
+  ipcMain.handle(Invoke.docSetActive, (event, payload): string[] => {
     activeDocId = (payload as { docId: string | null }).docId
+    const win = senderWindow(event)
+    const released = win ? documentStore.releaseCleanFolderDocuments(win.id, activeDocId) : []
+    for (const docId of released) {
+      autosaveService.clear(docId)
+      cliServer.notifyDocClosed(docId)
+    }
     syncSession()
+    return released
   })
 
   ipcMain.handle(Invoke.docSetLineEnding, (_event, payload) => {

@@ -10,6 +10,8 @@ import { registerDynamicMenu } from '@renderer/commands/resolveMenu'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { activeMeta, activeSession, getSession, isDocDirty, useDocStore } from '@renderer/app/stores/docStore'
 import { useSettingsStore } from '@renderer/app/stores/settingsStore'
+import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
+import { useFolderHistory } from '@renderer/app/stores/folderHistoryStore'
 import { autosaveAllDirty } from '@renderer/app/autosave'
 import type { ResolvedMenuEntry } from '@renderer/ui/Menu/model'
 
@@ -25,13 +27,52 @@ export async function newUntitledDocument(): Promise<void> {
 async function openViaDialog(): Promise<void> {
   const results = (await cotInvoke(Invoke.docOpenDialog)) as DocumentOpenResult[]
   for (const result of results) {
-    useDocStore.getState().addDocument(result.meta, result.text)
+    addOrActivateDocument(result)
   }
 }
 
-export async function openPath(path: string): Promise<void> {
-  const result = (await cotInvoke(Invoke.docOpenPath, { path })) as DocumentOpenResult | null
-  if (result) useDocStore.getState().addDocument(result.meta, result.text)
+function addOrActivateDocument(result: DocumentOpenResult): void {
+  const store = useDocStore.getState()
+  if (result.alreadyOpen || store.metas[result.meta.docId]) {
+    store.setActive(result.meta.docId)
+    return
+  }
+  store.addDocument(result.meta, result.text)
+}
+
+export async function openPath(path: string, folderRoot?: string | null): Promise<void> {
+  const result = (await cotInvoke(Invoke.docOpenPath, { path, folderRoot })) as DocumentOpenResult | null
+  if (result) addOrActivateDocument(result)
+}
+
+// ---- folder-document history (CotEditor 7.1 toolbar back/forward) ----
+
+/** Windows-style test: is `path` the folder root itself or a descendant of it? */
+function isUnderRoot(path: string, root: string): boolean {
+  const norm = (p: string) => p.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
+  const np = norm(path)
+  const nr = norm(root)
+  return np === nr || np.startsWith(`${nr}\\`)
+}
+
+/** record the frontmost folder-child so the toolbar back/forward can revisit it */
+function recordFolderHistory(activeDocId: string | null): void {
+  const root = useFileBrowserStore.getState().root
+  if (root === null || activeDocId === null) return
+  const path = useDocStore.getState().metas[activeDocId]?.path ?? null
+  if (path !== null && isUnderRoot(path, root)) useFolderHistory.getState().record(path)
+}
+
+export function folderHistoryBack(): void {
+  const root = useFileBrowserStore.getState().root
+  const path = useFolderHistory.getState().back()
+  if (root !== null && path !== null) void openPath(path, root)
+}
+
+export function folderHistoryForward(): void {
+  const root = useFileBrowserStore.getState().root
+  const path = useFolderHistory.getState().forward()
+  if (root !== null && path !== null) void openPath(path, root)
 }
 
 /** @returns false when the user canceled (Save As dialog) or saving failed */
@@ -238,7 +279,11 @@ export function registerDocumentCommands(): () => void {
   // mirror the frontmost tab to main so the session can restore it next launch
   const unsubActive = useDocStore.subscribe((state, prev) => {
     if (state.activeDocId !== prev.activeDocId) {
-      void cotInvoke(Invoke.docSetActive, { docId: state.activeDocId })
+      recordFolderHistory(state.activeDocId)
+      void cotInvoke(Invoke.docSetActive, { docId: state.activeDocId }).then((released) => {
+        if (!Array.isArray(released)) return
+        for (const docId of released) useDocStore.getState().removeDocument(docId as string)
+      })
     }
   })
 
@@ -247,7 +292,15 @@ export function registerDocumentCommands(): () => void {
   })
   const unsubOpen = bridge.on(Push.docOpenInWindow, (payload) => {
     const result = payload as DocumentOpenResult
-    useDocStore.getState().addDocument(result.meta, result.text)
+    addOrActivateDocument(result)
+  })
+  const unsubActivate = bridge.on(Push.docActivate, (payload) => {
+    const { docId } = payload as { docId: string }
+    useDocStore.getState().setActive(docId)
+  })
+  const unsubClosed = bridge.on(Push.docClosed, (payload) => {
+    const { docId } = payload as { docId: string }
+    useDocStore.getState().removeDocument(docId)
   })
   const unsubClose = bridge.on(Push.winCloseRequested, () => {
     void handleWindowCloseRequest()
@@ -263,6 +316,8 @@ export function registerDocumentCommands(): () => void {
     unsubActive()
     unsubMeta()
     unsubOpen()
+    unsubActivate()
+    unsubClosed()
     unsubClose()
   }
 }

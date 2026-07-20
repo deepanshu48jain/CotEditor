@@ -130,8 +130,9 @@ export function registerWindowHandlers(): void {
     BrowserWindow.fromId(id)?.focus()
   })
 
-  ipcMain.handle(Invoke.appOpenSettings, () => {
-    windowManager.createSettingsWindow()
+  ipcMain.handle(Invoke.appOpenSettings, (_event, payload) => {
+    const pane = (payload as { pane?: string } | undefined)?.pane
+    windowManager.createSettingsWindow(pane)
   })
 
   ipcMain.handle(Invoke.appShowAbout, async (event) => {

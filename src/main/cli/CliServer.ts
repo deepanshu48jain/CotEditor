@@ -2,7 +2,7 @@ import { BrowserWindow } from 'electron'
 import { createServer, type Server, type Socket } from 'node:net'
 import { userInfo } from 'node:os'
 import { Push } from '@shared/ipc/channels'
-import { documentStore } from '../documents/DocumentStore'
+import { DocumentAlreadyOpenError, documentStore } from '../documents/DocumentStore'
 import { windowManager } from '../windows/WindowManager'
 
 /**
@@ -106,9 +106,15 @@ class CliServer {
         this.pushOpen(win, { meta, text: '' }, request, request.stdinText ?? null)
       }
       for (const path of request.files ?? []) {
-        const result = await documentStore.openPath(win.id, path, { force: true })
-        openedDocIds.push(result.meta.docId)
-        this.pushOpen(win, result, request, null)
+        try {
+          const result = await documentStore.openPath(win.id, path, { force: true })
+          openedDocIds.push(result.meta.docId)
+          if (!result.alreadyOpen) this.pushOpen(win, result, request, null)
+        } catch (error) {
+          if (!(error instanceof DocumentAlreadyOpenError)) throw error
+          documentStore.focus(error.docId)
+          openedDocIds.push(error.docId)
+        }
       }
     } catch (error) {
       this.reply(socket, {

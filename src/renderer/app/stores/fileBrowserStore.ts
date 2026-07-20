@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { Invoke } from '@shared/ipc/channels'
 import type { FolderEntry, FolderOpenResult, FolderReadResult } from '@shared/ipc/channels'
 import { cotInvoke } from '@renderer/app/useWindowState'
+import { useFolderHistory } from '@renderer/app/stores/folderHistoryStore'
 
 /**
  * Left-sidebar file-browser state (Swift: FileBrowserViewController +
@@ -35,7 +36,6 @@ export interface FileBrowserState {
   previewPath: string | null
 
   openFolder: (result: FolderOpenResult) => Promise<void>
-  closeFolder: () => void
   toggleVisible: () => void
   setVisible: (visible: boolean) => void
   setMode: (mode: 'files' | 'find') => void
@@ -65,6 +65,7 @@ export const useFileBrowserStore = create<FileBrowserState>((set, get) => ({
   previewPath: null,
 
   openFolder: async (result) => {
+    useFolderHistory.getState().reset() // a new browsing root starts fresh history
     set({
       root: result.root,
       rootName: result.name,
@@ -78,22 +79,6 @@ export const useFileBrowserStore = create<FileBrowserState>((set, get) => ({
       previewPath: null,
     })
     await get().loadDir(result.root)
-  },
-
-  closeFolder: () => {
-    void cotInvoke(Invoke.folderClose)
-    set({
-      root: null,
-      rootName: '',
-      visible: false,
-      children: {},
-      expanded: {},
-      errors: {},
-      selectedPath: null,
-      renamingPath: null,
-      filter: '',
-      previewPath: null,
-    })
   },
 
   toggleVisible: () => set((s) => ({ visible: !s.visible })),

@@ -14,7 +14,7 @@ import { registerUcdHandlers } from './ipc/ucdHandlers'
 import { registerPrintHandlers } from './ipc/printHandlers'
 import { registerScriptHandlers } from './ipc/scriptHandlers'
 import { sessionStore } from './windows/SessionStore'
-import { documentStore } from './documents/DocumentStore'
+import { DocumentAlreadyOpenError, documentStore } from './documents/DocumentStore'
 import { cliServer } from './cli/CliServer'
 
 app.disableHardwareAcceleration()
@@ -46,8 +46,11 @@ async function openFilesInWindow(win: BrowserWindow, paths: string[]): Promise<v
     try {
       const result = await documentStore.openPath(win.id, path, { force: true })
       if (!win.isDestroyed()) win.webContents.send(Push.docOpenInWindow, result)
-    } catch {
-      // unreadable file from the command line: skip silently
+    } catch (error) {
+      if (error instanceof DocumentAlreadyOpenError) {
+        documentStore.focus(error.docId)
+      }
+      // unreadable files are skipped silently; already-open files are focused
     }
   }
 }

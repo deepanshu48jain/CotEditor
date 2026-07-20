@@ -7,6 +7,7 @@ import type {
   UserDataWriteResult,
 } from '@shared/ipc/channels'
 import { compileICURegex } from '@shared/syntax/regexTranslate'
+import { orderSyntaxNames } from '@shared/syntax/syntaxMenu'
 import { setSetting, useSettingsStore } from '@renderer/app/stores/settingsStore'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import styles from './SyntaxEditorPane.module.css'
@@ -216,6 +217,7 @@ export function SyntaxEditorPane() {
   const [error, setError] = useState<string | null>(null)
   const [renaming, setRenaming] = useState(false)
   const hiddenSyntaxes = useSettingsStore((s) => s.settings.hiddenSyntaxes)
+  const syntaxOrder = useSettingsStore((s) => s.settings.syntaxOrder)
   const saveTimer = useRef<number | null>(null)
 
   const refreshList = useCallback(async () => {
@@ -267,6 +269,26 @@ export function SyntaxEditorPane() {
 
   const item = items.find((entry) => entry.name === selected)
 
+  // display the list in the same custom order the Syntax menu uses
+  const orderedNames = orderSyntaxNames(
+    items.map((entry) => entry.name),
+    syntaxOrder,
+  )
+  const orderedItems = orderedNames
+    .map((name) => items.find((entry) => entry.name === name))
+    .filter((entry): entry is SyntaxListItem => entry !== undefined)
+  const selectedIndex = selected === null ? -1 : orderedNames.indexOf(selected)
+
+  /** move the selected syntax up/down, materializing the full order on first move */
+  const moveSelected = (delta: number) => {
+    if (selectedIndex < 0) return
+    const target = selectedIndex + delta
+    if (target < 0 || target >= orderedNames.length) return
+    const next = [...orderedNames]
+    ;[next[selectedIndex], next[target]] = [next[target]!, next[selectedIndex]!]
+    setSetting('syntaxOrder', next)
+  }
+
   const run = async (promise: Promise<unknown>) => {
     const result = (await promise) as UserDataWriteResult | UserDataCreateResult
     if (!result.ok && result.error !== 'canceled') setError(result.error)
@@ -285,7 +307,7 @@ export function SyntaxEditorPane() {
     <div className={styles.editor}>
       <div className={styles.listColumn}>
         <ul className={styles.list} role="listbox" aria-label="Syntaxes">
-          {items.map((entry) => (
+          {orderedItems.map((entry) => (
             <li key={entry.name}>
               <button
                 type="button"
@@ -369,6 +391,24 @@ export function SyntaxEditorPane() {
             onClick={() => item && toggleHidden(item.name)}
           >
             {item && hiddenSyntaxes.includes(item.name) ? '◌' : '👁'}
+          </button>
+          <button
+            type="button"
+            title="Move up in menu"
+            aria-label="Move Syntax Up"
+            disabled={selectedIndex <= 0}
+            onClick={() => moveSelected(-1)}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            title="Move down in menu"
+            aria-label="Move Syntax Down"
+            disabled={selectedIndex < 0 || selectedIndex >= orderedNames.length - 1}
+            onClick={() => moveSelected(1)}
+          >
+            ↓
           </button>
           <span className={styles.actionSpacer} />
           <button type="button" onClick={() => void run(cotInvoke(Invoke.syntaxImportDialog))}>

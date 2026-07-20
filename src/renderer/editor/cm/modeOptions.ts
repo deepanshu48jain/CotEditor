@@ -14,3 +14,25 @@ export function resolveModeOptions(settings: Settings, syntax: Syntax | null): M
   const override = syntax ? settings.modes.syntaxes?.[syntax.name] : undefined
   return override ? { ...base, ...override } : base
 }
+
+export interface ResolvedIndent {
+  /** insert spaces (true) or a hard tab (false) */
+  useSpaces: boolean
+  /** indent width in columns */
+  width: number
+}
+
+/**
+ * The effective indentation for a document (CotEditor 7.1: per-Mode indentation
+ * style and width). The Mode's own `indentStyle`/`indentWidth` win when set;
+ * `'inherit'`/`0` (and legacy settings missing the fields) defer to the global
+ * Edit-pane `autoExpandTab`/`tabWidth`. A per-document detected style, when
+ * present, is layered on top of this by the editor.
+ */
+export function resolveIndentOptions(settings: Settings, syntax: Syntax | null): ResolvedIndent {
+  const mode = resolveModeOptions(settings, syntax)
+  const style = mode.indentStyle ?? 'inherit'
+  const useSpaces = style === 'inherit' ? settings.autoExpandTab : style === 'space'
+  const width = mode.indentWidth && mode.indentWidth > 0 ? mode.indentWidth : settings.tabWidth
+  return { useSpaces, width }
+}

@@ -4,7 +4,7 @@ import { Toolbar } from '@renderer/shell/Toolbar'
 import { COMMAND_ACCELERATORS } from '@renderer/commands/menuSpec'
 import { COMMAND_TITLES } from '@renderer/commands/commandTitles'
 import { initSettingsStore, setSetting, useSettingsStore } from '@renderer/app/stores/settingsStore'
-import type { Appearance } from '@shared/ipc/channels'
+import { Push, type Appearance } from '@shared/ipc/channels'
 import type {
   CharacterCountUnit,
   DocumentConflictOption,
@@ -64,6 +64,17 @@ export function SettingsWindow() {
   const ready = useSettingsStore((state) => state.ready)
 
   useEffect(() => initSettingsStore(), [])
+
+  // deep-link from a menu command (e.g. Customize Syntax Menu…) to a pane
+  useEffect(() => {
+    const bridge = (
+      window as unknown as { cot: { on: (ch: string, cb: (p: unknown) => void) => () => void } }
+    ).cot
+    return bridge.on(Push.settingsShowPane, (payload) => {
+      const next = (payload as { pane?: string }).pane
+      if (next && PANES.some((p) => p.id === next)) setPane(next as PaneId)
+    })
+  }, [])
 
   return (
     <WindowChrome toolbar={<Toolbar title="Settings" />}>
@@ -360,6 +371,7 @@ function AppearancePane({ settings }: { settings: Settings }) {
           labels={{ system: 'Use System Setting', light: 'Light', dark: 'Dark' }}
         />
         <BoolField settings={settings} id="prefersOpaqueBarBackground" label="Use opaque bar backgrounds" />
+        <BoolField settings={settings} id="showStatusBar" label="Show status bar" />
         <NumberField settings={settings} id="windowAlpha" label="Window opacity" min={0.2} max={1} step={0.05} />
         <TextField settings={settings} id="theme" label="Default theme" />
         <BoolField settings={settings} id="pinsThemeAppearance" label="Pin theme appearance" />
@@ -396,7 +408,6 @@ function WindowPane({ settings }: { settings: Settings }) {
         <NumberField settings={settings} id="overscrollRate" label="Overscroll" min={0} max={1} step={0.05} />
       </Section>
       <Section title="Status Bar">
-        <BoolField settings={settings} id="showStatusBar" label="Show status bar" />
         <BoolField settings={settings} id="showNavigationBar" label="Show navigation bar" />
         <BoolField settings={settings} id="showStatusBarLines" label="Show line count" />
         <BoolField settings={settings} id="showStatusBarChars" label="Show character count" />

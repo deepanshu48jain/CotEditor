@@ -81,6 +81,7 @@ async function printActiveDocument(): Promise<void> {
     fontFamily: getSetting('monospacedFontName'),
     fontSize: getSetting('printFontSize'),
     lineHeight: getSetting('lineHeight'),
+    tabWidth: getSetting('tabWidth'),
     printsLineNumbers: getSetting('printsLineNumbers'),
     printsInvisibles: getSetting('printsInvisibles'),
     colors,

@@ -11,6 +11,9 @@ import type {
   FolderSearchRequest,
 } from '@shared/ipc/channels'
 import { folderSessions, performFileOp } from '../documents/FolderService'
+import { documentStore } from '../documents/DocumentStore'
+import { autosaveService } from '../documents/AutosaveService'
+import { cliServer } from '../cli/CliServer'
 import { cancelFolderSearch, runFolderSearch } from '../find/folderSearch'
 import { sessionStore } from '../windows/SessionStore'
 import { settingsService } from '../userdata/SettingsService'
@@ -35,6 +38,7 @@ function senderWindow(event: IpcMainInvokeEvent): BrowserWindow | null {
 }
 
 async function openFolderForWindow(win: BrowserWindow, path: string): Promise<FolderOpenResult> {
+  if (!statSync(path).isDirectory()) throw new Error('The selected path is not a folder.')
   const session = await folderSessions.open(win.id, path, (payload) => {
     if (!win.isDestroyed()) win.webContents.send(Push.folderDirChanged, payload)
   })
@@ -61,19 +65,25 @@ export function registerFolderHandlers(): void {
     return openFolderForWindow(win, folder)
   })
 
+  ipcMain.handle(Invoke.folderChooseDialog, async (event): Promise<string | null> => {
+    const win = senderWindow(event)
+    if (!win) return null
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      properties: ['openDirectory'],
+    })
+    const folder = filePaths[0]
+    return canceled || folder === undefined ? null : folder
+  })
+
   ipcMain.handle(Invoke.folderOpenPath, async (event, payload): Promise<FolderOpenResult | null> => {
     const win = senderWindow(event)
     if (!win) return null
     const { path } = payload as { path: string }
-    return openFolderForWindow(win, path)
-  })
-
-  ipcMain.handle(Invoke.folderClose, async (event) => {
-    const win = senderWindow(event)
-    if (win) await folderSessions.close(win.id)
-    // an explicit close ends the folder session for good; window teardown at
-    // quit goes through the 'closed' hook above and keeps the saved root
-    sessionStore.setFolderRoot(null)
+    try {
+      return await openFolderForWindow(win, path)
+    } catch {
+      return null
+    }
   })
 
   // the folder to restore at launch, honoring the reopen-windows setting
@@ -102,9 +112,27 @@ export function registerFolderHandlers(): void {
     if (win) folderSessions.get(win.id)?.unwatchDir(path)
   })
 
-  ipcMain.handle(Invoke.folderFileOp, (_event, payload) =>
-    performFileOp(payload as FolderFileOpRequest),
-  )
+  ipcMain.handle(Invoke.folderFileOp, async (event, payload) => {
+    const win = senderWindow(event)
+    const request = payload as FolderFileOpRequest
+    const removedDocIds =
+      win && request.op === 'trash' ? documentStore.documentIdsAtPath(win.id, request.path) : []
+    const result = await performFileOp(request)
+    if (!result.ok || !win) return result
+
+    if (request.op === 'rename' && result.path) {
+      await documentStore.movePaths(request.path, result.path)
+    }
+    if (request.op === 'trash') {
+      for (const docId of removedDocIds) {
+        documentStore.close(docId)
+        autosaveService.clear(docId)
+        cliServer.notifyDocClosed(docId)
+        if (!win.isDestroyed()) win.webContents.send(Push.docClosed, { docId })
+      }
+    }
+    return result
+  })
 
   ipcMain.handle(Invoke.folderSearchStart, (event, payload) => {
     const win = senderWindow(event)
