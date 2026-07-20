@@ -11,12 +11,12 @@ import type {
   FolderSearchRequest,
 } from '@shared/ipc/channels'
 import { folderSessions, performFileOp } from '../documents/FolderService'
+import { windowManager } from '../windows/WindowManager'
 import { documentStore } from '../documents/DocumentStore'
 import { autosaveService } from '../documents/AutosaveService'
 import { cliServer } from '../cli/CliServer'
 import { cancelFolderSearch, runFolderSearch } from '../find/folderSearch'
 import { sessionStore } from '../windows/SessionStore'
-import { settingsService } from '../userdata/SettingsService'
 
 /** preview images larger than this are refused (data-URL round-trip cost) */
 const MAX_PREVIEW_IMAGE_BYTES = 20 * 1024 * 1024
@@ -49,20 +49,21 @@ async function openFolderForWindow(win: BrowserWindow, path: string): Promise<Fo
 }
 
 export function registerFolderHandlers(): void {
-  // sessions hold chokidar watches; drop them with their window
+  // A folder is bound to its window (upstream DirectoryDocument): closing the
+  // window ends its browsing session and drops the chokidar watches. If the user
+  // closed it while other windows keep the app running, forget the folder so it
+  // does not restore next launch; a folder still open at quit is remembered.
+  // (When it is the only window, leave the saved root so relaunch restores it —
+  // and so quit ordering, where 'closed' may precede before-quit, can't lose it.)
   app.on('browser-window-created', (_event, win) => {
-    win.on('closed', () => void folderSessions.close(win.id))
-  })
-
-  ipcMain.handle(Invoke.folderOpenDialog, async (event): Promise<FolderOpenResult | null> => {
-    const win = senderWindow(event)
-    if (!win) return null
-    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
-      properties: ['openDirectory'],
+    win.on('closed', () => {
+      void folderSessions.close(win.id)
+      if (windowManager.isQuitting) return
+      const otherWindowOpen = BrowserWindow.getAllWindows().some(
+        (other) => other.id !== win.id && !other.isDestroyed(),
+      )
+      if (otherWindowOpen) sessionStore.setFolderRoot(folderSessions.roots()[0] ?? null)
     })
-    const folder = filePaths[0]
-    if (canceled || folder === undefined) return null
-    return openFolderForWindow(win, folder)
   })
 
   ipcMain.handle(Invoke.folderChooseDialog, async (event): Promise<string | null> => {
@@ -73,6 +74,18 @@ export function registerFolderHandlers(): void {
     })
     const folder = filePaths[0]
     return canceled || folder === undefined ? null : folder
+  })
+
+  // Open a folder in its own new window (upstream DirectoryDocument). The new
+  // window pulls its root via folderSessionRoot once its listeners are ready.
+  ipcMain.handle(Invoke.folderNewWindow, (_event, payload) => {
+    const { path } = payload as { path: string }
+    try {
+      if (!statSync(path).isDirectory()) return
+    } catch {
+      return
+    }
+    windowManager.createFolderWindow(path)
   })
 
   ipcMain.handle(Invoke.folderOpenPath, async (event, payload): Promise<FolderOpenResult | null> => {
@@ -86,16 +99,10 @@ export function registerFolderHandlers(): void {
     }
   })
 
-  // the folder to restore at launch, honoring the reopen-windows setting
-  ipcMain.handle(Invoke.folderSessionRoot, (): string | null => {
-    if (!settingsService.get('quitAlwaysKeepsWindows')) return null
-    const root = sessionStore.load().folderRoot
-    if (root === null) return null
-    try {
-      return statSync(root).isDirectory() ? root : null
-    } catch {
-      return null // the folder vanished since the last session
-    }
+  // the folder this window was created to browse (folder windows only), or null
+  ipcMain.handle(Invoke.folderSessionRoot, (event): string | null => {
+    const win = senderWindow(event)
+    return win ? windowManager.takePendingFolderRoot(win.id) : null
   })
 
   ipcMain.handle(Invoke.folderReadDir, async (event, payload): Promise<FolderReadResult> => {

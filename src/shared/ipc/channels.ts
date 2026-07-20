@@ -169,13 +169,13 @@ export const Invoke = {
   /** reveal the user Scripts folder in Explorer */
   scriptsOpenFolder: 'scripts:open-folder',
 
-  /** pick a folder via dialog and open it as this window's browsing root (-> FolderOpenResult | null) */
-  folderOpenDialog: 'folder:open-dialog',
-  /** choose a folder without opening it, so the renderer can safely close the current folder first */
+  /** pick a folder via dialog without opening it ( -> string | null) */
   folderChooseDialog: 'folder:choose-dialog',
+  /** open a folder in its own new window (upstream DirectoryDocument) ({ path }) */
+  folderNewWindow: 'folder:new-window',
   /** open a specific folder path as this window's browsing root ({ path } -> FolderOpenResult | null) */
   folderOpenPath: 'folder:open-path',
-  /** the folder to restore at launch, or null ( -> string | null; honors reopen-windows setting) */
+  /** the folder this window was created to browse, pulled once on boot ( -> string | null) */
   folderSessionRoot: 'folder:session-root',
   /** list a directory's entries, registering a live watch on it ({ path } -> FolderReadResult) */
   folderReadDir: 'folder:read-dir',

@@ -15,13 +15,43 @@ interface WindowRecord {
 class WindowManager {
   private readonly records = new Map<number, WindowRecord>()
   private readonly closeApproved = new Set<number>()
+  /** windowId -> folder root the window should open on boot (folder windows) */
+  private readonly pendingFolderRoots = new Map<number, string>()
   private lastFocused: BrowserWindow | null = null
   private settingsWindow: BrowserWindow | null = null
+  private quitting = false
 
   /** close for real after the renderer resolved its dirty documents */
   destroyWindow(win: BrowserWindow): void {
     this.closeApproved.add(win.id)
     win.close()
+  }
+
+  /** set at before-quit so window-close handlers can tell a quit from a user close */
+  get isQuitting(): boolean {
+    return this.quitting
+  }
+
+  markQuitting(): void {
+    this.quitting = true
+  }
+
+  /**
+   * Open a folder as its own window (upstream `DirectoryDocument`): a normal
+   * document window that boots straight into `root`. The renderer pulls the
+   * pending root via `folder:session-root` after its listeners are ready.
+   */
+  createFolderWindow(root: string): BrowserWindow {
+    const win = this.createDocumentWindow()
+    this.pendingFolderRoots.set(win.id, root)
+    return win
+  }
+
+  /** the folder root this window was created for, consumed once on boot */
+  takePendingFolderRoot(windowId: number): string | null {
+    const root = this.pendingFolderRoots.get(windowId) ?? null
+    this.pendingFolderRoots.delete(windowId)
+    return root
   }
 
   constructor() {
@@ -112,6 +142,7 @@ class WindowManager {
     win.on('closed', () => {
       this.records.delete(id)
       this.closeApproved.delete(id)
+      this.pendingFolderRoots.delete(id)
       if (this.lastFocused === win) this.lastFocused = null
     })
 

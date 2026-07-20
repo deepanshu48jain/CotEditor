@@ -296,6 +296,10 @@ export const folderSessions = {
   get(windowId: number): FolderSession | null {
     return sessions.get(windowId) ?? null
   },
+  /** roots of every live folder session, for recomputing the saved root on close */
+  roots(): string[] {
+    return [...sessions.values()].map((session) => session.root)
+  },
   async close(windowId: number): Promise<void> {
     const session = sessions.get(windowId)
     sessions.delete(windowId)

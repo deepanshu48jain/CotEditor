@@ -14,6 +14,7 @@ import { registerUcdHandlers } from './ipc/ucdHandlers'
 import { registerPrintHandlers } from './ipc/printHandlers'
 import { registerScriptHandlers } from './ipc/scriptHandlers'
 import { sessionStore } from './windows/SessionStore'
+import { settingsService } from './userdata/SettingsService'
 import { DocumentAlreadyOpenError, documentStore } from './documents/DocumentStore'
 import { cliServer } from './cli/CliServer'
 
@@ -23,6 +24,14 @@ app.commandLine.appendSwitch('disable-gpu')
 // e2e tests point userData at a throwaway dir so they never touch the real profile
 if (process.env.COT_TEST_USER_DATA) {
   app.setPath('userData', process.env.COT_TEST_USER_DATA)
+}
+
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
 }
 
 /** file paths from a command line (cold start or second instance) */
@@ -84,7 +93,15 @@ if (!process.env.COT_TEST_USER_DATA && !app.requestSingleInstanceLock()) {
     registerScriptHandlers()
     cliServer.start()
 
-    windowManager.createDocumentWindow()
+    // Restore the last session's folder as its own window (upstream opens each
+    // folder as a DirectoryDocument window). Session-document restore is
+    // once-only, so the first window to boot receives the restored tabs — the
+    // folder window when there is one, otherwise a plain document window.
+    const keepsWindows = settingsService.get('quitAlwaysKeepsWindows')
+    const savedRoot = keepsWindows ? sessionStore.load().folderRoot : null
+    const folderRoot = savedRoot !== null && isDirectory(savedRoot) ? savedRoot : null
+    if (folderRoot) windowManager.createFolderWindow(folderRoot)
+    else windowManager.createDocumentWindow()
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) windowManager.createDocumentWindow()
@@ -97,5 +114,8 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  // mark quitting first so folder windows still open at quit keep their saved
+  // root (their 'closed' handler must not treat the quit as a user close)
+  windowManager.markQuitting()
   sessionStore.flush()
 })

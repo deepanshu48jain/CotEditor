@@ -207,6 +207,40 @@ test('View > Sidebar toggles visibility once a folder is open', async () => {
   await app.close()
 })
 
+test('Open Folder opens a folder window; closing it closes the folder', async () => {
+  // upstream parity: a folder is its own window (DirectoryDocument). Opening a
+  // folder spawns a new window; closing that window closes the folder without
+  // quitting, and there is no separate Close Folder command.
+  const dir = makeFixtureFolder()
+  const app = await launchApp()
+  const docWindow = await app.firstWindow()
+  await docWindow.locator('.cm-content').waitFor()
+
+  const folderWindowPromise = app.waitForEvent('window')
+  await docWindow.evaluate((folderPath) => {
+    const cot = (globalThis as unknown as { cot: { invoke: (c: string, p?: unknown) => Promise<unknown> } }).cot
+    return cot.invoke('folder:new-window', { path: folderPath })
+  }, dir)
+  const folderWindow = await folderWindowPromise
+  await folderWindow.locator('.cm-content').waitFor()
+  await expect(folderWindow.getByRole('complementary', { name: 'File Browser' })).toBeVisible({
+    timeout: 10_000,
+  })
+  expect(app.windows().length).toBe(2)
+
+  // closing the folder window ends the folder session; the document window stays.
+  // (fire-and-forget: destroying the window tears its page down before evaluate resolves)
+  await folderWindow
+    .evaluate(() => {
+      const cot = (globalThis as unknown as { cot: { invoke: (c: string, p?: unknown) => Promise<unknown> } }).cot
+      void cot.invoke('win:destroy')
+    })
+    .catch(() => {})
+  await expect.poll(() => app.windows().length).toBe(1)
+  await expect(docWindow.getByRole('complementary', { name: 'File Browser' })).toHaveCount(0)
+  await app.close()
+})
+
 test('the folder session restores on relaunch', async () => {
   // upstream parity: relaunching restores the browsed folder through the
   // Reopen Windows setting.

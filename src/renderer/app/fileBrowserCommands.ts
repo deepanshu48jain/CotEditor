@@ -4,38 +4,16 @@ import { Cmd } from '@renderer/commands/commandIds'
 import { registerCommands } from '@renderer/commands/registry'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
-import { closeDocument } from '@renderer/app/documentCommands'
 
 /**
- * Reopens the last session's folder at launch (upstream restores folder
- * windows through "Reopen windows from last session"; the gating happens in
- * main). Call after the command listeners are registered — the sidebar opens
- * through the same `folder:opened` push as a fresh open.
+ * Open the folder this window was created to browse (folder windows only).
+ * Called at boot after the command listeners are registered — main returns the
+ * pending root once, and the sidebar opens through the same `folder:opened`
+ * push as a fresh open. Plain document windows get null and do nothing.
  */
 export async function restoreFolderSession(): Promise<void> {
   const root = (await cotInvoke(Invoke.folderSessionRoot)) as string | null
   if (root !== null) await cotInvoke(Invoke.folderOpenPath, { path: root })
-}
-
-/**
- * Switch this window's single browsing root to `path`. Upstream opens each
- * folder in its own window, so replacing the root here stands in for closing
- * the old folder window: the outgoing folder's open documents are closed first
- * (a cancelled save prompt aborts the switch), then the new root is adopted.
- * `folderChooseDialog` only picks the path so this teardown runs before the
- * session is torn down.
- */
-async function openFolder(path: string): Promise<void> {
-  const currentRoot = useFileBrowserStore.getState().root
-  if (currentRoot !== null) {
-    const docIds = (await cotInvoke(Invoke.docDocumentsAtPath, {
-      path: currentRoot,
-    })) as string[]
-    for (const docId of docIds) {
-      if (!(await closeDocument(docId))) return // user cancelled a save prompt
-    }
-  }
-  await cotInvoke(Invoke.folderOpenPath, { path })
 }
 
 /**
@@ -53,10 +31,12 @@ export function registerFileBrowserCommands(): () => void {
   const store = () => useFileBrowserStore.getState()
 
   const disposeCommands = registerCommands({
+    // Open Folder always opens the folder in its own window (upstream opens a
+    // DirectoryDocument window); closing that window closes the folder.
     [Cmd.file.openFolder]: {
       run: () =>
         void cotInvoke(Invoke.folderChooseDialog).then((path) => {
-          if (typeof path === 'string') void openFolder(path)
+          if (typeof path === 'string') void cotInvoke(Invoke.folderNewWindow, { path })
         }),
     },
     [Cmd.view.toggleSidebar]: {
