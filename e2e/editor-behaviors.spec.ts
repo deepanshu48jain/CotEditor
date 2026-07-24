@@ -119,6 +119,80 @@ test('Text menu transformations and line operations apply', async () => {
   await app.close()
 })
 
+test('gutter click selects the whole clicked line', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  const editor = window.locator('.cm-content')
+  await editor.waitFor()
+  await editor.click()
+  await window.keyboard.type('line one\nline two\nline three\nline four')
+
+  // clicking line 2's number selects that whole line (incl. its line ending);
+  // deleting the selection removes exactly that line
+  const gutter = window.locator('.cm-lineNumbers')
+  await gutter.getByText('2', { exact: true }).click()
+  await window.keyboard.press('Delete')
+
+  await expect(editor).not.toContainText('line two')
+  await expect(editor).toContainText('line one')
+  await expect(editor).toContainText('line three')
+  await app.close()
+})
+
+test('gutter drag extends the selection by whole lines, dragging down', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  const editor = window.locator('.cm-content')
+  await editor.waitFor()
+  await editor.click()
+  await window.keyboard.type('line one\nline two\nline three\nline four')
+
+  const gutter = window.locator('.cm-lineNumbers')
+  const box1 = await gutter.getByText('1', { exact: true }).boundingBox()
+  const box3 = await gutter.getByText('3', { exact: true }).boundingBox()
+  if (!box1 || !box3) throw new Error('gutter line numbers not found')
+
+  // drag from line 1 down to line 3: selects whole lines 1–3
+  await window.mouse.move(box1.x + box1.width / 2, box1.y + box1.height / 2)
+  await window.mouse.down()
+  await window.mouse.move(box3.x + box3.width / 2, box3.y + box3.height / 2, { steps: 5 })
+  await window.mouse.up()
+  await window.keyboard.press('Delete')
+
+  await expect(editor).toContainText('line four')
+  await expect(editor).not.toContainText('line one')
+  await expect(editor).not.toContainText('line two')
+  await expect(editor).not.toContainText('line three')
+  await app.close()
+})
+
+test('gutter drag extends the selection by whole lines, dragging up', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  const editor = window.locator('.cm-content')
+  await editor.waitFor()
+  await editor.click()
+  await window.keyboard.type('line one\nline two\nline three\nline four')
+
+  const gutter = window.locator('.cm-lineNumbers')
+  const box1 = await gutter.getByText('1', { exact: true }).boundingBox()
+  const box3 = await gutter.getByText('3', { exact: true }).boundingBox()
+  if (!box1 || !box3) throw new Error('gutter line numbers not found')
+
+  // drag from line 3 up to line 1: same whole-line 1–3 selection, reversed
+  await window.mouse.move(box3.x + box3.width / 2, box3.y + box3.height / 2)
+  await window.mouse.down()
+  await window.mouse.move(box1.x + box1.width / 2, box1.y + box1.height / 2, { steps: 5 })
+  await window.mouse.up()
+  await window.keyboard.press('Delete')
+
+  await expect(editor).toContainText('line four')
+  await expect(editor).not.toContainText('line one')
+  await expect(editor).not.toContainText('line two')
+  await expect(editor).not.toContainText('line three')
+  await app.close()
+})
+
 test('auto indent copies indentation on Enter', async () => {
   const app = await launchApp()
   const window = await app.firstWindow()

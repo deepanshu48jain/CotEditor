@@ -19,6 +19,28 @@
   color: var(--text-secondary, rgba(60, 60, 60, 0.65));
 }
 
+.headline {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--separator, rgba(0, 0, 0, 0.12));
+}
+
+.headlineValue {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, #1a1a1a);
+  min-height: 1em;
+}
+
+.caption {
+  font-size: 11px;
+  color: var(--text-secondary, rgba(60, 60, 60, 0.65));
+}
+
 .grid {
   margin: 0;
   display: flex;

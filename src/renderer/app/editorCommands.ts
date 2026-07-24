@@ -3,6 +3,7 @@ import type { EditorView } from '@codemirror/view'
 import { deleteCharForward } from '@codemirror/commands'
 import { startCompletion } from '@codemirror/autocomplete'
 import { Invoke } from '@shared/ipc/channels'
+import { parseTheme } from '@shared/theme/model'
 import { Cmd } from '@renderer/commands/commandIds'
 import { registerCommands, type CommandHandler } from '@renderer/commands/registry'
 import { getActiveView } from '@renderer/editor/activeView'
@@ -25,10 +26,14 @@ import {
 } from '@renderer/editor/cm/textCommands'
 import {
   richClipboardPayload,
+  richClipboardPayloadColored,
   selectedPlainText,
+  type RichCopyColors,
   type RichCopyStyle,
 } from '@renderer/editor/cm/clipboardCommands'
+import { collectHighlightSpans } from '@renderer/editor/cm/highlightSpans'
 import { distributePaste } from '@renderer/editor/cm/multiCursor'
+import { useSyntaxThemeStore } from '@renderer/app/stores/syntaxThemeStore'
 import { useDocStore } from '@renderer/app/stores/docStore'
 import { getSetting, setSetting } from '@renderer/app/stores/settingsStore'
 import { showUnicodeInputPanel } from '@renderer/panels/UnicodeInputPanel'
@@ -110,10 +115,39 @@ async function writePlainSelection(view: EditorView): Promise<boolean> {
   return result !== false
 }
 
+/** Resolve the active theme's colors for a syntax-colored copy, or null. */
+async function resolveCopyColors(): Promise<RichCopyColors | null> {
+  const themeName = useSyntaxThemeStore.getState().activeTheme
+  const raw = (await cotInvoke(Invoke.themeGet, { name: themeName })) as string | null
+  if (raw === null) return null
+  try {
+    const theme = parseTheme(themeName, raw)
+    return { text: theme.text, background: theme.background, syntax: theme.syntax }
+  } catch {
+    return null
+  }
+}
+
 async function copySelectionWithStyle(view: EditorView): Promise<boolean> {
   const text = selectedPlainText(view.state)
   if (text.length === 0) return false
-  const result = await cotInvoke(Invoke.clipboardWrite, richClipboardPayload(text, copyStyle(view)))
+  const style = copyStyle(view)
+  // capture highlight spans + range slices synchronously, before any await:
+  // the focused view (and its selection) can change while the theme loads
+  const spans = collectHighlightSpans(view)
+  const ranges = view.state.selection.ranges
+    .filter((range) => !range.empty)
+    .map((range) => ({
+      from: range.from,
+      to: range.to,
+      text: view.state.doc.sliceString(range.from, range.to),
+    }))
+  const colors = await resolveCopyColors()
+  const payload =
+    spans.length > 0 && colors !== null
+      ? richClipboardPayloadColored(ranges, spans, style, colors)
+      : richClipboardPayload(text, style)
+  const result = await cotInvoke(Invoke.clipboardWrite, payload)
   return result !== false
 }
 

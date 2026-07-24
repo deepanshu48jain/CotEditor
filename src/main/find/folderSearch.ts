@@ -1,12 +1,13 @@
 import { BrowserWindow } from 'electron'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { basename, extname, join, relative } from 'node:path'
 import { Push } from '@shared/ipc/channels'
 import type {
   FolderSearchFileResult,
   FolderSearchMatch,
   FolderSearchRequest,
 } from '@shared/ipc/channels'
+import { fileMatchesScope } from '@shared/find/fileScope'
 import { TextFind } from '@shared/find/textFind'
 import type { FindOptions } from '@shared/find/types'
 import { textCodec } from '../documents/codec'
@@ -162,6 +163,13 @@ export async function runFolderSearch(
     if (matchCount >= MAX_TOTAL_MATCHES) break
 
     if (!request.includesOtherFileTypes && BINARY_EXTENSIONS.has(extname(path).toLowerCase())) {
+      continue
+    }
+    if (request.scope && !fileMatchesScope(request.scope, {
+      name: basename(path),
+      extension: extname(path), // includes the leading dot; matcher normalizes it away
+      relativePath: relative(request.root, path),
+    })) {
       continue
     }
     const text = decodeFile(path)

@@ -8,6 +8,7 @@ import {
   parseMultipleReplace,
   parseMultipleReplaceImport,
   serializeMultipleReplace,
+  serializeMultipleReplaceTsv,
   validateMultipleReplace,
   type MultipleReplaceDefinition,
   type Replacement,
@@ -224,6 +225,61 @@ describe('multiple-replace import', () => {
     expect(() => parseMultipleReplaceImport('[{')).toThrow(/not valid JSON/i)
     expect(() => parseMultipleReplaceImport('find\treplace\textra')).toThrow(/row 1/i)
     expect(() => parseMultipleReplaceImport('find only')).toThrow(/row 1/i)
+  })
+})
+
+describe('multiple-replace TSV export', () => {
+  it('serializes rules as headerless find\\treplace rows in import column order', () => {
+    const { tsv, exported, skipped } = serializeMultipleReplaceTsv(
+      definition([
+        { findString: 'cat', replacementString: 'dog' },
+        { findString: 'remove', replacementString: '' },
+      ]),
+    )
+    expect(tsv).toBe('cat\tdog\nremove\t')
+    expect(exported).toBe(2)
+    expect(skipped).toBe(0)
+  })
+
+  it('round-trips export -> parseMultipleReplaceImport (rules become enabled rows)', () => {
+    const def = definition([
+      { findString: 'cat', replacementString: 'dog', usesRegularExpression: true },
+      { findString: 'foo', replacementString: 'bar', isEnabled: false },
+    ])
+    const { tsv } = serializeMultipleReplaceTsv(def)
+    const imported = parseMultipleReplaceImport(tsv)
+    expect(imported.format).toBe('tsv')
+    // the two-column format is lossy: only the strings survive, all enabled
+    expect(imported.definition.replacements).toEqual([
+      { findString: 'cat', replacementString: 'dog', isEnabled: true },
+      { findString: 'foo', replacementString: 'bar', isEnabled: true },
+    ])
+  })
+
+  it('skips rows whose strings hold a tab or newline and counts them as a warning', () => {
+    const { tsv, exported, skipped } = serializeMultipleReplaceTsv(
+      definition([
+        { findString: 'ok', replacementString: 'fine' },
+        { findString: 'has\ttab', replacementString: 'x' },
+        { findString: 'y', replacementString: 'has\nnewline' },
+        { findString: 'z', replacementString: 'has\r' },
+      ]),
+    )
+    expect(exported).toBe(1)
+    expect(skipped).toBe(3)
+    expect(tsv).toBe('ok\tfine')
+    // what survives still round-trips cleanly
+    expect(parseMultipleReplaceImport(tsv).definition.replacements).toEqual([
+      { findString: 'ok', replacementString: 'fine', isEnabled: true },
+    ])
+  })
+
+  it('exports an empty definition to an empty string with zero counts', () => {
+    expect(serializeMultipleReplaceTsv(emptyMultipleReplaceDefinition())).toEqual({
+      tsv: '',
+      exported: 0,
+      skipped: 0,
+    })
   })
 })
 

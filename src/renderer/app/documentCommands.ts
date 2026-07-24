@@ -1,4 +1,5 @@
 import { Invoke, Push } from '@shared/ipc/channels'
+import type { DocOpenDialogOptions, DocOpenInWindowPayload } from '@shared/ipc/channels'
 import type { DocumentMeta, DocumentOpenResult, DocumentSaveResult, LineEnding } from '@shared/documents/types'
 import { BASIC_LINE_ENDINGS, LINE_ENDING_DESCRIPTIONS } from '@shared/documents/types'
 
@@ -12,6 +13,8 @@ import { activeMeta, activeSession, getSession, isDocDirty, useDocStore } from '
 import { useSettingsStore } from '@renderer/app/stores/settingsStore'
 import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
 import { useFolderHistory } from '@renderer/app/stores/folderHistoryStore'
+import { useUiStore } from '@renderer/app/stores/uiStore'
+import { showOpenOptionsDialog } from '@renderer/panels/OpenOptionsDialog'
 import { autosaveAllDirty } from '@renderer/app/autosave'
 import type { ResolvedMenuEntry } from '@renderer/ui/Menu/model'
 
@@ -29,17 +32,24 @@ function inFolderWindow(): boolean {
   return useFileBrowserStore.getState().root !== null
 }
 
-async function openViaDialog(): Promise<void> {
+/**
+ * Show the native open panel with the accessory options chosen in
+ * OpenOptionsDialog. `showHiddenFiles` reveals dotfiles in the panel;
+ * `readOnly` opens the chosen document(s) with editing prevented (window-scoped
+ * Prevent Editing, the same state Format > Prevent Editing toggles).
+ */
+export async function openViaDialogWithOptions(options: DocOpenDialogOptions): Promise<void> {
   // A folder window stays dedicated to its folder: File > Open there spawns a
   // separate document window (upstream never routes File > Open into a folder).
   if (inFolderWindow()) {
-    await cotInvoke(Invoke.docOpenDialogNewWindow)
+    await cotInvoke(Invoke.docOpenDialogNewWindow, options)
     return
   }
-  const results = (await cotInvoke(Invoke.docOpenDialog)) as DocumentOpenResult[]
+  const results = (await cotInvoke(Invoke.docOpenDialog, options)) as DocumentOpenResult[]
   for (const result of results) {
     addOrActivateDocument(result)
   }
+  if (options.readOnly && results.length > 0) useUiStore.getState().setPreventEditing(true)
 }
 
 /** Open Recent / other file-open menu paths: in a folder window, open in a
@@ -212,7 +222,7 @@ export function registerDocumentCommands(): () => void {
   const disposeCommands = registerCommands({
     [Cmd.file.new]: { run: () => newDocumentInProperWindow() },
     [Cmd.file.newTab]: { run: () => newDocumentInProperWindow() },
-    [Cmd.file.open]: { run: () => void openViaDialog() },
+    [Cmd.file.open]: { run: () => showOpenOptionsDialog() },
     [Cmd.file.save]: {
       run: () => {
         const meta = activeMeta()
@@ -331,6 +341,8 @@ export function registerDocumentCommands(): () => void {
   const unsubOpen = bridge.on(Push.docOpenInWindow, (payload) => {
     const result = payload as DocumentOpenResult
     addOrActivateDocument(result)
+    // cot --readonly forwards readOnly here: apply window-scoped Prevent Editing
+    if ((payload as DocOpenInWindowPayload).readOnly) useUiStore.getState().setPreventEditing(true)
   })
   const unsubActivate = bridge.on(Push.docActivate, (payload) => {
     const { docId } = payload as { docId: string }

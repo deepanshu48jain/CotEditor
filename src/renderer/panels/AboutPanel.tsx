@@ -122,6 +122,18 @@ export function AboutHost() {
         <div className={styles.footerRow}>
           <button
             type="button"
+            className={styles.secondary}
+            onClick={() =>
+              void cotInvoke(
+                Invoke.shellOpenExternal,
+                'https://github.com/coteditor/CotEditor/releases',
+              )
+            }
+          >
+            Release Notes
+          </button>
+          <button
+            type="button"
             className={styles.ok}
             onClick={() => useAboutStore.setState({ whatsNewOpen: false })}
           >

@@ -81,11 +81,18 @@ export function CharacterInspectorHost() {
           ) : (
             <>
               {scalars.length > 1 ? (
-                <p className={styles.note}>{scalars.length} scalars</p>
+                <p className={styles.note}>
+                  A character consisting of {scalars.length} Unicode characters
+                </p>
               ) : null}
               {scalars.map((info, index) => (
                 <div key={`${info.codePoint}-${index}`} className={styles.scalar}>
-                  <div className={styles.name}>{info.name}</div>
+                  <div className={styles.name}>
+                    {info.name}
+                    {info.deprecated ? (
+                      <span className={styles.deprecated}>deprecated</span>
+                    ) : null}
+                  </div>
                   <div className={styles.meta}>
                     <span>{info.display}</span>
                     <span>{info.block}</span>

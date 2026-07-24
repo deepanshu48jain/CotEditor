@@ -70,6 +70,19 @@
   color: #fff;
 }
 
+.scope {
+  flex: none;
+  max-width: 96px;
+  height: 20px;
+  appearance: auto;
+  border: 1px solid var(--separator, rgba(0, 0, 0, 0.14));
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+}
+
 .status {
   flex: 1 1 auto;
   min-width: 0;

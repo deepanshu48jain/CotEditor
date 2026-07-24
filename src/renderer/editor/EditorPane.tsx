@@ -14,7 +14,6 @@ import {
   highlightActiveLine,
   highlightActiveLineGutter,
   keymap,
-  lineNumbers,
   rectangularSelection,
   type KeyBinding,
   type ViewUpdate,
@@ -29,7 +28,9 @@ import { useDocStore } from '@renderer/app/stores/docStore'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { DocumentSession, syncAnnotation } from './DocumentSession'
 import { editorTheme } from './cm/editorTheme'
-import { resolveModeOptions } from './cm/modeOptions'
+import { resolveModeOptions, resolveSpellcheckOptions } from './cm/modeOptions'
+import { selectableLineNumbers } from './cm/lineNumberGutter'
+import { spellcheckAttributes } from './cm/spellcheckAttr'
 import { invisibles } from './cm/invisibles'
 import { indentGuides } from './cm/indentGuides'
 import { pageGuide } from './cm/pageGuide'
@@ -96,6 +97,7 @@ export interface PaneCompartments {
   font: Compartment
   direction: Compartment
   readOnly: Compartment
+  spellcheck: Compartment
   invisibles: Compartment
   indentGuides: Compartment
   pageGuide: Compartment
@@ -112,6 +114,7 @@ export function createPaneCompartments(): PaneCompartments {
     font: new Compartment(),
     direction: new Compartment(),
     readOnly: new Compartment(),
+    spellcheck: new Compartment(),
     invisibles: new Compartment(),
     indentGuides: new Compartment(),
     pageGuide: new Compartment(),
@@ -324,6 +327,11 @@ function readOnlyExt(preventEditing: boolean): Extension {
   return EditorState.readOnly.of(preventEditing)
 }
 
+/** Per-Mode spellcheck / autocorrect content attributes for this document. */
+function spellcheckExt(s: Settings, syntax: Syntax | null): Extension {
+  return spellcheckAttributes(resolveSpellcheckOptions(s, syntax))
+}
+
 /** exported separately so tests can build an EditorState without a DOM */
 export function buildPaneExtensions(options: PaneExtensionOptions): Extension[] {
   const { session, paneId } = options
@@ -348,7 +356,7 @@ export function buildPaneExtensions(options: PaneExtensionOptions): Extension[] 
     instanceHighlight({ getSettings }),
     multiCursorSupport(),
     keymap.of([...sessionKeymap(session, paneId, getSettings), ...editingKeymap]),
-    lineNumbers(),
+    selectableLineNumbers(),
     drawSelection(),
     EditorState.allowMultipleSelections.of(true),
     rectangularSelection(),
@@ -360,6 +368,7 @@ export function buildPaneExtensions(options: PaneExtensionOptions): Extension[] 
     compartments.font.of(fontExt(settings, syntax)),
     compartments.direction.of(directionExt(settings)),
     compartments.readOnly.of(readOnlyExt(getPreventEditing())),
+    compartments.spellcheck.of(spellcheckExt(settings, syntax)),
     compartments.activeLine.of(activeLineExt(settings)),
     compartments.invisibles.of(invisiblesExt(settings)),
     compartments.indentGuides.of(indentGuidesExt(settings, getSettings)),
@@ -503,6 +512,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
         effects.push(compartments.tab.reconfigure(EditorState.tabSize.of(s.tabWidth)))
         effects.push(compartments.indentGuides.reconfigure(indentGuidesExt(s, liveSettings)))
         effects.push(compartments.hanging.reconfigure(hangingIndentExt(s)))
+        // per-Mode spellcheck / autocorrect can change with the Mode too
+        effects.push(compartments.spellcheck.reconfigure(spellcheckExt(s, liveSyntax())))
       }
       if (
         next.fontName !== prev.fontName ||
@@ -595,6 +606,8 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
         compartments.tab.reconfigure(EditorState.tabSize.of(s.tabWidth)),
         compartments.indentGuides.reconfigure(indentGuidesExt(s, live)),
         compartments.hanging.reconfigure(hangingIndentExt(s)),
+        // switching a document's syntax can change its Mode's spellcheck options
+        compartments.spellcheck.reconfigure(spellcheckExt(s, syntax ?? null)),
       ],
     })
   }, [syntax])

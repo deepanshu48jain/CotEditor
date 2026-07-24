@@ -7,11 +7,12 @@ import type {
   FolderSearchResultsPayload,
 } from '@shared/ipc/channels'
 import { cotInvoke } from '@renderer/app/useWindowState'
-import { getSetting, setSetting } from '@renderer/app/stores/settingsStore'
+import { getSetting, setSetting, useSettingsStore } from '@renderer/app/stores/settingsStore'
 import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
 import { openPath } from '@renderer/app/documentCommands'
 import { getActiveView } from '@renderer/editor/activeView'
 import { EditorSelection } from '@codemirror/state'
+import { FileScopeEditor } from './FileScopeEditor'
 import styles from './FolderFind.module.css'
 
 /**
@@ -53,6 +54,10 @@ function startSearch(): void {
     finished: false,
     error: null,
   })
+  const selectedName = getSetting('folderFindSelectedScope')
+  const scope = selectedName
+    ? getSetting('fileScopes').find((s) => s.name === selectedName) ?? null
+    : null
   void cotInvoke(Invoke.folderSearchStart, {
     root,
     pattern: query,
@@ -60,8 +65,13 @@ function startSearch(): void {
     ignoresCase: getSetting('folderFindIgnoresCase'),
     includesHiddenFiles: getSetting('folderFindIncludesHiddenFiles'),
     includesOtherFileTypes: getSetting('folderFindIncludesOtherFileTypes'),
+    scope,
   })
 }
+
+/** sentinel select values (scope options use an `s:` prefix, so these can't collide) */
+const NONE_VALUE = ''
+const EDIT_VALUE = '__edit_scopes__'
 
 /** open a match's file and select the range once the editor mounts */
 async function openMatch(path: string, from: number, to: number): Promise<void> {
@@ -84,7 +94,22 @@ async function openMatch(path: string, from: number, to: number): Promise<void> 
 export function FolderFind() {
   const state = useFolderFindStore()
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const [editorOpen, setEditorOpen] = useState(false)
+  const fileScopes = useSettingsStore((s) => s.settings.fileScopes)
+  const persistedScope = useSettingsStore((s) => s.settings.folderFindSelectedScope)
   const inputRef = useRef<HTMLInputElement>(null)
+
+  // resolve the persisted choice; a name that no longer exists falls back to None
+  const selectedScope =
+    persistedScope && fileScopes.some((s) => s.name === persistedScope) ? persistedScope : null
+
+  const onScopeChange = (value: string) => {
+    if (value === EDIT_VALUE) {
+      setEditorOpen(true)
+      return // opening the editor must not change the persisted choice
+    }
+    setSetting('folderFindSelectedScope', value === NONE_VALUE ? null : value.slice(2))
+  }
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -150,6 +175,22 @@ export function FolderFind() {
           settingKey="folderFindIgnoresCase"
           onToggle={toggleOption}
         />
+        <select
+          className={styles.scope}
+          title="File scope"
+          aria-label="File scope"
+          value={selectedScope ? `s:${selectedScope}` : NONE_VALUE}
+          onChange={(e) => onScopeChange(e.target.value)}
+        >
+          <option value={NONE_VALUE}>None</option>
+          {fileScopes.map((s) => (
+            <option key={s.name} value={`s:${s.name}`}>
+              {s.name}
+            </option>
+          ))}
+          <option disabled>──────────</option>
+          <option value={EDIT_VALUE}>Edit Scopes…</option>
+        </select>
         <span className={styles.status} aria-live="polite">
           {state.error
             ? state.error
@@ -200,6 +241,7 @@ export function FolderFind() {
           <p className={styles.empty}>No matches</p>
         ) : null}
       </div>
+      {editorOpen ? <FileScopeEditor onClose={() => setEditorOpen(false)} /> : null}
     </div>
   )
 }

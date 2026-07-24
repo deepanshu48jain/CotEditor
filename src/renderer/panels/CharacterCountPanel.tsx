@@ -5,6 +5,9 @@ import { Invoke } from '@shared/ipc/channels'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { getActiveView } from '@renderer/editor/activeView'
 import { activeMeta } from '@renderer/app/stores/docStore'
+import { getSetting } from '@renderer/app/stores/settingsStore'
+import { prepareCountText, countByUnit, type PrepareCountOptions } from '@shared/text/advancedCount'
+import type { CharacterCountUnit, UnicodeNormalizationForm } from '@shared/settings/types'
 import styles from './CharacterCountPanel.module.css'
 
 /**
@@ -37,6 +40,24 @@ export function showCharacterCountPanel(): void {
   usePanel.setState({ open: true, anchor })
 }
 
+/** display names matching the Character Count settings pane */
+const UNIT_LABELS: Record<CharacterCountUnit, string> = {
+  graphemeCluster: 'Grapheme cluster',
+  unicodeScalar: 'Unicode scalar',
+  utf16: 'UTF-16',
+  byte: 'Byte',
+}
+
+const NORM_LABELS: Record<UnicodeNormalizationForm, string> = {
+  nfd: 'NFD',
+  nfc: 'NFC',
+  nfkd: 'NFKD',
+  nfkc: 'NFKC',
+  nfkcCaseFold: 'NFKC Casefold',
+  modifiedNFD: 'Modified NFD',
+  modifiedNFC: 'Modified NFC',
+}
+
 interface Counts {
   scope: 'selection' | 'document'
   characters: number
@@ -45,9 +66,16 @@ interface Counts {
   words: number
   lines: number
   bytes: number | null
+  /** the configured-unit count (null while a byte count is in flight) */
+  headline: number | null
+  /** caption naming the configured unit and active normalization */
+  headlineCaption: string
 }
 
-function computeCounts(text: string, scope: Counts['scope']): Omit<Counts, 'bytes'> {
+function computeCounts(
+  text: string,
+  scope: Counts['scope'],
+): Omit<Counts, 'bytes' | 'headline' | 'headlineCaption'> {
   let graphemes = 0
   for (const _ of new Intl.Segmenter().segment(text)) graphemes++
   const words = [...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text)].filter(
@@ -82,12 +110,48 @@ export function CharacterCountHost() {
       ? view.state.doc.toString()
       : view.state.sliceDoc(range.from, range.to)
     const base = computeCounts(text, scope)
-    setCounts({ ...base, bytes: null })
-    const encoding = activeMeta()?.encoding ?? 'utf-8'
+
+    // configured headline count (unit + normalization + ignore options)
+    const unit = getSetting('countUnit')
+    const form = getSetting('countNormalizationForm')
+    const normalizes = getSetting('countNormalizes')
+    const opts: PrepareCountOptions = {
+      countIgnoresNewlines: getSetting('countIgnoresNewlines'),
+      countIgnoresWhitespaces: getSetting('countIgnoresWhitespaces'),
+      countTreatsConsecutiveWhitespaceAsSingle: getSetting('countTreatsConsecutiveWhitespaceAsSingle'),
+      countNormalizes: normalizes,
+      countNormalizationForm: form,
+    }
+    const prepared = prepareCountText(text, opts)
+    const headlineCaption = normalizes
+      ? `${UNIT_LABELS[unit]} (${NORM_LABELS[form]})`
+      : UNIT_LABELS[unit]
+    const headline = countByUnit(prepared, unit) // null for the byte unit
+
     let canceled = false
+    setCounts({ ...base, bytes: null, headline, headlineCaption })
+
+    const encoding = activeMeta()?.encoding ?? 'utf-8'
     void cotInvoke(Invoke.textByteCount, { text, encoding }).then((bytes) => {
-      if (!canceled) setCounts({ ...base, bytes: typeof bytes === 'number' ? bytes : null })
+      if (!canceled) {
+        setCounts((prev) =>
+          prev ? { ...prev, bytes: typeof bytes === 'number' ? bytes : null } : prev,
+        )
+      }
     })
+    // the byte unit needs the configured count encoding on the prepared text
+    if (unit === 'byte') {
+      void cotInvoke(Invoke.textByteCount, {
+        text: prepared,
+        encoding: getSetting('countEncoding'),
+      }).then((n) => {
+        if (!canceled) {
+          setCounts((prev) =>
+            prev ? { ...prev, headline: typeof n === 'number' ? n : null } : prev,
+          )
+        }
+      })
+    }
     return () => {
       canceled = true
     }
@@ -110,6 +174,12 @@ export function CharacterCountHost() {
         <h3 className={styles.title}>
           {counts.scope === 'selection' ? 'Selection' : 'Document'}
         </h3>
+        <div className={styles.headline}>
+          <span className={styles.headlineValue}>
+            {counts.headline !== null ? counts.headline.toLocaleString() : ''}
+          </span>
+          <span className={styles.caption}>{counts.headlineCaption}</span>
+        </div>
         <dl className={styles.grid}>
           {rows.map(([label, value]) => (
             <div key={label} className={styles.row}>

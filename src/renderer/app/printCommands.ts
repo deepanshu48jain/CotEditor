@@ -1,13 +1,13 @@
 import { Invoke } from '@shared/ipc/channels'
 import { parseTheme, type Theme } from '@shared/theme/model'
-import { buildPrintHtml, type PrintColors, type PrintSpan } from '@shared/text/printHtml'
+import { buildPrintHtml, type PrintColors } from '@shared/text/printHtml'
 import { Cmd } from '@renderer/commands/commandIds'
 import { registerCommands } from '@renderer/commands/registry'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { getSetting } from '@renderer/app/stores/settingsStore'
 import { activeMeta, activeSession } from '@renderer/app/stores/docStore'
 import { getActiveView } from '@renderer/editor/activeView'
-import { highlightField } from '@renderer/editor/cm/highlightField'
+import { collectHighlightSpans } from '@renderer/editor/cm/highlightSpans'
 import { useSyntaxThemeStore } from '@renderer/app/stores/syntaxThemeStore'
 
 /**
@@ -16,26 +16,6 @@ import { useSyntaxThemeStore } from '@renderer/app/stores/syntaxThemeStore'
  * invisibles, and theme colors per the Print settings — and hands it to the
  * hidden print window in main.
  */
-
-/** current whole-document syntax spans from the focused view's decoration set */
-function collectSpans(): PrintSpan[] {
-  const view = getActiveView()
-  if (!view) return []
-  const spans: PrintSpan[] = []
-  try {
-    const decorations = view.state.field(highlightField)
-    const iter = decorations.iter()
-    while (iter.value !== null) {
-      const className = (iter.value.spec as { class?: string }).class ?? ''
-      const match = /cm-cot-([a-z]+)/.exec(className)
-      if (match?.[1]) spans.push({ from: iter.from, to: iter.to, type: match[1] })
-      iter.next()
-    }
-  } catch {
-    // view without the highlight field (plain text): print uncolored
-  }
-  return spans
-}
 
 function themeColors(theme: Theme): PrintColors {
   return {
@@ -95,7 +75,7 @@ async function printActiveDocument(): Promise<void> {
     primaryFooterAlignment: getSetting('primaryFooterAlignment'),
     secondaryFooter: getSetting('secondaryFooterContent'),
     secondaryFooterAlignment: getSetting('secondaryFooterAlignment'),
-    spans: collectSpans(),
+    spans: collectHighlightSpans(getActiveView()),
   })
 
   await cotInvoke(Invoke.appPrintHtml, { html })

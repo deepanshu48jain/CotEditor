@@ -1,0 +1,84 @@
+/* Open panel accessory pre-dialog (Swift: OpenPanelAccessory). */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 14vh;
+  background: rgba(0, 0, 0, 0.18);
+  /* floating surfaces must not sit under the window drag region */
+  -webkit-app-region: no-drag;
+}
+
+.dialog {
+  width: 300px;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--menu-bg, rgba(246, 246, 246, 0.96));
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--window-border, rgba(0, 0, 0, 0.16));
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.4);
+  color: var(--chrome-fg, #272727);
+  font-size: 12px;
+  outline: none;
+}
+
+.title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.options label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.push {
+  height: 22px;
+  min-width: 68px;
+  padding: 0 12px;
+  border: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+  border-radius: 5px;
+  background: var(--control-bg, #ffffff);
+  color: var(--text-primary, #272727);
+  font-size: 12px;
+  cursor: default;
+}
+
+.push:hover {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.06));
+}
+
+.primary {
+  composes: push;
+  border-color: transparent;
+  background: var(--accent, #0a60ff);
+  color: #ffffff;
+}
+
+.primary:hover {
+  background: var(--accent, #0a60ff);
+  filter: brightness(1.08);
+}

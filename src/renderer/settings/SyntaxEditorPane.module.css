@@ -72,6 +72,19 @@
   opacity: 0.75;
 }
 
+.issueBadge {
+  flex: none;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--danger, #e0483e);
+  white-space: nowrap;
+}
+
+/* keep the warning legible on the selected (accent-filled) row */
+.listRowSelected .issueBadge {
+  color: #fff;
+}
+
 .listActions {
   flex: none;
   display: flex;

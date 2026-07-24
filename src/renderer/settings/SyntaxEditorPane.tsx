@@ -206,6 +206,27 @@ function regexIssue(pattern: string): string | null {
   }
 }
 
+/**
+ * Count of invalid regular expressions across the loaded definition — every
+ * regex-bearing highlight rule (begin/end) plus all outline patterns. Mirrors
+ * upstream's per-open-definition validation; only the selected syntax is loaded,
+ * so the badge is inherently selected-syntax-only.
+ */
+function definitionIssueCount(working: Working): number {
+  let count = 0
+  for (const type of TERM_TYPES) {
+    for (const rule of working.highlights[type]) {
+      if (!rule.regularExpression) continue
+      if (rule.begin && regexIssue(rule.begin)) count++
+      if (rule.end && regexIssue(rule.end)) count++
+    }
+  }
+  for (const rule of working.outlines) {
+    if (rule.pattern && regexIssue(rule.pattern)) count++
+  }
+  return count
+}
+
 type EditorTab = 'highlighting' | 'outline' | 'completion' | 'fileMapping' | 'comments'
 
 export function SyntaxEditorPane() {
@@ -268,6 +289,9 @@ export function SyntaxEditorPane() {
   )
 
   const item = items.find((entry) => entry.name === selected)
+
+  // invalid-regex count for the loaded (selected) definition; drives the ⚠ badge
+  const issueCount = working ? definitionIssueCount(working) : 0
 
   // display the list in the same custom order the Syntax menu uses
   const orderedNames = orderSyntaxNames(
@@ -333,6 +357,14 @@ export function SyntaxEditorPane() {
                 {entry.origin !== 'bundled' ? (
                   <span className={styles.badge}>
                     {entry.origin === 'customized' ? 'customized' : 'custom'}
+                  </span>
+                ) : null}
+                {entry.name === selected && issueCount > 0 ? (
+                  <span
+                    className={styles.issueBadge}
+                    title={`${issueCount} invalid regular expression${issueCount === 1 ? '' : 's'}`}
+                  >
+                    ⚠ {issueCount}
                   </span>
                 ) : null}
               </button>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { MouseEvent } from 'react'
 import { Invoke } from '@shared/ipc/channels'
 import type {
   CompletionWordType,
@@ -9,6 +10,8 @@ import type {
 import { DEFAULT_MODE_OPTIONS } from '@shared/settings/defaults'
 import { setSetting, useSettingsStore } from '@renderer/app/stores/settingsStore'
 import { cotInvoke } from '@renderer/app/useWindowState'
+import { useMenuHost } from '@renderer/ui/Menu/MenuHost'
+import type { ResolvedMenuEntry } from '@renderer/ui/Menu/model'
 import styles from './ModePane.module.css'
 
 /**
@@ -19,7 +22,8 @@ import styles from './ModePane.module.css'
 
 type Target = { kind: 'general' } | { kind: 'code' } | { kind: 'syntax'; name: string }
 
-const FLAG_LABELS: Array<[keyof ModeOptions & string, string]> = [
+// [key, label, optional title tooltip]
+const FLAG_LABELS: Array<[keyof ModeOptions & string, string, string?]> = [
   ['smartInsertDelete', 'Smart insert and delete'],
   ['automaticQuoteSubstitution', 'Smart quotes'],
   ['automaticDashSubstitution', 'Smart dashes'],
@@ -27,6 +31,12 @@ const FLAG_LABELS: Array<[keyof ModeOptions & string, string]> = [
   ['automaticPeriodSubstitution', 'Add period with double space'],
   ['automaticSymbolBalancing', 'Automatically insert closing brackets and quotes'],
   ['automaticCompletion', 'Suggest completions while typing'],
+  ['continuousSpellChecking', 'Check spelling while typing'],
+  [
+    'automaticSpellingCorrection',
+    'Correct spelling automatically',
+    'Best-effort via the Windows spellchecker.',
+  ],
 ]
 
 const WORD_TYPES: Array<[CompletionWordType, string]> = [
@@ -39,6 +49,7 @@ export function ModePane() {
   const modes = useSettingsStore((s) => s.settings.modes)
   const [target, setTarget] = useState<Target>({ kind: 'general' })
   const [syntaxNames, setSyntaxNames] = useState<string[]>([])
+  const { openMenu } = useMenuHost()
 
   useEffect(() => {
     void cotInvoke(Invoke.syntaxList).then((list) => setSyntaxNames(list as string[]))
@@ -81,15 +92,45 @@ export function ModePane() {
     setTarget({ kind: 'code' })
   }
 
+  /** reset a syntax override back to an empty (inherit-everything) set */
+  const clearOverrides = (name: string) => {
+    setSetting('modes', { ...modes, syntaxes: { ...(modes.syntaxes ?? {}), [name]: {} } })
+  }
+
+  /** reset a base mode to its shipped defaults */
+  const restoreBaseDefaults = (kind: 'general' | 'code') => {
+    setSetting('modes', { ...modes, [kind]: DEFAULT_MODE_OPTIONS[kind] })
+  }
+
   const restoreDefaults = () => {
-    if (target.kind === 'syntax') {
-      setSetting('modes', {
-        ...modes,
-        syntaxes: { ...(modes.syntaxes ?? {}), [target.name]: {} },
-      })
-    } else {
-      setSetting('modes', { ...modes, [target.kind]: DEFAULT_MODE_OPTIONS[target.kind] })
-    }
+    if (target.kind === 'syntax') clearOverrides(target.name)
+    else restoreBaseDefaults(target.kind)
+  }
+
+  // right-click on a mode row: override rows get Remove / Clear Overrides,
+  // base rows get Restore Defaults (mirrors the macOS Mode-list context menu)
+  const openRowContextMenu = (event: MouseEvent, rowTarget: Target) => {
+    event.preventDefault()
+    setTarget(rowTarget)
+    const item = (id: string, title: string, onSelect: () => void): ResolvedMenuEntry => ({
+      kind: 'item',
+      id,
+      title,
+      enabled: true,
+      onSelect,
+    })
+    const entries: ResolvedMenuEntry[] =
+      rowTarget.kind === 'syntax'
+        ? [
+            item('mode:remove', 'Remove', () => removeOverride(rowTarget.name)),
+            item('mode:clearOverrides', 'Clear Overrides', () => clearOverrides(rowTarget.name)),
+          ]
+        : [item('mode:restoreDefaults', 'Restore Defaults', () => restoreBaseDefaults(rowTarget.kind))]
+    openMenu({
+      entries,
+      anchorRect: { x: event.clientX, y: event.clientY, width: 0, height: 0 },
+      placement: 'below',
+    })
   }
 
   const targetKey = target.kind === 'syntax' ? `syntax:${target.name}` : target.kind
@@ -102,11 +143,13 @@ export function ModePane() {
             label="General"
             selected={targetKey === 'general'}
             onSelect={() => setTarget({ kind: 'general' })}
+            onContextMenu={(e) => openRowContextMenu(e, { kind: 'general' })}
           />
           <ModeRow
             label="Code"
             selected={targetKey === 'code'}
             onSelect={() => setTarget({ kind: 'code' })}
+            onContextMenu={(e) => openRowContextMenu(e, { kind: 'code' })}
           />
           {overrideNames.map((name) => (
             <ModeRow
@@ -115,6 +158,7 @@ export function ModePane() {
               indent
               selected={targetKey === `syntax:${name}`}
               onSelect={() => setTarget({ kind: 'syntax', name })}
+              onContextMenu={(e) => openRowContextMenu(e, { kind: 'syntax', name })}
             />
           ))}
         </ul>
@@ -181,8 +225,8 @@ export function ModePane() {
             <option value="8">8</option>
           </select>
         </label>
-        {FLAG_LABELS.map(([key, label]) => (
-          <label key={key} className={styles.checkRow}>
+        {FLAG_LABELS.map(([key, label, tip]) => (
+          <label key={key} className={styles.checkRow} title={tip}>
             <input
               type="checkbox"
               checked={Boolean(effective[key])}
@@ -224,11 +268,13 @@ function ModeRow({
   selected,
   indent = false,
   onSelect,
+  onContextMenu,
 }: {
   label: string
   selected: boolean
   indent?: boolean
   onSelect: () => void
+  onContextMenu?: (event: MouseEvent) => void
 }) {
   return (
     <li>
@@ -239,6 +285,7 @@ function ModeRow({
         className={selected ? `${styles.listRow} ${styles.listRowSelected}` : styles.listRow}
         style={indent ? { paddingLeft: 20 } : undefined}
         onClick={onSelect}
+        onContextMenu={onContextMenu}
       >
         {label}
       </button>

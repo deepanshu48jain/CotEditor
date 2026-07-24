@@ -343,6 +343,42 @@ export function parseMultipleReplaceImport(text: string): MultipleReplaceImport 
   }
 }
 
+// MARK: Export
+
+/** Result of {@link serializeMultipleReplaceTsv}. */
+export interface MultipleReplaceTsvExport {
+  /** `findString \t replacementString` rows, `\n`-joined, with NO header row */
+  tsv: string
+  /** number of rules written to the TSV */
+  exported: number
+  /** rules dropped because a string held a tab/newline the importer cannot restore */
+  skipped: number
+}
+
+/**
+ * Serializes a definition's rules to the two-column TSV that
+ * {@link parseMultipleReplaceImport} reads back — `findString \t
+ * replacementString`, one rule per `\n`-joined row, with no header. The
+ * importer never unescapes, so a rule whose find or replacement string contains
+ * a tab or a newline cannot round-trip; those rows are skipped and counted
+ * rather than corrupting the column/row structure. Disabled/regex/description
+ * metadata is intentionally lost, matching the lossy two-column format.
+ */
+export function serializeMultipleReplaceTsv(
+  definition: MultipleReplaceDefinition,
+): MultipleReplaceTsvExport {
+  const rows: string[] = []
+  let skipped = 0
+  for (const rule of definition.replacements) {
+    if (/[\t\r\n]/.test(rule.findString) || /[\t\r\n]/.test(rule.replacementString)) {
+      skipped += 1
+      continue
+    }
+    rows.push(`${rule.findString}\t${rule.replacementString}`)
+  }
+  return { tsv: rows.join('\n'), exported: rows.length, skipped }
+}
+
 // MARK: Apply
 
 /**

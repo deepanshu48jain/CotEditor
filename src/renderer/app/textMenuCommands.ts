@@ -40,10 +40,13 @@ import {
   localizedUppercase,
 } from '@shared/text/transform'
 import {
+  modifiedNormalizationForms,
   normalizeUnicode,
   standardNormalizationForms,
   type UnicodeNormalizationForm,
 } from '@shared/text/normalization'
+import { showSortByPatternDialog } from '@renderer/panels/SortByPatternDialog'
+import { showCustomSurroundDialog } from '@renderer/panels/CustomSurroundDialog'
 
 /**
  * The Text menu (Swift: EditorTextView's line-processing, transformation,
@@ -258,13 +261,7 @@ export function registerTextMenuCommands(): () => void {
     [Cmd.text.surroundCustom]: {
       run: () => {
         const view = activeEditable()
-        if (!view) return
-        const pair = window.prompt('Surround with (type opening and closing, e.g. «»):', '')
-        if (!pair || pair.length < 1) return
-        const open = pair[0]!
-        const close = pair.length > 1 ? pair[pair.length - 1]! : open
-        const ranges = view.state.selection.ranges.filter((r) => !r.empty).map((r): TextRange => [r.from, r.to])
-        if (ranges.length > 0) applyPlan(view, surround(view.state.doc.toString(), ranges, open, close))
+        if (view && view.state.selection.ranges.some((r) => !r.empty)) showCustomSurroundDialog()
       },
       isEnabled: () => {
         const view = activeEditable()
@@ -283,7 +280,12 @@ export function registerTextMenuCommands(): () => void {
     [Cmd.text.moveLineUp]: linePlanCommand(moveLineUp),
     [Cmd.text.moveLineDown]: linePlanCommand(moveLineDown),
     [Cmd.text.sortLines]: scopePlanCommand((text, range) => sortLinesAscending(text, range)),
-    [Cmd.text.sortLinesByPattern]: scopePlanCommand((text, range) => sortLinesAscending(text, range)),
+    [Cmd.text.sortLinesByPattern]: {
+      run: () => {
+        if (activeEditable()) showSortByPatternDialog()
+      },
+      isEnabled: () => activeEditable() !== null,
+    },
     [Cmd.text.reverseLines]: scopePlanCommand((text, range) => reverseLines(text, range)),
     [Cmd.text.shuffleLines]: scopePlanCommand((text, range) => shuffleLines(text, range)),
     [Cmd.text.deleteDuplicateLines]: linePlanCommand(deleteDuplicateLine),
@@ -303,19 +305,23 @@ export function registerTextMenuCommands(): () => void {
     [Cmd.text.urlDecode]: transformCommand(decodeURL),
   })
 
-  // Unicode Normalization dynamic submenu
-  const disposeNormalization = registerDynamicMenu('unicodeNormalization', (): ResolvedMenuEntry[] =>
-    standardNormalizationForms.map((form) => ({
-      kind: 'item',
-      id: `normalize:${form}`,
-      title: NORMALIZATION_TITLES[form] ?? form,
-      enabled: activeEditable() !== null,
-      onSelect: () => {
-        const view = activeEditable()
-        if (view) transformSelectionOrDocument((t) => normalizeUnicode(t, form))(view)
-      },
-    })),
-  )
+  // Unicode Normalization dynamic submenu — the five standard forms, then the
+  // two Apple-modified forms, separated as in CotEditor's Normalization menu.
+  const normalizationItem = (form: UnicodeNormalizationForm): ResolvedMenuEntry => ({
+    kind: 'item',
+    id: `normalize:${form}`,
+    title: NORMALIZATION_TITLES[form] ?? form,
+    enabled: activeEditable() !== null,
+    onSelect: () => {
+      const view = activeEditable()
+      if (view) transformSelectionOrDocument((t) => normalizeUnicode(t, form))(view)
+    },
+  })
+  const disposeNormalization = registerDynamicMenu('unicodeNormalization', (): ResolvedMenuEntry[] => [
+    ...standardNormalizationForms.map(normalizationItem),
+    { kind: 'separator' },
+    ...modifiedNormalizationForms.map(normalizationItem),
+  ])
 
   return () => {
     disposeCommands()

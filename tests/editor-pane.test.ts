@@ -4,6 +4,7 @@ import type { Settings } from '../src/shared/settings/types'
 import type { Syntax } from '../src/shared/syntax/model'
 import { DocumentSession, syncAnnotation } from '../src/renderer/editor/DocumentSession'
 import { buildPaneExtensions, resolveEditorFontOptions } from '../src/renderer/editor/EditorPane'
+import { resolveSpellcheckOptions } from '../src/renderer/editor/cm/modeOptions'
 
 const makeSettings = (overrides: Partial<Settings> = {}): Settings => ({
   ...DEFAULT_SETTINGS,
@@ -107,5 +108,40 @@ describe('buildPaneExtensions (headless)', () => {
     expect(session.getText()).toBe('hello\nworld')
     expect(session.isDirty).toBe(false)
     expect(session.canRedo).toBe(true)
+  })
+})
+
+describe('resolveSpellcheckOptions', () => {
+  it('resolves from the general mode for a null syntax', () => {
+    const settings = makeSettings()
+    expect(resolveSpellcheckOptions(settings, null)).toEqual({
+      spellcheck: settings.modes.general.continuousSpellChecking,
+      autocorrect: settings.modes.general.automaticSpellingCorrection,
+    })
+  })
+
+  it('resolves from the code mode for a code syntax', () => {
+    const settings = makeSettings()
+    const codeSyntax = { name: 'TypeScript', kind: 'code' } as Syntax
+    expect(resolveSpellcheckOptions(settings, codeSyntax)).toEqual({
+      spellcheck: settings.modes.code.continuousSpellChecking,
+      autocorrect: settings.modes.code.automaticSpellingCorrection,
+    })
+  })
+
+  it('layers a per-syntax override on top of the kind default', () => {
+    const codeSyntax = { name: 'TypeScript', kind: 'code' } as Syntax
+    const settings = makeSettings({
+      modes: {
+        ...DEFAULT_SETTINGS.modes,
+        syntaxes: {
+          TypeScript: { continuousSpellChecking: true, automaticSpellingCorrection: true },
+        },
+      },
+    })
+    expect(resolveSpellcheckOptions(settings, codeSyntax)).toEqual({
+      spellcheck: true,
+      autocorrect: true,
+    })
   })
 })

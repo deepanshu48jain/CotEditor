@@ -45,6 +45,19 @@
   overflow-wrap: break-word;
 }
 
+.deprecated {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: var(--danger, #e0483e);
+  vertical-align: middle;
+}
+
 .meta {
   display: flex;
   flex-direction: column;

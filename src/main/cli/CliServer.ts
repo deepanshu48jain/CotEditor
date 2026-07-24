@@ -22,6 +22,10 @@ export interface CliRequest {
   column?: number
   syntax?: string
   wait?: boolean
+  /** open without activating/focusing the window (upstream `--background`, `-g`) */
+  background?: boolean
+  /** open the document(s) with editing prevented (`-r`/`--readonly`) */
+  readOnly?: boolean
 }
 
 interface CliReply {
@@ -95,8 +99,11 @@ class CliServer {
     }
 
     const win = windowManager.lastFocusedDocumentWindow ?? windowManager.createDocumentWindow()
-    if (win.isMinimized()) win.restore()
-    win.focus()
+    // `--background` (`-g`) opens without activating the window, like upstream.
+    if (!request.background) {
+      if (win.isMinimized()) win.restore()
+      win.focus()
+    }
 
     const openedDocIds: string[] = []
     try {
@@ -159,6 +166,7 @@ class CliServer {
       ...(initialText !== null ? { restoreText: initialText } : {}),
       ...(goto !== null ? { goto } : {}),
       ...(request.syntax !== undefined ? { syntax: request.syntax } : {}),
+      ...(request.readOnly ? { readOnly: true } : {}),
     })
   }
 

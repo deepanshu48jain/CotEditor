@@ -8,6 +8,8 @@ interface UiStore {
   toggleTabBar: () => void
   toggleToolbar: () => void
   togglePreventEditing: () => void
+  /** set Prevent Editing directly (Open as read-only, cot --readonly) */
+  setPreventEditing: (value: boolean) => void
 }
 
 export const useUiStore = create<UiStore>((set) => ({
@@ -17,4 +19,5 @@ export const useUiStore = create<UiStore>((set) => ({
   toggleTabBar: () => set((state) => ({ showTabBar: !state.showTabBar })),
   toggleToolbar: () => set((state) => ({ showToolbar: !state.showToolbar })),
   togglePreventEditing: () => set((state) => ({ preventEditing: !state.preventEditing })),
+  setPreventEditing: (value) => set({ preventEditing: value }),
 }))

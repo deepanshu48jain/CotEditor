@@ -46,6 +46,9 @@ import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
 import { EncodingChangeDialog } from '@renderer/panels/EncodingChangeDialog'
 import { CharacterInspectorHost } from '@renderer/panels/CharacterInspectorPopover'
 import { ColorCodePanelHost } from '@renderer/panels/ColorCodePanel'
+import { OpenOptionsHost } from '@renderer/panels/OpenOptionsDialog'
+import { SortByPatternHost } from '@renderer/panels/SortByPatternDialog'
+import { CustomSurroundHost } from '@renderer/panels/CustomSurroundDialog'
 import { UnicodeInputPanelHost } from '@renderer/panels/UnicodeInputPanel'
 import { FindPanelHost } from '@renderer/find/FindPanelHost'
 import { MultipleReplacePanel } from '@renderer/find/MultipleReplacePanel'
@@ -362,6 +365,9 @@ export function AppShell() {
       <CharacterInspectorHost />
       <CharacterCountHost />
       <ColorCodePanelHost />
+      <OpenOptionsHost />
+      <SortByPatternHost />
+      <CustomSurroundHost />
       <UnicodeInputPanelHost />
       <FindPanelHost />
       <MultipleReplacePanel />

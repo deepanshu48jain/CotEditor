@@ -82,6 +82,46 @@ test('key binding recorder overrides and restores a shortcut', async () => {
   await app.close()
 })
 
+test('mode pane exposes the spelling toggles', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  await window.locator('.cm-content').waitFor()
+
+  const settings = await openSettings(app, window)
+  await settings.getByRole('button', { name: 'Mode', exact: true }).click()
+
+  await expect(settings.getByText('Check spelling while typing')).toBeVisible()
+  await expect(settings.getByText('Correct spelling automatically')).toBeVisible()
+  await app.close()
+})
+
+test('syntax editor shows a warning badge for an invalid regular expression', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  await window.locator('.cm-content').waitFor()
+
+  const settings = await openSettings(app, window)
+  await settings.getByRole('button', { name: 'Syntax', exact: true }).click()
+
+  // work on an editable copy so the broken rule can be added and cleaned up
+  const list = settings.getByRole('listbox', { name: 'Syntaxes' })
+  await list.getByRole('option', { name: /^JSON$/ }).click()
+  await settings.getByRole('button', { name: 'Duplicate Syntax' }).click()
+  await list.getByRole('option', { name: 'JSON copy' }).click()
+
+  // add a regex highlight rule whose pattern does not compile
+  await settings.getByRole('button', { name: 'Add Rule' }).click()
+  await settings.getByRole('checkbox', { name: 'Regular expression' }).last().check()
+  await settings.getByRole('textbox', { name: 'Begin' }).last().fill('(')
+
+  // the ⚠ badge appears beside the selected syntax's name
+  await expect(settings.getByText(/⚠\s*1/)).toBeVisible()
+
+  await settings.getByRole('button', { name: 'Delete Syntax' }).click()
+  await expect(list.getByRole('option', { name: 'JSON copy' })).toHaveCount(0)
+  await app.close()
+})
+
 test('syntax editor lists bundled syntaxes and duplicates one', async () => {
   const app = await launchApp()
   const window = await app.firstWindow()

@@ -3,7 +3,7 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { statSync } from 'node:fs'
 import { basename } from 'node:path'
 import { Invoke } from '@shared/ipc/channels'
-import type { EncodingLossyCheckRequest } from '@shared/ipc/channels'
+import type { DocOpenDialogOptions, EncodingLossyCheckRequest } from '@shared/ipc/channels'
 import {
   LINE_ENDING_CHARS,
   type DocumentOpenResult,
@@ -33,6 +33,18 @@ const OPEN_FILTERS = [
   { name: 'All Files', extensions: ['*'] },
   { name: 'Text Files', extensions: ['txt'] },
 ]
+
+/** Open-panel properties, revealing hidden files when the accessory asks for it. */
+function openDialogProperties(
+  options: DocOpenDialogOptions,
+): Array<'openFile' | 'multiSelections' | 'showHiddenFiles'> {
+  const properties: Array<'openFile' | 'multiSelections' | 'showHiddenFiles'> = [
+    'openFile',
+    'multiSelections',
+  ]
+  if (options.showHiddenFiles) properties.push('showHiddenFiles')
+  return properties
+}
 
 function senderWindow(event: IpcMainInvokeEvent): BrowserWindow | null {
   return BrowserWindow.fromWebContents(event.sender)
@@ -296,11 +308,12 @@ export function registerDocumentHandlers(argvFiles: string[] = []): void {
     autosaveService.record(docId, entry)
   })
 
-  ipcMain.handle(Invoke.docOpenDialog, async (event): Promise<DocumentOpenResult[]> => {
+  ipcMain.handle(Invoke.docOpenDialog, async (event, payload): Promise<DocumentOpenResult[]> => {
     const win = senderWindow(event)
     if (!win) return []
+    const options = (payload ?? {}) as DocOpenDialogOptions
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
-      properties: ['openFile', 'multiSelections'],
+      properties: openDialogProperties(options),
       filters: OPEN_FILTERS,
     })
     if (canceled) return []
@@ -315,11 +328,12 @@ export function registerDocumentHandlers(argvFiles: string[] = []): void {
   // File > Open from a folder window: pick files, then open them in a fresh
   // document window so the folder window stays dedicated to its folder
   // (upstream's File > Open always spawns a standalone window).
-  ipcMain.handle(Invoke.docOpenDialogNewWindow, async (event): Promise<void> => {
+  ipcMain.handle(Invoke.docOpenDialogNewWindow, async (event, payload): Promise<void> => {
     const win = senderWindow(event)
     if (!win) return
+    const options = (payload ?? {}) as DocOpenDialogOptions
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
-      properties: ['openFile', 'multiSelections'],
+      properties: openDialogProperties(options),
       filters: OPEN_FILTERS,
     })
     if (canceled || filePaths.length === 0) return

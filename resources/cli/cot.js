@@ -12,8 +12,14 @@
  *   -s, --syntax NAME   set the syntax of the opened document
  *   -l, --line LINE     jump to LINE (1-based; negative counts from the end)
  *   -c, --column COL    jump to COL on the target line
- *   -g, --goto SPEC     file:line[:column] shorthand
+ *   -g, --background    open without activating the window
+ *   -r, --readonly      open the document(s) as read-only
+ *       --goto SPEC     file:line[:column] shorthand (long-only)
  *   -h, --help          show this help
+ *
+ * Breaking change vs. earlier port builds: `-g` now means `--background`
+ * (upstream semantics); the file:line[:column] shorthand is the long-only
+ * `--goto`.
  */
 'use strict'
 
@@ -29,16 +35,21 @@ function pipePath() {
 function printHelp() {
   console.log(
     [
-      'usage: cot [-w] [-n] [-s syntax] [-l line [-c column]] [--goto file:line[:column]] [file ...]',
+      'usage: cot [-wngr] [-s syntax] [-l line [-c column]] [--goto file:line[:column]] [file ...]',
       '       <command> | cot -    pipe stdin into a new document',
       '',
-      '  -w, --wait      wait until the documents are closed',
-      '  -n, --new       create a new untitled document',
-      '  -s, --syntax    syntax name for the opened document',
-      '  -l, --line      jump to line (1-based)',
-      '  -c, --column    jump to column',
-      '  -g, --goto      file:line[:column]',
-      '  -h, --help      show this help',
+      '  -w, --wait        wait until the documents are closed',
+      '  -n, --new         create a new untitled document',
+      '  -s, --syntax      syntax name for the opened document',
+      '  -l, --line        jump to line (1-based)',
+      '  -c, --column      jump to column',
+      '  -g, --background  open without activating the window',
+      '  -r, --readonly    open the document(s) as read-only',
+      '      --goto        file:line[:column] (long-only)',
+      '  -h, --help        show this help',
+      '',
+      'Note: -g now means --background (was --goto). Use the long-only --goto for',
+      'the file:line[:column] shorthand.',
     ].join('\n'),
   )
 }
@@ -75,6 +86,13 @@ function parseArgs(argv) {
         request.column = parseInt(argv[++i], 10)
         break
       case '-g':
+      case '--background':
+        request.background = true
+        break
+      case '-r':
+      case '--readonly':
+        request.readOnly = true
+        break
       case '--goto': {
         const spec = argv[++i] ?? ''
         const match = /^(.+?):(-?\d+)(?::(-?\d+))?$/.exec(spec)

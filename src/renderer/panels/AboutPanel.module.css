@@ -68,8 +68,20 @@
 
 .footerRow {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 8px;
   margin-top: 8px;
+}
+
+.secondary {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--accent, #0a82ff);
+  font: inherit;
+  padding: 5px 8px;
+  cursor: pointer;
 }
 
 .ok {

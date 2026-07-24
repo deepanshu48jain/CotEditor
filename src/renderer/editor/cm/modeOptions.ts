@@ -36,3 +36,27 @@ export function resolveIndentOptions(settings: Settings, syntax: Syntax | null):
   const width = mode.indentWidth && mode.indentWidth > 0 ? mode.indentWidth : settings.tabWidth
   return { useSpaces, width }
 }
+
+export interface ResolvedSpellcheck {
+  /** continuous (as-you-type) spell checking */
+  spellcheck: boolean
+  /** automatic spelling correction */
+  autocorrect: boolean
+}
+
+/**
+ * The effective spellcheck options for a document, resolved from the active
+ * Mode's `continuousSpellChecking` / `automaticSpellingCorrection` with the same
+ * precedence as {@link resolveIndentOptions} (per-kind default + per-syntax
+ * override). A `null` syntax falls back to the `general` mode.
+ */
+export function resolveSpellcheckOptions(
+  settings: Settings,
+  syntax: Syntax | null,
+): ResolvedSpellcheck {
+  const mode = resolveModeOptions(settings, syntax)
+  return {
+    spellcheck: mode.continuousSpellChecking,
+    autocorrect: mode.automaticSpellingCorrection,
+  }
+}

@@ -20,6 +20,7 @@ import {
   parseMultipleReplaceImport,
   parseMultipleReplace,
   serializeMultipleReplace,
+  serializeMultipleReplaceTsv,
   validateMultipleReplace,
   type MultipleReplaceDefinition,
   type Replacement,
@@ -395,6 +396,17 @@ function PanelBody() {
     showHud(`Imported ${plural(count, 'rule')}`)
   }, [definition, showHud, updateDefinition])
 
+  const exportRulesToClipboard = useCallback(async (): Promise<void> => {
+    if (definition === null) return
+    const { tsv, exported, skipped } = serializeMultipleReplaceTsv(definition)
+    await cotInvoke(Invoke.clipboardWrite, { text: tsv })
+    showHud(
+      skipped > 0
+        ? `Exported ${plural(exported, 'rule')} (${plural(skipped, 'rule')} skipped)`
+        : `Exported ${plural(exported, 'rule')}`,
+    )
+  }, [definition, showHud])
+
   const removeRule = useCallback((): void => {
     if (selectedRow === null || definition === null) return
     const count = definition.replacements.length
@@ -688,6 +700,16 @@ function PanelBody() {
                   onClick={() => void importRulesFromClipboard()}
                 >
                   Import
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.gadgetButton} ${styles.importButton}`}
+                  aria-label="Export rules to clipboard"
+                  title="Export rules as TSV to the clipboard"
+                  disabled={definition.replacements.length === 0}
+                  onClick={() => void exportRulesToClipboard()}
+                >
+                  Export
                 </button>
                 <button
                   type="button"

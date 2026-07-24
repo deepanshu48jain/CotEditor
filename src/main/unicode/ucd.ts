@@ -110,6 +110,19 @@ function findRange<T extends [number, number, ...unknown[]]>(
 
 const toHex = (cp: number) => cp.toString(16).toUpperCase().padStart(4, '0')
 
+/**
+ * Deprecated code points (UCD PropList `Deprecated`, as of Unicode 16). Small
+ * and frozen — never rewritten from the generated table — so the inspector can
+ * flag them the way CotEditor's `UnicodeScalar.isDeprecated` does.
+ */
+const DEPRECATED: ReadonlySet<number> = Object.freeze(
+  new Set<number>([
+    0x0149, 0x0673, 0x0f77, 0x0f79, 0x17a3, 0x17a4,
+    0x206a, 0x206b, 0x206c, 0x206d, 0x206e, 0x206f,
+    0x2329, 0x232a, 0xe0001,
+  ]),
+) as ReadonlySet<number>
+
 /** Look up one code point; always answers, falling back to Unassigned. */
 export function lookupScalar(cp: number): ScalarInfo {
   const data = loadTable()
@@ -136,7 +149,7 @@ export function lookupScalar(cp: number): ScalarInfo {
     }
   }
 
-  return {
+  const info: ScalarInfo = {
     char: String.fromCodePoint(cp),
     codePoint: cp,
     display: `U+${toHex(cp)}`,
@@ -145,6 +158,8 @@ export function lookupScalar(cp: number): ScalarInfo {
     category: CATEGORY_NAMES[cat] ?? cat,
     categoryCode: cat,
   }
+  if (DEPRECATED.has(cp)) info.deprecated = true
+  return info
 }
 
 /** the UCD version the bundled table was generated from */
