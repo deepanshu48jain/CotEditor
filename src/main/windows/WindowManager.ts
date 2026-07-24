@@ -19,6 +19,8 @@ class WindowManager {
   private readonly pendingFolderRoots = new Map<number, string>()
   /** windowId -> files a freshly created window should open on boot */
   private readonly pendingOpenPaths = new Map<number, string[]>()
+  /** windowId -> whether that pending-open window should apply Prevent Editing */
+  private readonly pendingOpenReadOnly = new Map<number, boolean>()
   private lastFocused: BrowserWindow | null = null
   private settingsWindow: BrowserWindow | null = null
   private quitting = false
@@ -60,11 +62,16 @@ class WindowManager {
    * Open files in a fresh document window (upstream: File > Open always spawns a
    * standalone window). Used from a folder window so unrelated files never join
    * the folder window's tabs. The renderer pulls the paths via
-   * `win:pending-open-paths` once its listeners are ready.
+   * `win:pending-open-paths` (and the readOnly flag via
+   * `win:pending-open-read-only`) once its listeners are ready.
    */
-  createDocumentWindowWithFiles(paths: string[]): BrowserWindow {
-    const win = this.createDocumentWindow()
+  createDocumentWindowWithFiles(
+    paths: string[],
+    options: { readOnly?: boolean; background?: boolean } = {},
+  ): BrowserWindow {
+    const win = this.createDocumentWindow({ background: options.background })
     this.pendingOpenPaths.set(win.id, paths)
+    if (options.readOnly) this.pendingOpenReadOnly.set(win.id, true)
     return win
   }
 
@@ -73,6 +80,13 @@ class WindowManager {
     const paths = this.pendingOpenPaths.get(windowId) ?? []
     this.pendingOpenPaths.delete(windowId)
     return paths
+  }
+
+  /** whether the pending-open window should apply Prevent Editing, consumed once on boot */
+  takePendingOpenReadOnly(windowId: number): boolean {
+    const readOnly = this.pendingOpenReadOnly.get(windowId) ?? false
+    this.pendingOpenReadOnly.delete(windowId)
+    return readOnly
   }
 
   constructor() {
@@ -104,7 +118,7 @@ class WindowManager {
     return this.records.get(win.id)?.kind === 'document'
   }
 
-  createDocumentWindow(): BrowserWindow {
+  createDocumentWindow(options: { background?: boolean } = {}): BrowserWindow {
     // restore the last session's bounds when they still fit a display
     const saved = sessionStore.load().bounds
     const savedVisible =
@@ -141,7 +155,8 @@ class WindowManager {
     this.records.set(id, { appearance: 'system', opacity: 1, kind: 'document' })
     this.lastFocused = win
 
-    win.once('ready-to-show', () => win.show())
+    // `cot --background`: reveal without stealing focus/activation (upstream `-g`)
+    win.once('ready-to-show', () => (options.background ? win.showInactive() : win.show()))
 
     const push = () => this.pushState(win)
     const rememberBounds = () => {
@@ -165,6 +180,7 @@ class WindowManager {
       this.closeApproved.delete(id)
       this.pendingFolderRoots.delete(id)
       this.pendingOpenPaths.delete(id)
+      this.pendingOpenReadOnly.delete(id)
       if (this.lastFocused === win) this.lastFocused = null
     })
 

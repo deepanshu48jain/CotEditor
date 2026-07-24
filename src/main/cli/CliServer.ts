@@ -40,6 +40,29 @@ export interface CliGoto {
   column: number
 }
 
+/**
+ * Build the `doc:open-in-window` payload for a CLI open, folding the request's
+ * open-time hints (piped stdin text, goto line/column, syntax, readOnly) into
+ * the opened document result. Pure so the request→payload mapping is unit-tested
+ * without an Electron window.
+ */
+export function buildOpenPushPayload(
+  result: { meta: unknown; text: string; alreadyOpen?: boolean },
+  request: CliRequest,
+  initialText: string | null,
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = { ...result }
+  // piped stdin content rides along as restoreText; the renderer uses it as the buffer
+  if (initialText !== null) payload.restoreText = initialText
+  if (request.line !== undefined) {
+    const goto: CliGoto = { line: request.line, column: request.column ?? 1 }
+    payload.goto = goto
+  }
+  if (request.syntax !== undefined) payload.syntax = request.syntax
+  if (request.readOnly) payload.readOnly = true
+  return payload
+}
+
 export function cliPipePath(): string {
   const user = userInfo().username.replace(/[^\w.-]/g, '_')
   return `\\\\.\\pipe\\coteditor-cli-${user}`
@@ -98,7 +121,9 @@ class CliServer {
       return
     }
 
-    const win = windowManager.lastFocusedDocumentWindow ?? windowManager.createDocumentWindow()
+    const win =
+      windowManager.lastFocusedDocumentWindow ??
+      windowManager.createDocumentWindow({ background: request.background })
     // `--background` (`-g`) opens without activating the window, like upstream.
     if (!request.background) {
       if (win.isMinimized()) win.restore()
@@ -116,7 +141,9 @@ class CliServer {
         try {
           const result = await documentStore.openPath(win.id, path, { force: true })
           openedDocIds.push(result.meta.docId)
-          if (!result.alreadyOpen) this.pushOpen(win, result, request, null)
+          // push even when already open in this window: addOrActivateDocument
+          // ignores the duplicate text but still applies the goto/syntax hints
+          this.pushOpen(win, result, request, null)
         } catch (error) {
           if (!(error instanceof DocumentAlreadyOpenError)) throw error
           documentStore.focus(error.docId)
@@ -152,22 +179,12 @@ class CliServer {
 
   private pushOpen(
     win: BrowserWindow,
-    result: { meta: unknown; text: string },
+    result: { meta: unknown; text: string; alreadyOpen?: boolean },
     request: CliRequest,
     initialText: string | null,
   ): void {
     if (win.isDestroyed()) return
-    const goto: CliGoto | null =
-      request.line !== undefined
-        ? { line: request.line, column: request.column ?? 1 }
-        : null
-    win.webContents.send(Push.docOpenInWindow, {
-      ...result,
-      ...(initialText !== null ? { restoreText: initialText } : {}),
-      ...(goto !== null ? { goto } : {}),
-      ...(request.syntax !== undefined ? { syntax: request.syntax } : {}),
-      ...(request.readOnly ? { readOnly: true } : {}),
-    })
+    win.webContents.send(Push.docOpenInWindow, buildOpenPushPayload(result, request, initialText))
   }
 
   private reply(socket: Socket, reply: CliReply): void {

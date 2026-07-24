@@ -14,6 +14,9 @@ import { useSettingsStore } from '@renderer/app/stores/settingsStore'
 import { useFileBrowserStore } from '@renderer/app/stores/fileBrowserStore'
 import { useFolderHistory } from '@renderer/app/stores/folderHistoryStore'
 import { useUiStore } from '@renderer/app/stores/uiStore'
+import { useSyntaxThemeStore } from '@renderer/app/stores/syntaxThemeStore'
+import { goToLine } from '@renderer/find/findController'
+import { focusPaneView, focusedKey, paneIdFor } from '@renderer/editor/splitStore'
 import { showOpenOptionsDialog } from '@renderer/panels/OpenOptionsDialog'
 import { autosaveAllDirty } from '@renderer/app/autosave'
 import type { ResolvedMenuEntry } from '@renderer/ui/Menu/model'
@@ -76,7 +79,27 @@ export async function restorePendingOpenFiles(): Promise<boolean> {
   const paths = (await cotInvoke(Invoke.winPendingOpenPaths)) as string[]
   if (!Array.isArray(paths) || paths.length === 0) return false
   for (const path of paths) await openPath(path)
+  // File > Open (read-only) from a folder window threads the readOnly flag
+  // through the pending handoff: apply window-scoped Prevent Editing once opened.
+  const readOnly = (await cotInvoke(Invoke.winPendingOpenReadOnly)) as boolean
+  if (readOnly) useUiStore.getState().setPreventEditing(true)
   return true
+}
+
+/**
+ * Apply a CLI open's caret hint (`cot -l`/`-c`/`--goto`) to the freshly opened
+ * document. The editor pane mounts asynchronously after the document becomes
+ * active, so retry each animation frame until the pane is mounted and the caret
+ * placement lands (or a later open supersedes this document).
+ */
+function applyOpenGoto(docId: string, line: number, column: number, attempts = 0): void {
+  if (attempts > 90) return
+  // a later CLI open made another document active: abandon this goto
+  if (useDocStore.getState().activeDocId !== docId) return
+  const mounted = focusPaneView(paneIdFor(docId, focusedKey(docId)))
+  // goToLine acts on the focused view; it lands only once the pane is active
+  const done = mounted && goToLine({ line, column, relative: false })
+  if (!done) requestAnimationFrame(() => applyOpenGoto(docId, line, column, attempts + 1))
 }
 
 function addOrActivateDocument(result: DocumentOpenResult): void {
@@ -339,10 +362,19 @@ export function registerDocumentCommands(): () => void {
     useDocStore.getState().updateMeta(payload as DocumentMeta)
   })
   const unsubOpen = bridge.on(Push.docOpenInWindow, (payload) => {
-    const result = payload as DocumentOpenResult
+    const hints = payload as DocumentOpenResult & DocOpenInWindowPayload
+    // piped stdin (cot) rides along as restoreText: use it as the new document's buffer
+    const result: DocumentOpenResult =
+      typeof hints.restoreText === 'string' ? { ...hints, text: hints.restoreText } : hints
     addOrActivateDocument(result)
     // cot --readonly forwards readOnly here: apply window-scoped Prevent Editing
-    if ((payload as DocOpenInWindowPayload).readOnly) useUiStore.getState().setPreventEditing(true)
+    if (hints.readOnly) useUiStore.getState().setPreventEditing(true)
+    // cot -s/--syntax: assign the syntax to the opened document
+    if (typeof hints.syntax === 'string') {
+      useSyntaxThemeStore.getState().setDocumentSyntax(result.meta.docId, hints.syntax)
+    }
+    // cot -l/-c/--goto: place the caret once the document's editor pane mounts
+    if (hints.goto) applyOpenGoto(result.meta.docId, hints.goto.line, hints.goto.column)
   })
   const unsubActivate = bridge.on(Push.docActivate, (payload) => {
     const { docId } = payload as { docId: string }

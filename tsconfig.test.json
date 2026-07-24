@@ -28,7 +28,8 @@
     "src/main/documents/**/*",
     "src/main/userdata/**/*",
     "src/main/unicode/**/*",
-    "src/main/windows/SessionStore.ts",
+    "src/main/windows/**/*",
+    "src/main/cli/**/*",
     "src/main/resources.ts"
   ]
 }

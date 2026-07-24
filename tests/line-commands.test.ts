@@ -73,6 +73,20 @@ describe('selectLine', () => {
     const { next } = apply(selectLine, stateWith('foo\nbar\nbaz', EditorSelection.single(5)))
     expect(spans(next!)).toEqual([[4, 7]])
   })
+
+  // Upstream: expanding a selection to the line start lands at the line START
+  // (column 0), NOT the first non-whitespace character (the indent).
+  it('expands to the line start (column 0), not to the indent, on an indented line', () => {
+    const { next } = apply(selectLine, stateWith('    foo', EditorSelection.single(6)))
+    // starts at 0 (line start), not 4 (past the 4-space indent)
+    expect(spans(next!)).toEqual([[0, 7]])
+  })
+
+  it('uses the indented line start when the caret is on a later line', () => {
+    // 'a\n    bar\nc' -> line 2 "    bar" spans [2, 9]; indent would be 6
+    const { next } = apply(selectLine, stateWith('a\n    bar\nc', EditorSelection.single(6)))
+    expect(spans(next!)).toEqual([[2, 9]])
+  })
 })
 
 describe('addCursorPerSelectedLine', () => {

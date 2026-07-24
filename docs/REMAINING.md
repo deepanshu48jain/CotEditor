@@ -1,6 +1,6 @@
 # Remaining Work
 
-Status as of 2026-07-11. All 17 roadmap phases are complete; everything here
+Status as of 2026-07-24. All 17 roadmap phases are complete; everything here
 is polish, an intentional limitation, or housekeeping. Nothing
 is in progress. See `docs/parity-audit.md` for the feature-by-feature status
 and `docs/ROADMAP.md` for the porting history.
@@ -10,7 +10,13 @@ and `docs/ROADMAP.md` for the porting history.
 The remaining "Partial" rows in `docs/parity-audit.md` — all functional, not
 yet exhaustively matched to upstream behavior:
 
-None currently tracked.
+- **Modern CSS color code editing** — the Edit Color Code panel parses hex
+  (3/4/6/8), `rgb()`/`rgba()`, `hsl()`/`hsla()`, and `hwb()` in comma and
+  modern slash syntax; `oklch()` and named color keywords are not yet parsed.
+
+The audit's other Partial rows — "Format › writing direction" and "Vertical
+orientation" — are the vertical-CJK layout limitation below, not open
+verification work.
 
 ## Permanent limitations (by design or out of reach)
 
@@ -24,6 +30,13 @@ None currently tracked.
 - **Ruby highlights/outlines via regex** — the bundled tree-sitter-ruby WASM's
   external scanner crashes under web-tree-sitter 0.20.8 (the ABI-pinned
   engine); the automatic per-module fallback handles it transparently.
+- **Per-Mode "correct spelling automatically" is best-effort** — the per-Mode
+  toggle maps to the Chromium spellcheck/autocorrect attributes on the editor
+  element, the nearest Windows analog; there is no native
+  correct-as-you-type engine equivalent to macOS's.
+- **macOS-only integrations stay out of scope** — the Services menu semantics
+  and AppleScript have no Windows equivalent (unchanged from before); the
+  Windows scripting host plus the `cot` CLI cover the scripting need.
 
 ## Housekeeping
 

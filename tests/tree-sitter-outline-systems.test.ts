@@ -22,7 +22,7 @@ describe('c outline', () => {
 describe('swift outline', () => {
   // the swift grammar is by far the largest bundled WASM; its first load
   // dominates this file's runtime
-  it('renders functions with argument labels and MARK dividers (predicate-filtered)', { timeout: 120_000 }, async () => {
+  it('renders functions with argument labels and MARK dividers (predicate-filtered)', { timeout: 300_000 }, async () => {
     const source = [
       '// MARK: - Editor',
       'struct Editor {',

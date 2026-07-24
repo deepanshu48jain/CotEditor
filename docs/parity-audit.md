@@ -43,10 +43,10 @@ Status values:
 | Pane | Status | Notes |
 | --- | --- | --- |
 | General | Implemented | Launch/document conflict settings are editable; keep-windows relaunch restore and autosave-in-place are integrated. |
-| Appearance | Partial | Fonts, appearance, opacity, and theme settings are editable; the applied theme follows the window appearance with its paired (Dark)/(Light) variant, honoring "Pin theme appearance" (upstream ThemeManager semantics). Live per-document font application needs broad verification. |
+| Appearance | Implemented | Fonts, appearance, opacity, and theme settings are editable; the applied theme follows the window appearance with its paired (Dark)/(Light) variant, honoring "Pin theme appearance" (upstream ThemeManager semantics). Standard/monospaced font, antialias, ligature, and line-height changes apply live to every open editor pane (see the "Appearance pane live font application" row below). |
 | Window | Implemented | View/status bar options apply live; window size/position persists and restores across launches. |
-| Edit | Partial | Indentation, trimming, comments, links, and brace/selection highlighting settings are editable. |
-| Format | Partial | Default line ending, encoding, syntax, hidden syntaxes, and character-count options are editable. |
+| Edit | Implemented | Indentation (incl. per-Mode indent style/width), trimming, comments, links, and brace/selection highlighting settings are editable and drive the editor live. |
+| Format | Implemented | Default line ending, encoding, UTF-8 BOM, encoding-tag reading, syntax, hidden syntaxes, and the full advanced character-count options (unit, normalization form, whitespace/newline handling, byte-count encoding) are editable. |
 | Snippets | Implemented | Table editor with name/scope/shortcut/format; Insert Snippet menu and shortcut insertion with CURSOR/SELECTION variables. |
 | File Drop | Implemented | Table editor with extension/scope rules; editor drop-insertion with FILENAME/RELATIVE-PATH/IMAGEWIDTH-family variables. |
 | Print | Implemented | Options (font size, background, line numbers, invisibles, header/footer content and alignment) drive the dedicated print layout. |
@@ -89,6 +89,26 @@ Status values:
 | Print applies per-document tab width (7.1.0 fix) | Implemented | The print layout emits CSS `tab-size` from the document's tab width so printed tabs match the editor. |
 | Customize Syntax Menu (7.1.0) | Implemented | The Syntax settings pane reorders (↑/↓) and hides syntaxes; the Format › Syntax menu and toolbar popup honor the order and hidden set (`syntaxMenuNames`, `settings.syntaxOrder`). A "Customize Syntax Menu…" item at the foot of the menu deep-links to the pane. |
 | Status bar toggle placement (7.1.0) | Implemented | The Show Status Bar toggle now lives in the Appearance settings pane, matching upstream 7.1.0. |
+
+## Recently Landed Refinements (2026-07)
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Folder Find file scopes | Implemented | The sidebar Find in Folder pane has an include/exclude file-scope editor (glob patterns) alongside the pattern/regex/case options. |
+| Sort Lines by Pattern | Implemented | Text › Sort dialog builds a column- or regex-keyed sort plan (numeric/case/descending options) over the shared sort core. |
+| Custom Surround | Implemented | Text › Surround Selection dialog with begin/end fields that remember the last-used strings. |
+| Unicode normalization submenu | Implemented | The normalization submenu offers all seven forms (NFD, NFC, NFKD, NFKC, NFKC Casefold, Modified NFD, Modified NFC). |
+| Gutter line selection | Implemented | Clicking/dragging the line-number gutter selects whole lines and extends the selection on drag. |
+| Syntax-colored rich copy | Implemented | Copy as Rich Text emits HTML carrying the active theme's per-token colors. |
+| Per-Mode spellcheck toggles | Implemented | Each Mode can toggle check-spelling-while-typing and correct-spelling-automatically (best-effort via the Chromium spellcheck/autocorrect attributes). |
+| Mode-list context menu | Implemented | The Mode settings list has a right-click context menu for its list actions. |
+| Syntax-editor regex-error badge | Implemented | Invalid highlight-rule regexes surface an inline error badge in the syntax editor. |
+| Advanced Character Count | Implemented | The Advanced Character Count panel honors the Format-pane count unit, normalization form, and whitespace/newline options. |
+| Character-inspector polish | Implemented | The inspector shows a deprecated-code-point tag and grapheme-cluster phrasing for multi-scalar selections. |
+| What's New release notes | Implemented | The What's New panel links out to the full release notes. |
+| Open-dialog options | Implemented | The Open dialog exposes show-hidden-files and open-read-only options. |
+| cot CLI background/read-only flags | Implemented | `cot -g/--background` opens without activating the window and `-r/--readonly` opens read-only; `--goto` is now long-only (repurposing `-g` from `--goto` to `--background` is a deliberate breaking change matching upstream). |
+| Multiple Replace TSV export | Implemented | Multiple Replace definitions export to TSV, complementing the existing TSV/JSON clipboard import. |
 
 ## Windows Adaptations
 

@@ -38,6 +38,8 @@ export const Invoke = {
   winFocus: 'win:focus',
   /** files a freshly created document window should open on boot ( -> string[]), consumed once */
   winPendingOpenPaths: 'win:pending-open-paths',
+  /** whether the pending-open-paths window should apply Prevent Editing ( -> boolean), consumed once */
+  winPendingOpenReadOnly: 'win:pending-open-read-only',
   /** close for real, bypassing the dirty-documents interception */
   winDestroy: 'win:destroy',
 
@@ -271,6 +273,12 @@ export interface DocOpenDialogOptions {
 export interface DocOpenInWindowPayload {
   /** open the document with editing prevented (readOnly / --readonly) */
   readOnly?: boolean
+  /** untitled buffer content forwarded by the CLI (piped stdin) */
+  restoreText?: string
+  /** place the caret at this 1-based line/column after opening (cot -l/-c/--goto) */
+  goto?: { line: number; column: number }
+  /** assign this syntax to the freshly opened document (cot -s/--syntax) */
+  syntax?: string
 }
 
 export interface SettingsChangedPayload {

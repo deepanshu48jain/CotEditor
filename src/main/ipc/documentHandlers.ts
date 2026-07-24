@@ -283,6 +283,13 @@ export function registerDocumentHandlers(argvFiles: string[] = []): void {
     return win ? documentStore.newUntitled(win.id) : null
   })
 
+  // File > Open (read-only) from a folder window spawns a new document window;
+  // the renderer pulls this flag on boot to apply window-scoped Prevent Editing.
+  ipcMain.handle(Invoke.winPendingOpenReadOnly, (event): boolean => {
+    const win = senderWindow(event)
+    return win ? windowManager.takePendingOpenReadOnly(win.id) : false
+  })
+
   ipcMain.handle(Invoke.sessionPending, async (event): Promise<SessionRestoreItem[]> => {
     const win = senderWindow(event)
     if (!win) return []
@@ -337,7 +344,9 @@ export function registerDocumentHandlers(argvFiles: string[] = []): void {
       filters: OPEN_FILTERS,
     })
     if (canceled || filePaths.length === 0) return
-    windowManager.createDocumentWindowWithFiles(filePaths)
+    // thread readOnly through the pending handoff so the new window applies
+    // Prevent Editing once it opens the chosen files (renderer pulls the flag)
+    windowManager.createDocumentWindowWithFiles(filePaths, { readOnly: options.readOnly })
   })
 
   ipcMain.handle(Invoke.docOpenNewWindow, (_event, payload): void => {

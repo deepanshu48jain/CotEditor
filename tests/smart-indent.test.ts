@@ -265,3 +265,46 @@ describe('computeSmartOutdent', () => {
     })
   })
 })
+
+// -- computeSmartOutdent in SPACE-indented documents (upstream 7.0.7) ---------
+
+describe('computeSmartOutdent in space-indented documents', () => {
+  // Upstream 7.0.7 fixed auto-outdent miscomputing in space-indented files: the
+  // closer must drop to the OPENER LINE's actual leading whitespace (matched
+  // character-for-character), never a fixed number of columns removed.
+
+  it('outdents a closer to the opener line indent (4-space opener, 8-space closer)', () => {
+    const text = '    {\n        ' // opener at 4 spaces, closer line at 8 spaces
+    expect(computeSmartOutdent(text, text.length, text.length, '}', braceTokens)).toEqual({
+      from: 6,
+      to: text.length,
+      insert: '    }', // exactly the opener's 4 spaces + the closer
+      cursorOffset: 5,
+    })
+  })
+
+  it('recovers a 2-space step even when the tab-width setting is 4', () => {
+    const text = '  {\n    ' // 2-space opener, 4-space closer, default tabWidth 4
+    expect(computeSmartOutdent(text, text.length, text.length, '}', braceTokens)).toEqual({
+      from: 4,
+      to: text.length,
+      insert: '  }',
+      cursorOffset: 3,
+    })
+  })
+
+  it('matches the nearest enclosing opener when nesting with spaces', () => {
+    const text = '{\n    {\n        ' // two levels, all spaces
+    expect(computeSmartOutdent(text, text.length, text.length, '}', braceTokens)).toEqual({
+      from: 8,
+      to: text.length,
+      insert: '    }', // aligns to the inner opener (4 spaces), not the outer one
+      cursorOffset: 5,
+    })
+  })
+
+  it('leaves the closer put when it already sits at the opener indent (no over-outdent)', () => {
+    const text = '    {\n    ' // closer already aligned to the 4-space opener
+    expect(computeSmartOutdent(text, text.length, text.length, '}', braceTokens)).toBeNull()
+  })
+})
