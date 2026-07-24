@@ -7,6 +7,7 @@
  */
 
 import type { Appearance } from '../ipc/channels'
+import type { FileScope } from '../find/fileScope'
 
 export type NoDocumentOnLaunchOption = 'untitledDocument' | 'openPanel' | 'none'
 
@@ -248,6 +249,16 @@ export interface Settings {
   folderFindIgnoresCase: boolean
   folderFindIncludesHiddenFiles: boolean
   folderFindIncludesOtherFileTypes: boolean
+  /** named file scopes available to Folder Find */
+  fileScopes: FileScope[]
+  /** name of the currently selected Folder Find file scope; null = no scope */
+  folderFindSelectedScope: string | null
+
+  // Custom surround
+  /** remembered Begin string for the Custom Surround dialog */
+  beginCustomSurroundString: string
+  /** remembered End string for the Custom Surround dialog (empty = reuse Begin) */
+  endCustomSurroundString: string
 
   // Advanced character count
   /** Swift raw key: countOptionUnit */
@@ -262,6 +273,8 @@ export interface Settings {
 
   // File browser
   fileBrowserShowsHiddenFiles: boolean
+  /** default "Show hidden files" state of the document open dialog accessory */
+  openOptionsShowsHiddenFiles: boolean
 
   // Outline inspector
   outlineViewWrapsLines: boolean

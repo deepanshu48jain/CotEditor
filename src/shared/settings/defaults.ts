@@ -306,6 +306,12 @@ export const DEFAULT_SETTINGS: Settings = {
   folderFindIgnoresCase: false,
   folderFindIncludesHiddenFiles: false,
   folderFindIncludesOtherFileTypes: false,
+  fileScopes: [],
+  folderFindSelectedScope: null,
+
+  // Custom surround
+  beginCustomSurroundString: '',
+  endCustomSurroundString: '',
 
   // Advanced character count
   countUnit: 'graphemeCluster',
@@ -318,6 +324,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
   // File browser
   fileBrowserShowsHiddenFiles: false,
+  openOptionsShowsHiddenFiles: false,
 
   // Outline inspector
   outlineViewWrapsLines: false,

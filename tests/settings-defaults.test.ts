@@ -37,6 +37,14 @@ describe('DEFAULT_SETTINGS', () => {
     expect(DEFAULT_SETTINGS.maximumRecentSyntaxCount).toBe(6)
   })
 
+  it('has the Step 0 parity-contract defaults', () => {
+    expect(DEFAULT_SETTINGS.fileScopes).toEqual([])
+    expect(DEFAULT_SETTINGS.folderFindSelectedScope).toBeNull()
+    expect(DEFAULT_SETTINGS.beginCustomSurroundString).toBe('')
+    expect(DEFAULT_SETTINGS.endCustomSurroundString).toBe('')
+    expect(DEFAULT_SETTINGS.openOptionsShowsHiddenFiles).toBe(false)
+  })
+
   it('uses the Windows font adaptations', () => {
     expect(DEFAULT_SETTINGS.fontName).toBe('Inter')
     expect(DEFAULT_SETTINGS.fontSize).toBe(13)

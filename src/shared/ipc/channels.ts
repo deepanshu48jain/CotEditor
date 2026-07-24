@@ -8,6 +8,7 @@
 import type { DocumentMeta, LineEnding } from '@shared/documents/types'
 import type { InconsistentLineEndingItem } from '@shared/text/lineEndingScan'
 import type { IncompatibleCharacterItem } from '@shared/text/incompatibleScan'
+import type { FileScope } from '@shared/find/fileScope'
 
 export type Appearance = 'system' | 'light' | 'dark'
 
@@ -60,9 +61,11 @@ export const Invoke = {
   shellOpenExternal: 'shell:open-external',
 
   docNew: 'doc:new',
+  /** show the open panel and open the chosen files (optional DocOpenDialogOptions payload) */
   docOpenDialog: 'doc:open-dialog',
   /** show the open panel, then open the chosen files in a NEW document window
-   * (used from a folder window so the folder window stays dedicated to its folder) */
+   * (used from a folder window so the folder window stays dedicated to its folder);
+   * optional DocOpenDialogOptions payload */
   docOpenDialogNewWindow: 'doc:open-dialog-new-window',
   /** open the given files in a NEW document window ({ paths: string[] }) */
   docOpenNewWindow: 'doc:open-new-window',
@@ -249,6 +252,27 @@ export interface DocExternalConflictPayload {
   displayName: string
 }
 
+/**
+ * Optional payload for Invoke.docOpenDialog / Invoke.docOpenDialogNewWindow.
+ * Backward compatible: callers may pass nothing (behavior lands in package F).
+ */
+export interface DocOpenDialogOptions {
+  /** show dotfiles/hidden files in the open panel */
+  showHiddenFiles?: boolean
+  /** open the chosen document(s) with editing prevented */
+  readOnly?: boolean
+}
+
+/**
+ * Payload of Push.docOpenInWindow: a freshly opened document plus optional
+ * open-time hints. Extends DocumentOpenResult with ad-hoc fields set by the
+ * opener (restoreText/goto/syntax) — typed loosely at the consumer.
+ */
+export interface DocOpenInWindowPayload {
+  /** open the document with editing prevented (readOnly / --readonly) */
+  readOnly?: boolean
+}
+
 export interface SettingsChangedPayload {
   key: string
   value: unknown
@@ -379,6 +403,8 @@ export interface ScalarInfo {
   category: string
   /** general category code, e.g. 'Lu' */
   categoryCode: string
+  /** true when the scalar is a deprecated Unicode code point (UCD PropList Deprecated) */
+  deprecated?: boolean
 }
 
 /** what a folder-browser row points at; symlinks/.lnk shortcuts carry their resolved kind */
@@ -438,6 +464,8 @@ export interface FolderSearchRequest {
   includesHiddenFiles: boolean
   /** search files with binary-looking extensions too */
   includesOtherFileTypes: boolean
+  /** optional file scope narrowing which files are searched; null/undefined = no scope */
+  scope?: FileScope | null
 }
 
 export interface FolderSearchMatch {
