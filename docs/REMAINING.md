@@ -37,6 +37,11 @@ verification work.
 - **macOS-only integrations stay out of scope** — the Services menu semantics
   and AppleScript have no Windows equivalent (unchanged from before); the
   Windows scripting host plus the `cot` CLI cover the scripting need.
+- **`cot --line` cannot reach a document open in another window** — when the
+  target file is already open in a *different* window, the CLI focuses that
+  document but does not forward the caret hint (that path never reaches the
+  per-window open push). Same-window opens, including already-open ones,
+  apply goto/syntax hints correctly.
 
 ## Housekeeping
 
