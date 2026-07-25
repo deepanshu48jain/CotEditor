@@ -29,6 +29,7 @@
     "src/main/find/**/*",
     "src/main/userdata/**/*",
     "src/main/print/**/*",
+    "src/main/scripting/**/*",
     "src/main/unicode/**/*",
     "src/main/windows/**/*",
     "src/main/cli/**/*",

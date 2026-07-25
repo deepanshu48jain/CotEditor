@@ -1,0 +1,151 @@
+# Signed release build.
+#
+# SignPath signs in its own service from a CI build it can attribute, so the key
+# never exists on a developer machine and signing cannot happen during a local
+# `npm run package` (that path keeps using the self-signed certificate, which is
+# fine for local use and trusted nowhere else).
+#
+# The app executable lives inside the NSIS installer and SignPath cannot unpack
+# an NSIS binary, so signing takes two passes:
+#
+#   1. build win-unpacked unsigned  ->  zip  ->  SignPath signs the PE files inside
+#   2. rebuild the installer from the SIGNED directory  ->  SignPath signs the installer
+#
+# Each pass uploads its artifact first, because SignPath signs a GitHub artifact
+# by id and therefore has to be able to fetch it.
+#
+# Until the SignPath secrets exist the signing steps are skipped and the job
+# still produces an unsigned installer, so the workflow is useful (and honest)
+# from the first run.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+env:
+  # SignPath signs the artifacts; electron-builder must not also sign them with
+  # the local self-signed certificate.
+  COTEDITOR_SIGN_DISABLE: '1'
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # Gate the release on the same checks a local build runs.
+      - run: npm run typecheck
+      - run: npx vitest run
+
+      - name: Do the SignPath secrets exist?
+        id: signing
+        shell: pwsh
+        run: |
+          $enabled = [string]::IsNullOrWhiteSpace('${{ secrets.SIGNPATH_API_TOKEN }}') -eq $false
+          "enabled=$($enabled.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          if (-not $enabled) {
+            Write-Host '::warning::SIGNPATH_API_TOKEN is not set - producing an UNSIGNED installer.'
+          }
+
+      # --- pass 1: sign the application binaries --------------------------------
+      - name: Build unpacked application
+        run: npx electron-vite build && npx electron-builder --win --dir --config electron-builder.config.cjs
+
+      - name: Zip application for signing
+        shell: pwsh
+        run: Compress-Archive -Path dist/win-unpacked/* -DestinationPath dist/CotEditor-app.zip
+
+      - uses: actions/upload-artifact@v4
+        id: upload-app
+        with:
+          name: CotEditor-app-unsigned
+          path: dist/CotEditor-app.zip
+
+      - name: Sign application binaries
+        if: steps.signing.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          # an artifact configuration that descends into the zip and signs the
+          # PE files inside it (CotEditor.exe and the shipped DLLs)
+          artifact-configuration-slug: ${{ vars.SIGNPATH_APP_ARTIFACT_CONFIG_SLUG }}
+          github-artifact-id: ${{ steps.upload-app.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/signed-app
+
+      - name: Replace the unpacked build with the signed one
+        if: steps.signing.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force dist/win-unpacked
+          Expand-Archive -Path dist/signed-app/CotEditor-app.zip -DestinationPath dist/win-unpacked
+
+      # --- pass 2: sign the installer built around the signed application -------
+      - name: Build installer from the signed directory
+        run: npx electron-builder --win nsis --prepackaged dist/win-unpacked --config electron-builder.config.cjs
+
+      - uses: actions/upload-artifact@v4
+        id: upload-installer
+        with:
+          name: CotEditor-Setup-unsigned
+          path: dist/CotEditor-Setup-*.exe
+
+      - name: Sign installer
+        if: steps.signing.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_ARTIFACT_CONFIG_SLUG }}
+          github-artifact-id: ${{ steps.upload-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/signed-installer
+
+      # --- publish --------------------------------------------------------------
+      # A recipient can check the download against these without trusting, or
+      # even having, a signature.
+      - name: Compute checksums
+        shell: pwsh
+        run: |
+          $signed = Get-ChildItem dist/signed-installer/*.exe -ErrorAction SilentlyContinue
+          $installer = if ($signed) { $signed[0] } else { (Get-ChildItem dist/CotEditor-Setup-*.exe)[0] }
+          Write-Host "hashing $($installer.FullName)"
+          Get-FileHash $installer.FullName -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
+            Set-Content -Encoding utf8 dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CotEditor-release
+          path: |
+            dist/signed-installer/*.exe
+            dist/SHA256SUMS.txt
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/signed-installer/*.exe
+            dist/SHA256SUMS.txt
+          fail_on_unmatched_files: false

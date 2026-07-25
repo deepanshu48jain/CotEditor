@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { watch, type FSWatcher } from 'chokidar'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { extname, join, resolve, sep } from 'node:path'
 import {
   parseScriptIO,
   parseScriptName,
@@ -24,9 +24,19 @@ const SCRIPT_TIMEOUT_MS = 60_000
 const SCRIPT_WATCH_DEBOUNCE_MS = 300
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 
-/** extension -> command + leading args (the script path is appended) */
-const RUNNERS: Record<string, [string, ...string[]]> = {
-  '.ps1': ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File'],
+/**
+ * extension -> command + leading args (the script path is appended)
+ *
+ * PowerShell runs under `RemoteSigned`, not `Bypass`. Scripts live in the user's
+ * own Scripts folder, which `RemoteSigned` runs unsigned without complaint; only
+ * a script *downloaded* from elsewhere needs unblocking first, which is the
+ * behaviour a user should get anyway. `Bypass` bought nothing over that and made
+ * the app emit a command line — a GUI process launching
+ * `powershell -ExecutionPolicy Bypass` — that endpoint protection reasonably
+ * treats as an attack signature.
+ */
+export const RUNNERS: Record<string, [string, ...string[]]> = {
+  '.ps1': ['powershell', '-NoProfile', '-ExecutionPolicy', 'RemoteSigned', '-File'],
   '.py': ['python'],
   '.js': ['node'],
   '.mjs': ['node'],
@@ -38,7 +48,17 @@ const RUNNERS: Record<string, [string, ...string[]]> = {
   '.cmd': ['cmd', '/c'],
 }
 
-const SCRIPT_EXTENSIONS = new Set([...Object.keys(RUNNERS), '.exe'])
+/**
+ * Only interpreted scripts run, never a bare executable.
+ *
+ * This matches upstream: `ScriptDescriptor` accepts a file only when its content
+ * type conforms to one of the AppleScript or Unix-script UTTypes
+ * (`.shellScript, .perlScript, .phpScript, .rubyScript, .pythonScript,
+ * .javaScript, .awkScript, .swiftSource`), so a compiled binary is rejected.
+ * Launching an arbitrary `.exe` out of a writable profile directory was both a
+ * deviation from that and a strong malware signature.
+ */
+export const SCRIPT_EXTENSIONS = new Set(Object.keys(RUNNERS))
 
 class ScriptService {
   get scriptsDir(): string {
@@ -144,25 +164,32 @@ class ScriptService {
     }
   }
 
-  /** interpreter command for a script file (extension, then shebang) */
+  /** interpreter command for a script file, by extension */
   private runnerFor(path: string): [string, ...string[]] | null {
-    const ext = extname(path).toLowerCase()
-    if (ext === '.exe') return [path] as [string]
-    const mapped = RUNNERS[ext]
-    if (mapped) return [...mapped] as [string, ...string[]]
-    try {
-      const firstLine = readFileSync(path, 'utf8').split('\n', 1)[0] ?? ''
-      const shebang = /^#!\s*(?:\/usr\/bin\/env\s+)?(?:.*[\\/])?([\w.]+)/.exec(firstLine)
-      if (shebang?.[1]) return [shebang[1]]
-    } catch {
-      // unreadable: no runner
-    }
-    return null
+    const mapped = RUNNERS[extname(path).toLowerCase()]
+    return mapped ? ([...mapped] as [string, ...string[]]) : null
+  }
+
+  /**
+   * Whether `path` is a script this service is willing to run: a file inside the
+   * Scripts folder, reached without traversing out of it.
+   *
+   * `Invoke.scriptsRun` carries a path from the renderer, and the menu only ever
+   * offers paths from {@link list}. Checking anyway keeps "run this file" from
+   * being a general-purpose execute primitive on the IPC surface — the shape of
+   * thing behaviour monitors watch a GUI process for, and not something worth
+   * leaving open for a caller that never legitimately needs it.
+   */
+  private isContainedScript(path: string): boolean {
+    const root = resolve(this.scriptsDir)
+    const target = resolve(path)
+    const prefix = root.endsWith(sep) ? root : root + sep
+    return target.toLowerCase().startsWith(prefix.toLowerCase())
   }
 
   /** Run a script, feeding `input` on stdin; resolves with captured output. */
   run(path: string, input: string): Promise<ScriptRunResult> {
-    const runner = this.runnerFor(path)
+    const runner = this.isContainedScript(path) ? this.runnerFor(path) : null
     if (runner === null) {
       return Promise.resolve({
         ok: false,
@@ -173,7 +200,7 @@ class ScriptService {
       })
     }
     const [command, ...leadingArgs] = runner
-    const args = command === path ? [] : [...leadingArgs, path]
+    const args = [...leadingArgs, path]
 
     return new Promise((resolve) => {
       let child

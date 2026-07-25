@@ -108,20 +108,20 @@ drops in via `COTEDITOR_SIGN_PFX` / `COTEDITOR_SIGN_PASSWORD`;
 `COTEDITOR_SIGN_DISABLE=1` skips signing (offline builds — timestamping
 needs network access).
 
-**About SmartScreen:** it only screens files downloaded from the internet
-(they carry the browser's "Mark of the Web"). A locally built installer has
-no such mark and runs without any SmartScreen warning; the installed app
-never triggers SmartScreen either. (Windows 11 machines with the rarely-on
-Smart App Control feature apply their own signature check independent of
-Mark-of-the-Web.) The install defaults to per-user, which needs no admin/UAC
-prompt (choosing the optional all-users mode requests elevation). If you ever
-copy the installer to another PC via a browser or messenger, right-click →
-Properties → **Unblock** (or `Unblock-File` in PowerShell) once — SmartScreen
-checks only Mark-of-the-Web files, and local certificate trust does not
-affect its cloud reputation. Separately, running `signing:trust` with the
-exported `.cer` on that machine makes the signature itself validate as
-trusted there. For public distribution without buying a certificate,
-open-source projects can use [SignPath's free OSS signing](https://signpath.org/).
+This self-signed certificate is trusted **only on the machine that ran
+`signing:trust`** — it imports the root into that user's certificate stores, and
+nowhere else has it. Elsewhere the signature is present but untrusted, and
+Windows shows the certificate's subject: "CotEditor Windows Port (local build)".
+
+The installer never requests Administrator: `perMachine: false` yields
+`RequestExecutionLevel user`, and `allowElevation: false` makes the "all users"
+option unselectable on an ordinary launch, so nothing can elevate.
+
+**Before shipping a build to someone else, read
+[docs/distribution.md](docs/distribution.md).** It covers what decides whether
+SmartScreen engages (Mark-of-the-Web, i.e. the transport), what a CA certificate
+does and does not buy, the SignPath release pipeline in
+`.github/workflows/release.yml`, and how to handle an antivirus false positive.
 
 ## Windows adaptations & known limitations
 

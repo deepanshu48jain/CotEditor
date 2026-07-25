@@ -73,6 +73,14 @@ function signtoolOptions() {
   }
 }
 
+// Note on the publisher string: the name Windows shows for a signed binary comes
+// from the certificate's own subject, not from anything configurable here, so a
+// self-signed build necessarily presents as "CotEditor Windows Port (local
+// build)". electron-builder's `publisherName` only seeds app-update.yml for
+// electron-updater, which this app does not use — setting it would assert a
+// publisher the signature does not back. The "Publisher" in Apps & Features is
+// separate again: it comes from package.json's `author` via COMPANY_NAME.
+
 const signing = signtoolOptions()
 
 /** @type {import('electron-builder').Configuration} */
@@ -101,6 +109,17 @@ module.exports = {
   nsis: {
     oneClick: false,
     perMachine: false,
+    // No path through this installer asks for Administrator. `perMachine: false`
+    // already yields `RequestExecutionLevel user`, but the assisted wizard would
+    // still OFFER an all-users install and elevate through the NSIS UAC plugin
+    // if it were chosen. Turning elevation off drops
+    // MULTIUSER_INSTALLMODE_ALLOW_ELEVATION, removing that page and the UAC path
+    // with it: per-user by construction rather than by default.
+    allowElevation: false,
+    // electron-builder stages elevate.exe for electron-updater's per-machine
+    // update path. There is no updater here and nothing references it, so it was
+    // only ever an unused third-party binary riding along in the payload.
+    packElevateHelper: false,
     allowToChangeInstallationDirectory: true,
     include: 'build/installer.nsh',
     shortcutName: 'CotEditor',
