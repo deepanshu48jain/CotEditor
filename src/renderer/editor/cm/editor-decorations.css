@@ -38,7 +38,9 @@
 }
 
 .cm-cot-i-noBreakSpace::before {
-  content: '\00B7'; /* · MIDDLE DOT */
+  /* ·̂ MIDDLE DOT + COMBINING CIRCUMFLEX ACCENT: upstream draws the space dot
+     with a "hat" over it (Invisible.noBreakSpace.symbol / Invisible+Path). */
+  content: '\00B7\0302';
 }
 
 .cm-cot-i-fullwidthSpace::before {

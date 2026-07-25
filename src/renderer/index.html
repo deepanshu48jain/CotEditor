@@ -2,7 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:" />
+    <!-- file: is allowed only for the folder-window preview pane (audio/video/PDF
+         of a browsed folder child); scripts and styles stay locked to 'self'.
+
+         frame-src also allows data: for the print panel's preview. Packaged, the
+         renderer is a file: document and the preview PDF is framed by path; in
+         dev it is served over http://localhost, and Chromium refuses to frame a
+         file: subframe from an http document, so main hands the panel the PDF
+         inline instead. Without the token the dev preview is a blank frame —
+         which reads as a broken feature rather than a scheme restriction. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: file:; font-src 'self' data:; media-src 'self' file:; frame-src 'self' file: data:" />
     <title>CotEditor</title>
   </head>
   <body>

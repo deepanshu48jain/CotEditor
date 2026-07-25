@@ -3,6 +3,7 @@ import { Invoke } from '@shared/ipc/channels'
 import type { FolderEntry, FolderOpenResult, FolderReadResult } from '@shared/ipc/channels'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { useFolderHistory } from '@renderer/app/stores/folderHistoryStore'
+import { pathKey } from '@renderer/shell/FileBrowser/previewModel'
 
 /**
  * Left-sidebar file-browser state (Swift: FileBrowserViewController +
@@ -30,9 +31,18 @@ export interface FileBrowserState {
   selectedPath: string | null
   /** path being renamed inline, if any */
   renamingPath: string | null
+  /**
+   * Name filter over the loaded tree, driven by the sidebar footer's filter
+   * field (upstream's `FilterSearchField`, sitting beside the "+" button).
+   * `visibleRows` honors it; an empty string is upstream's non-filtering state.
+   */
   filter: string
   showHidden: boolean
-  /** image file being previewed in the editor area instead of opened */
+  /**
+   * Non-text child shown in the preview pane instead of the editor (Swift:
+   * PreviewDocument). It is deliberately NOT a document: nothing is registered
+   * with the document store, so it can never reach Open Recent.
+   */
   previewPath: string | null
 
   openFolder: (result: FolderOpenResult) => Promise<void>
@@ -47,6 +57,8 @@ export interface FileBrowserState {
   setFilter: (filter: string) => void
   setShowHidden: (show: boolean) => void
   setPreview: (path: string | null) => void
+  /** drop every reference to a child that left this window (Open in New Window) */
+  releasePath: (path: string) => void
 }
 
 export const useFileBrowserStore = create<FileBrowserState>((set, get) => ({
@@ -116,6 +128,19 @@ export const useFileBrowserStore = create<FileBrowserState>((set, get) => ({
   setFilter: (filter) => set({ filter }),
   setShowHidden: (show) => set({ showHidden: show }),
   setPreview: (path) => set({ previewPath: path }),
+
+  // Upstream's openInWindow(at:) detaches the child from the DirectoryDocument:
+  // it leaves `documents`, `currentDocument` is cleared, and the folder window
+  // stops showing it. The sidebar row stays (the file is still in the folder),
+  // but nothing may still point at it.
+  releasePath: (path) => {
+    const key = pathKey(path)
+    set((s) => ({
+      selectedPath: s.selectedPath && pathKey(s.selectedPath) === key ? null : s.selectedPath,
+      previewPath: s.previewPath && pathKey(s.previewPath) === key ? null : s.previewPath,
+      renamingPath: s.renamingPath && pathKey(s.renamingPath) === key ? null : s.renamingPath,
+    }))
+  },
 }))
 
 /** one row of the flattened tree the sidebar renders */

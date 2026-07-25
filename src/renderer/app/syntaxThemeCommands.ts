@@ -71,8 +71,10 @@ export function registerSyntaxThemeCommands(): () => void {
         id: 'syntax:customize',
         title: 'Customize Syntax Menu…',
         enabled: true,
-        state: 'off',
-        onSelect: () => void cotInvoke(Invoke.appOpenSettings, { pane: 'syntax' }),
+        // no `state`: this is a plain action, not a checkable choice (upstream's
+        // item carries no state either), so it must not render as a checkbox
+        // the syntax list lives in the Format pane (Swift: SyntaxSettingsView)
+        onSelect: () => void cotInvoke(Invoke.appOpenSettings, { pane: 'format' }),
       },
     )
 

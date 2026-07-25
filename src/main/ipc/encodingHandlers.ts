@@ -4,6 +4,7 @@ import type { ConvertCheck, EncodingMenuItem, ReinterpretResult } from '@shared/
 import { ENCODING_DISPLAY_NAMES } from '@shared/settings/defaults'
 import { settingsService } from '../userdata/SettingsService'
 import { ReinterpretError, documentStore } from '../documents/DocumentStore'
+import { clearLossySavingAllowance } from './documentHandlers'
 
 /**
  * The Text Encoding menu list built from the user's encoding priority list.
@@ -50,5 +51,8 @@ export function registerEncodingHandlers(): void {
       hasBOM: boolean
     }
     documentStore.setEncoding(docId, encoding, hasBOM)
+    // a new encoding is a new question: ask about lossy saving again
+    // (Swift: Document.fileEncoding's didSet clearing allowsLossySaving)
+    clearLossySavingAllowance(docId)
   })
 }

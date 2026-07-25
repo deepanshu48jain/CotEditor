@@ -1,28 +1,63 @@
 .tabBar {
-  height: 28px;
+  height: 30px;
   flex: none;
   display: flex;
   align-items: stretch;
+  padding: 0 4px;
+  gap: 2px;
   background: var(--tabbar-bg, rgba(0, 0, 0, 0.06));
   border-bottom: 1px solid var(--separator, rgba(0, 0, 0, 0.1));
 }
 
+/* the scrollable run of tabs; the "+"/overflow buttons stay pinned outside it */
+.strip {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 3px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* macOS window tabs are rounded pills sitting in a recessed band: the selected
+   one is raised and lighter, the rest are flat and greyed — no hard dividers. */
 .tab {
   position: relative;
   flex: 1 1 0;
   min-width: 100px;
   max-width: 260px;
+  touch-action: none;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 12px;
   color: var(--text-secondary, #6b6b6b);
-  border-right: 1px solid var(--separator, rgba(0, 0, 0, 0.1));
+  border-radius: 6px;
+  background: transparent;
+}
+
+.tab:hover:not(.active) {
+  background: var(--tab-hover-bg, rgba(0, 0, 0, 0.05));
 }
 
 .tab.active {
-  background: var(--chrome-bg);
+  background: var(--tab-active-bg, #f5f2f2);
   color: var(--text-primary, var(--chrome-fg));
+  box-shadow: var(--tab-active-shadow, 0 1px 2px rgba(0, 0, 0, 0.16));
+}
+
+/* the tab under the pointer while it is being dragged to a new position */
+.tab.dragging {
+  background: var(--tab-active-bg, #f5f2f2);
+  box-shadow: var(--tab-active-shadow, 0 1px 2px rgba(0, 0, 0, 0.16));
+  opacity: 0.85;
 }
 
 .title {
@@ -64,15 +99,19 @@
 }
 
 .close:hover {
-  background: rgba(0, 0, 0, 0.1);
+  background: var(--control-active-bg, rgba(0, 0, 0, 0.1));
 }
 
-/* the macOS tab bar's trailing "+" (new tab) button */
-.plus {
+/* the macOS tab bar's trailing "+" (new tab) button, and the overflow chevron
+   that lists every tab once the strip stops fitting */
+.plus,
+.overflow {
   flex: none;
-  width: 28px;
+  width: 24px;
+  margin: 3px 0;
   appearance: none;
   border: none;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-secondary, #6b6b6b);
   display: grid;
@@ -80,7 +119,8 @@
   padding: 0;
 }
 
-.plus:hover {
-  background: var(--control-hover-bg, rgba(0, 0, 0, 0.08));
+.plus:hover,
+.overflow:hover {
+  background: var(--tab-hover-bg, rgba(0, 0, 0, 0.05));
   color: var(--text-primary, var(--chrome-fg));
 }

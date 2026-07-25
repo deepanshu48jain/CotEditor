@@ -20,7 +20,12 @@ export const COMMAND_TITLES: Record<string, string> = {
   [Cmd.file.close]: 'Close',
   [Cmd.file.save]: 'Save',
   [Cmd.file.saveAs]: 'Save As…',
+  [Cmd.file.duplicate]: 'Duplicate',
+  [Cmd.file.rename]: 'Rename…',
+  [Cmd.file.moveTo]: 'Move To…',
   [Cmd.file.revert]: 'Revert to Saved',
+  [Cmd.file.revertToSaved]: 'Revert to Saved',
+  [Cmd.file.browseVersions]: 'Browse All Versions…',
   [Cmd.file.showInExplorer]: 'Show in Explorer',
   [Cmd.file.copyPath]: 'Copy File Path',
   [Cmd.file.share]: 'Share…',
@@ -52,6 +57,8 @@ export const COMMAND_TITLES: Record<string, string> = {
   [Cmd.edit.straightenQuotes]: 'Straighten Quotes',
   [Cmd.edit.replaceDashes]: 'Replace Dashes',
   [Cmd.edit.replaceText]: 'Replace Text',
+  [Cmd.edit.startSpeaking]: 'Start Speaking',
+  [Cmd.edit.stopSpeaking]: 'Stop Speaking',
 
   [Cmd.format.resetSyntaxAnalysis]: 'Reset Syntax Analysis',
   [Cmd.format.showFonts]: 'Show Fonts',
@@ -145,7 +152,6 @@ export const COMMAND_TITLES: Record<string, string> = {
   [Cmd.find.useSelectionForFind]: 'Use Selection for Find',
   [Cmd.find.useSelectionForReplace]: 'Use Selection for Replace',
   [Cmd.find.jumpToSelection]: 'Jump to Selection',
-  [Cmd.find.findInFolder]: 'Find in Folder…',
   [Cmd.find.replace]: 'Replace',
   [Cmd.find.replaceAndFindNext]: 'Replace and Find Next',
   [Cmd.find.replaceAll]: 'Replace All',
@@ -158,7 +164,6 @@ export const COMMAND_TITLES: Record<string, string> = {
   [Cmd.find.gotoLine]: 'Go to Line…',
 
   [Cmd.scripts.openFolder]: 'Open Scripts Folder',
-  [Cmd.scripts.reload]: 'Reload Scripts',
 
   [Cmd.window.minimize]: 'Minimize',
   [Cmd.window.zoom]: 'Zoom',

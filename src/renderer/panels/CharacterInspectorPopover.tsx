@@ -68,7 +68,9 @@ export function CharacterInspectorHost() {
   if (text === null || anchor === null) return null
 
   return (
-    <Popover anchorRect={anchor} placement="below" onClose={close} className={styles.popover}>
+    // upstream anchors the popover on the inspected character with the arrow
+    // pointing down at it, so the glyph itself stays visible above the panel
+    <Popover anchorRect={anchor} placement="above" onClose={close} className={styles.popover}>
       <div className={styles.content} role="dialog" aria-label="Character Inspector">
         <div className={styles.glyph} aria-hidden="true">
           {text}
@@ -93,11 +95,7 @@ export function CharacterInspectorHost() {
                       <span className={styles.deprecated}>deprecated</span>
                     ) : null}
                   </div>
-                  <div className={styles.meta}>
-                    <span>{info.display}</span>
-                    <span>{info.block}</span>
-                    <span>{info.category}</span>
-                  </div>
+                  <ScalarDetail info={info} />
                 </div>
               ))}
             </>
@@ -106,4 +104,34 @@ export function CharacterInspectorHost() {
       </div>
     </Popover>
   )
+}
+
+/**
+ * The labelled detail grid of upstream's `ScalarDetailView`: right-aligned
+ * labels ("Code Point:", "Block:", "Category:", "Version:" — the source strings
+ * of CharacterInspector.xcstrings) against their values.
+ */
+function ScalarDetail({ info }: { info: ScalarInfo }) {
+  return (
+    <dl className={styles.meta}>
+      <dt>Code Point:</dt>
+      <dd className={styles.mono}>{codePointValue(info)}</dd>
+      <dt>Block:</dt>
+      <dd>{info.block}</dd>
+      <dt>Category:</dt>
+      <dd>{`${info.category} (${info.categoryCode})`}</dd>
+      {info.age !== undefined ? (
+        <>
+          <dt>Version:</dt>
+          <dd>{`Unicode ${info.age}`}</dd>
+        </>
+      ) : null}
+    </dl>
+  )
+}
+
+/** 'U+0041', or 'U+1F4AC (U+D83D U+DCAC)' when the scalar needs a surrogate pair */
+function codePointValue(info: ScalarInfo): string {
+  if (info.surrogates === undefined) return info.display
+  return `${info.display} (U+${info.surrogates[0]} U+${info.surrogates[1]})`
 }

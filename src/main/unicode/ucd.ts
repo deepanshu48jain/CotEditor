@@ -15,6 +15,10 @@ interface UcdPayload {
   blocks: Array<[number, number, string]>
   singles: string
   ranges: Array<[number, number, string, string]>
+  /** the distinct Unicode versions `ages` indexes into */
+  ageNames: string[]
+  /** UCD DerivedAge as merged ranges: [start, end, ageNames index] */
+  ages: Array<[number, number, number]>
 }
 
 /** general category code -> display name (UAX #44 long names) */
@@ -72,6 +76,8 @@ let table: {
   blocks: Array<[number, number, string]>
   names: Map<number, { name: string; cat: string }>
   ranges: Array<[number, number, string, string]>
+  ageNames: string[]
+  ages: Array<[number, number, number]>
 } | null = null
 
 function loadTable() {
@@ -88,7 +94,14 @@ function loadTable() {
       cat: line.slice(last + 1),
     })
   }
-  table = { version: payload.version, blocks: payload.blocks, names, ranges: payload.ranges }
+  table = {
+    version: payload.version,
+    blocks: payload.blocks,
+    names,
+    ranges: payload.ranges,
+    ageNames: payload.ageNames ?? [],
+    ages: payload.ages ?? [],
+  }
   return table
 }
 
@@ -109,6 +122,29 @@ function findRange<T extends [number, number, ...unknown[]]>(
 }
 
 const toHex = (cp: number) => cp.toString(16).toUpperCase().padStart(4, '0')
+
+/**
+ * The UTF-16 surrogate pair an astral scalar is encoded as, as bare hex
+ * (Swift: `Unicode.Scalar.surrogateCodePoints`); null for BMP scalars, which
+ * need no pair.
+ */
+export function surrogatePair(cp: number): [string, string] | null {
+  if (cp <= 0xffff) return null
+  const offset = cp - 0x10000
+  return [toHex(0xd800 + (offset >> 10)), toHex(0xdc00 + (offset & 0x3ff))]
+}
+
+/**
+ * The Unicode version that first assigned `cp` (UCD DerivedAge, Swift:
+ * `scalar.properties.age`), e.g. '6.0'; null for code points that have never
+ * been assigned — DerivedAge lists only assigned ones. Not to be confused with
+ * `ucdVersion()`, which is the version of the whole bundled table.
+ */
+export function lookupAge(cp: number): string | null {
+  const data = loadTable()
+  const row = findRange(data.ages, cp)
+  return row ? (data.ageNames[row[2]] ?? null) : null
+}
 
 /**
  * Deprecated code points (UCD PropList `Deprecated`, as of Unicode 16). Small
@@ -159,6 +195,10 @@ export function lookupScalar(cp: number): ScalarInfo {
     categoryCode: cat,
   }
   if (DEPRECATED.has(cp)) info.deprecated = true
+  const age = lookupAge(cp)
+  if (age !== null) info.age = age
+  const surrogates = surrogatePair(cp)
+  if (surrogates !== null) info.surrogates = surrogates
   return info
 }
 

@@ -2,12 +2,18 @@ import { Invoke } from '@shared/ipc/channels'
 import type { SessionRestoreItem } from '@shared/ipc/channels'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { getSession, useDocStore } from '@renderer/app/stores/docStore'
+import { queueViewStateRestore } from '@renderer/editor/viewStateRestore'
 
 /**
  * Renderer half of crash-safe autosave + launch session restore. A short
  * cadence pushes the text of every dirty document to main, which persists it
  * atomically (AutosaveService); the doc-version bookkeeping ensures a buffer
  * is re-pushed only after it actually changed.
+ *
+ * The push is unconditional: upstream writes its covert autosave-elsewhere
+ * backups whether or not "autosave documents in place" is on — that setting
+ * only governs whether edits are written back to the user's own file. Nothing
+ * here (or in main) may gate on `enablesAutosaveInPlace`.
  */
 
 const AUTOSAVE_INTERVAL_MS = 4000
@@ -59,6 +65,9 @@ export async function autosaveAllDirty(): Promise<void> {
 export async function restoreSessionDocuments(): Promise<boolean> {
   const items = (await cotInvoke(Invoke.sessionPending)) as SessionRestoreItem[]
   for (const item of items) {
+    // hand the remembered caret/scroll to the editor: the pane applies it once
+    // it mounts (a background tab restores its position when it is first shown)
+    queueViewStateRestore(item.meta.docId, item.viewState)
     // restore never steals the active tab: add in the background, select once below
     useDocStore.getState().addDocument(item.meta, item.text, { activate: false })
     if (item.autosaveText !== null && item.autosaveText !== item.text) {

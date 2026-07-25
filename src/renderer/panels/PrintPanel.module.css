@@ -1,0 +1,492 @@
+/*
+ * Print panel (Swift: the AppKit print panel + PrintPanelAccessory.storyboard).
+ * macOS lays the paginated preview out on the left and the print settings on
+ * the right, with the PDF / Cancel / Print buttons along the bottom.
+ */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.18);
+  /* floating surfaces must not sit under the window drag region */
+  -webkit-app-region: no-drag;
+}
+
+.panel {
+  width: min(940px, 100%);
+  height: min(660px, 100%);
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: var(--menu-bg, rgba(246, 246, 246, 0.96));
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--window-border, rgba(0, 0, 0, 0.16));
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.4);
+  color: var(--chrome-fg, #272727);
+  font-size: 12px;
+  outline: none;
+  -webkit-app-region: no-drag;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  /*
+   * The options column wins the squeeze: its rows have a hard minimum (label +
+   * pop-up + alignment capsule) below which controls would clip, while the
+   * preview only gets smaller.
+   */
+  grid-template-columns: minmax(180px, 1fr) minmax(300px, 1.05fr);
+  gap: 16px;
+  padding: 16px;
+}
+
+/* ---- preview -------------------------------------------------------- */
+
+.previewPane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.previewStage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+  border-radius: 6px;
+  /* a neutral desk so a pale page still reads as a page */
+  background: var(--segmented-bg, rgba(0, 0, 0, 0.05));
+  overflow: hidden;
+}
+
+.previewFrame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+
+.previewPlaceholder {
+  margin: 0;
+  padding: 0 16px;
+  text-align: center;
+  color: var(--text-secondary, rgba(60, 60, 60, 0.65));
+}
+
+.previewNav {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.previewNav button {
+  width: 24px;
+  height: 22px;
+  border: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+  border-radius: 5px;
+  background: var(--control-bg, #ffffff);
+  color: var(--chrome-fg, #272727);
+  font-size: 13px;
+  line-height: 1;
+  cursor: default;
+}
+
+.previewNav button:disabled {
+  opacity: 0.4;
+}
+
+.previewCount {
+  min-width: 72px;
+  text-align: center;
+  color: var(--text-secondary, rgba(60, 60, 60, 0.65));
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- options -------------------------------------------------------- */
+
+/*
+ * One grid for the whole pane, with the rows as `display: contents`, so every
+ * label shares a single column sized to the longest of them — the way AppKit
+ * aligns an accessory view's labels. The column shrinks (ellipsising labels)
+ * only once the controls column has taken its minimum.
+ */
+.optionsPane {
+  min-width: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(170px, 1fr);
+  column-gap: 10px;
+  row-gap: 8px;
+  align-content: start;
+  align-items: center;
+  padding-right: 4px;
+}
+
+.row {
+  display: contents;
+}
+
+.label {
+  min-width: 0;
+  text-align: right;
+  color: var(--text-secondary, rgba(60, 60, 60, 0.65));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.labelDisabled {
+  composes: label;
+  opacity: 0.45;
+}
+
+.divider {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 2px 0;
+  border: 0;
+  border-top: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+}
+
+/* ---- pop-up buttons ------------------------------------------------- */
+
+.popUp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 6px 0 8px;
+  border: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+  border-radius: 5px;
+  background: var(--control-bg, #ffffff);
+  color: var(--chrome-fg, #272727);
+  font: inherit;
+  cursor: default;
+}
+
+.popUpWide {
+  composes: popUp;
+  width: 100%;
+  justify-self: stretch;
+}
+
+.popUp:hover:not(:disabled) {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.06));
+}
+
+.popUp:disabled {
+  opacity: 0.45;
+}
+
+.popUpTitle {
+  flex: 1 1 auto;
+  /* enough to read a theme or field name, but still free to shrink */
+  min-width: 4.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.popUpChevron {
+  flex: none;
+  opacity: 0.6;
+  font-size: 11px;
+  line-height: 1;
+}
+
+/* ---- number fields + steppers --------------------------------------- */
+
+.stepperField {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.numberInput {
+  width: 62px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+  border-radius: 5px;
+  background: var(--control-bg, #ffffff);
+  color: var(--chrome-fg, #272727);
+  font: inherit;
+  text-align: right;
+}
+
+.unit {
+  color: var(--text-secondary, rgba(60, 60, 60, 0.65));
+}
+
+.stepper {
+  display: inline-flex;
+  flex-direction: column;
+}
+
+.stepper button {
+  width: 16px;
+  height: 11px;
+  padding: 0;
+  border: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+  background: var(--control-bg, #ffffff);
+  color: var(--chrome-fg, #272727);
+  font-size: 6px;
+  line-height: 1;
+  cursor: default;
+}
+
+.stepper button:first-child {
+  border-radius: 4px 4px 0 0;
+}
+
+.stepper button:last-child {
+  border-top: 0;
+  border-radius: 0 0 4px 4px;
+}
+
+.stepper button:disabled {
+  opacity: 0.4;
+}
+
+/* ---- switches ------------------------------------------------------- */
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+}
+
+.switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.switchTrack {
+  display: inline-block;
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--segmented-bg, rgba(0, 0, 0, 0.05));
+  border: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+  transition: background 120ms ease;
+}
+
+.switchTrack::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform 120ms ease;
+}
+
+.switch input:checked + .switchTrack {
+  background: var(--accent, #0a60ff);
+  border-color: transparent;
+}
+
+.switch input:checked + .switchTrack::after {
+  transform: translateX(12px);
+}
+
+.switch input:disabled + .switchTrack {
+  opacity: 0.45;
+}
+
+.switch input:focus-visible + .switchTrack {
+  outline: 2px solid var(--accent, #0a60ff);
+  outline-offset: 2px;
+}
+
+/* ---- segmented controls (AppKit NSSegmentedControl) ------------------ */
+
+.segmented {
+  display: inline-flex;
+  flex: none;
+  /* hug the segments when the control sits directly in the options grid */
+  justify-self: start;
+  padding: 1px;
+  border: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+  border-radius: 6px;
+  background: var(--segmented-bg, rgba(0, 0, 0, 0.05));
+  overflow: hidden;
+}
+
+.segment {
+  appearance: none;
+  min-width: 48px;
+  height: 20px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--chrome-fg, #272727);
+  font: inherit;
+  cursor: default;
+}
+
+/* the alignment capsule is icon-only (storyboard: borderShape = .capsule) */
+.segmentIcon {
+  composes: segment;
+  min-width: 0;
+  width: 26px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+}
+
+.segment:hover:not(:disabled),
+.segmentIcon:hover:not(:disabled) {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.06));
+}
+
+.segment:disabled,
+.segmentIcon:disabled {
+  opacity: 0.45;
+}
+
+.segmentActive,
+.segmentActive:hover {
+  background: var(--segmented-selected-bg, #ffffff);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+}
+
+/* ---- composite rows -------------------------------------------------- */
+
+.bandControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* the content pop-up absorbs the slack; the alignment capsule keeps its size */
+.bandControls > button {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bandControls > div {
+  flex: none;
+}
+
+/*
+ * All / Range and the From–to fields are each indivisible, but the pair may
+ * stack when the options column is narrow — the way the macOS panel puts its
+ * page-range fields on their own line under the All radio.
+ */
+.pagesControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rangeGroup {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+}
+
+.rangeLabel {
+  flex: none;
+  color: var(--text-secondary, rgba(60, 60, 60, 0.65));
+}
+
+.rangeLabelDisabled {
+  composes: rangeLabel;
+  opacity: 0.45;
+}
+
+.rangeInput {
+  flex: 0 1 44px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+  border-radius: 5px;
+  background: var(--control-bg, #ffffff);
+  color: var(--chrome-fg, #272727);
+  font: inherit;
+  text-align: right;
+}
+
+.rangeInput:disabled {
+  opacity: 0.45;
+}
+
+/* ---- footer --------------------------------------------------------- */
+
+.footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+}
+
+.footerSpacer {
+  flex: 1 1 auto;
+}
+
+.push {
+  height: 22px;
+  min-width: 68px;
+  padding: 0 12px;
+  border: 1px solid var(--control-border, rgba(0, 0, 0, 0.16));
+  border-radius: 5px;
+  background: var(--control-bg, #ffffff);
+  color: var(--text-primary, #272727);
+  font-size: 12px;
+  cursor: default;
+}
+
+.push:hover:not(:disabled) {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.06));
+}
+
+.push:disabled {
+  opacity: 0.45;
+}
+
+.primary {
+  composes: push;
+  border-color: transparent;
+  background: var(--accent, #0a60ff);
+  color: #ffffff;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--accent, #0a60ff);
+  filter: brightness(1.08);
+}

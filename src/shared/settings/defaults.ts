@@ -181,6 +181,8 @@ export const DEFAULT_SETTINGS: Settings = {
   // Window
   windowWidth: null,
   windowHeight: null,
+  // -1 = respect the system tabbing preference (macOS factory default)
+  windowTabbing: -1,
   showLineNumbers: true,
   showInvisibles: false,
   showInvisibleNewLine: true,
@@ -274,8 +276,6 @@ export const DEFAULT_SETTINGS: Settings = {
   printFontSize: 13,
   printTheme: null,
   printBackground: false,
-  printsLineNumbers: false,
-  printsInvisibles: false,
   printHeaderAndFooter: true,
   primaryHeaderContent: 'filePath',
   primaryHeaderAlignment: 'left',
@@ -306,7 +306,7 @@ export const DEFAULT_SETTINGS: Settings = {
   folderFindIgnoresCase: false,
   folderFindIncludesHiddenFiles: false,
   folderFindIncludesOtherFileTypes: false,
-  fileScopes: [],
+  folderFindSavedScopes: {},
   folderFindSelectedScope: null,
 
   // Custom surround
@@ -344,6 +344,7 @@ export const DEFAULT_SETTINGS: Settings = {
   regexPatternSortHistory: [],
   keyBindings: {},
   lastWhatsNewVersion: '',
+  donationBadgeType: 'mug',
 
   // Hidden settings
   largeFileAlertThreshold: 200 * 1024 * 1024,

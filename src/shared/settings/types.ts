@@ -2,8 +2,8 @@
  * Settings schema ported from CotEditor's DefaultKeys.swift / DefaultSettings.swift.
  *
  * Field names follow the Swift `DefaultKeys` property names (camelCase), not the raw
- * UserDefaults string keys. macOS-only keys (Sparkle updates, donation badge, window
- * tabbing, cot CLI) are intentionally omitted.
+ * UserDefaults string keys. Keys with no Windows counterpart (Sparkle updates, the
+ * cot CLI install location) are intentionally omitted.
  */
 
 import type { Appearance } from '../ipc/channels'
@@ -130,6 +130,13 @@ export interface Settings {
   // Window
   windowWidth: number | null
   windowHeight: number | null
+  /**
+   * where a newly opened document goes, mirroring `NSWindow.UserTabbingPreference`:
+   * -1 = respect the system, 0 = manual, 1 = always, 2 = inFullScreen.
+   * Windows has no system preference, so -1 resolves as inFullScreen
+   * (the macOS factory default). See `shared/documents/tabbing.ts`.
+   */
+  windowTabbing: number
   showLineNumbers: boolean
   showInvisibles: boolean
   showInvisibleNewLine: boolean
@@ -210,8 +217,10 @@ export interface Settings {
   /** null = use the current editor theme */
   printTheme: string | null
   printBackground: boolean
-  printsLineNumbers: boolean
-  printsInvisibles: boolean
+  // Note: printsLineNumbers / printsInvisibles are deliberately absent. Their
+  // Swift setters write only to the NSPrintInfo, never to UserDefaults; each
+  // job seeds them from the document's current line-number / invisibles
+  // visibility (Swift: Document.printOperation(withSettings:)).
   printHeaderAndFooter: boolean
   primaryHeaderContent: PrintInfoType
   primaryHeaderAlignment: PrintAlignmentType
@@ -249,8 +258,8 @@ export interface Settings {
   folderFindIgnoresCase: boolean
   folderFindIncludesHiddenFiles: boolean
   folderFindIncludesOtherFileTypes: boolean
-  /** named file scopes available to Folder Find */
-  fileScopes: FileScope[]
+  /** named file scopes available to Folder Find, keyed by scope name (Swift: folderFindSavedScopes) */
+  folderFindSavedScopes: Record<string, FileScope>
   /** name of the currently selected Folder Find file scope; null = no scope */
   folderFindSelectedScope: string | null
 
@@ -299,6 +308,8 @@ export interface Settings {
   keyBindings: Record<string, string>
   /** last port version whose What's New panel was shown ('' = never) */
   lastWhatsNewVersion: string
+  /** badge shown after a donation (Swift: BadgeType raw value, e.g. 'mug', 'invisible') */
+  donationBadgeType: string
 
   // Hidden settings
   /** file size in bytes above which opening shows an alert */

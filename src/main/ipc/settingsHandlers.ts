@@ -1,10 +1,16 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import type { IpcMainInvokeEvent, OpenDialogOptions, SaveDialogOptions } from 'electron'
-import { Invoke, type SettingsChangedPayload, type SettingsFileDialogResult } from '@shared/ipc/channels'
+import {
+  Invoke,
+  type CliToolStatus,
+  type SettingsChangedPayload,
+  type SettingsFileDialogResult,
+} from '@shared/ipc/channels'
 import { DEFAULT_SETTINGS } from '@shared/settings/defaults'
 import type { Settings, SettingsKey } from '@shared/settings/types'
 import { settingsService } from '../userdata/SettingsService'
+import { probeCliTool } from '../cli/cliStatus'
 
 function senderWindow(event: IpcMainInvokeEvent): BrowserWindow | null {
   return BrowserWindow.fromWebContents(event.sender)
@@ -12,6 +18,9 @@ function senderWindow(event: IpcMainInvokeEvent): BrowserWindow | null {
 
 export function registerSettingsHandlers(): void {
   ipcMain.handle(Invoke.settingsGetAll, (): Settings => settingsService.getAll())
+
+  // the "Command-line tool" row of Settings ▸ General
+  ipcMain.handle(Invoke.cliStatus, (): CliToolStatus => probeCliTool())
 
   ipcMain.handle(Invoke.settingsSet, (_event, payload: unknown): void => {
     const { key, value } = payload as SettingsChangedPayload

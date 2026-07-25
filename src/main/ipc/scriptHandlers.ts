@@ -1,5 +1,5 @@
-import { ipcMain, shell } from 'electron'
-import { Invoke } from '@shared/ipc/channels'
+import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { Invoke, Push } from '@shared/ipc/channels'
 import type { ScriptIO, ScriptMenuItem, ScriptRunResult } from '@shared/scripting/model'
 import { scriptService } from '../scripting/ScriptService'
 
@@ -20,4 +20,14 @@ export function registerScriptHandlers(): void {
   ipcMain.handle(Invoke.scriptsOpenFolder, () => {
     shell.openPath(scriptService.ensureDir())
   })
+
+  // Upstream's ScriptManager watches the scripts folder and rebuilds its menu
+  // on change, which is why it offers no "Reload Scripts" command. Same here:
+  // one watcher for the whole app, broadcasting to every window.
+  const stopWatching = scriptService.watchDir(() => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send(Push.scriptsChanged)
+    }
+  })
+  app.once('will-quit', stopWatching)
 }

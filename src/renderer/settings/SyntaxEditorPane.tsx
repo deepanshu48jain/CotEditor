@@ -14,6 +14,9 @@ import styles from './SyntaxEditorPane.module.css'
 
 /**
  * The syntax list + definition editor (Swift: SyntaxListView / SyntaxEditView).
+ * The list lives inline in the Format settings pane; the definition editor
+ * opens over it as a sheet, matching upstream's Format pane.
+ *
  * Bundled syntaxes are read-only ground truth: the first edit writes a user
  * copy ("customized"); Restore deletes it. The editor works on the raw package
  * JSON documents, patching only the parts it edits so unknown fields survive
@@ -237,6 +240,8 @@ export function SyntaxEditorPane() {
   const [termType, setTermType] = useState<TermType>('keywords')
   const [error, setError] = useState<string | null>(null)
   const [renaming, setRenaming] = useState(false)
+  /** the definition editor sheet (Swift: SyntaxEditView presented over the list) */
+  const [editing, setEditing] = useState(false)
   const hiddenSyntaxes = useSettingsStore((s) => s.settings.hiddenSyntaxes)
   const syntaxOrder = useSettingsStore((s) => s.settings.syntaxOrder)
   const saveTimer = useRef<number | null>(null)
@@ -329,7 +334,7 @@ export function SyntaxEditorPane() {
 
   return (
     <div className={styles.editor}>
-      <div className={styles.listColumn}>
+      <div className={`${styles.listColumn} ${styles.listColumnWide}`}>
         <ul className={styles.list} role="listbox" aria-label="Syntaxes">
           {orderedItems.map((entry) => (
             <li key={entry.name}>
@@ -343,6 +348,11 @@ export function SyntaxEditorPane() {
                 onClick={() => {
                   setSelected(entry.name)
                   setRenaming(false)
+                }}
+                onDoubleClick={() => {
+                  setSelected(entry.name)
+                  setRenaming(false)
+                  setEditing(true)
                 }}
               >
                 <span
@@ -371,6 +381,23 @@ export function SyntaxEditorPane() {
             </li>
           ))}
         </ul>
+        {renaming && item ? (
+          <div className={styles.renameRow}>
+            <RenameField
+              name={item.name}
+              onDone={(newName) => {
+                setRenaming(false)
+                if (newName !== null && newName !== item.name) {
+                  void run(cotInvoke(Invoke.syntaxRename, { name: item.name, newName })).then(
+                    (result) => {
+                      if (result.ok) setSelected(newName)
+                    },
+                  )
+                }
+              }}
+            />
+          </div>
+        ) : null}
         <div className={styles.listActions}>
           <button
             type="button"
@@ -399,8 +426,8 @@ export function SyntaxEditorPane() {
           </button>
           <button
             type="button"
-            title={item?.origin === 'customized' ? 'Restore bundled syntax' : 'Delete'}
-            aria-label={item?.origin === 'customized' ? 'Restore Syntax' : 'Delete Syntax'}
+            title={item?.origin === 'customized' ? 'Restore defaults' : 'Delete'}
+            aria-label={item?.origin === 'customized' ? 'Restore Defaults' : 'Delete Syntax'}
             disabled={!item || item.origin === 'bundled'}
             onClick={() => void run(cotInvoke(Invoke.syntaxDelete, { name: selected }))}
           >
@@ -443,6 +470,15 @@ export function SyntaxEditorPane() {
             ↓
           </button>
           <span className={styles.actionSpacer} />
+          <button
+            type="button"
+            title="Edit the syntax definition"
+            aria-label="Edit Syntax"
+            disabled={selected === null}
+            onClick={() => setEditing(true)}
+          >
+            Edit…
+          </button>
           <button type="button" onClick={() => void run(cotInvoke(Invoke.syntaxImportDialog))}>
             Import…
           </button>
@@ -456,25 +492,35 @@ export function SyntaxEditorPane() {
         </div>
       </div>
 
-      <div className={styles.detailColumn}>
-        {renaming && item ? (
-          <div className={styles.renameRow}>
-            <RenameField
-              name={item.name}
-              onDone={(newName) => {
-                setRenaming(false)
-                if (newName !== null && newName !== item.name) {
-                  void run(cotInvoke(Invoke.syntaxRename, { name: item.name, newName })).then(
-                    (result) => {
-                      if (result.ok) setSelected(newName)
-                    },
-                  )
-                }
-              }}
-            />
-          </div>
-        ) : null}
-        {working && item ? (
+      {error && !editing ? <p className={styles.error}>{error}</p> : null}
+
+      {editing ? (
+        <div
+          className={styles.sheetBackdrop}
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) setEditing(false)
+          }}
+        >
+          <div
+            className={styles.sheet}
+            role="dialog"
+            aria-modal
+            aria-label={item ? `Edit ${item.name}` : 'Edit Syntax'}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.stopPropagation()
+                setEditing(false)
+              }
+            }}
+          >
+            <div className={styles.sheetHeader}>
+              <strong className={styles.sheetTitle}>{item?.name ?? 'Syntax'}</strong>
+              <button type="button" className={styles.doneButton} onClick={() => setEditing(false)}>
+                Done
+              </button>
+            </div>
+            <div className={styles.detailColumn}>
+              {working && item ? (
           <>
             <div className={styles.detailHeader}>
               <label className={styles.kindField}>
@@ -590,11 +636,14 @@ export function SyntaxEditorPane() {
               </div>
             )}
             {error ? <p className={styles.error}>{error}</p> : null}
-          </>
-        ) : (
-          <p className={styles.hint}>Select a syntax to edit.</p>
-        )}
-      </div>
+                </>
+              ) : (
+                <p className={styles.hint}>Select a syntax to edit.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

@@ -9,6 +9,8 @@ export type CommandState = 'on' | 'mixed' | 'off'
 export interface CommandHandler {
   run: () => void
   isEnabled?: () => boolean
+  /** absent = always visible; false hides the item from menus entirely (Swift: menu validation) */
+  isVisible?: () => boolean
   state?: () => CommandState
 }
 
@@ -34,6 +36,17 @@ export function isCommandEnabled(id: string): boolean {
   const handler = handlers.get(id)
   if (!handler) return false
   return handler.isEnabled ? handler.isEnabled() : true
+}
+
+/**
+ * Whether a command's menu item should be drawn at all. Unregistered commands
+ * and commands without an `isVisible` are visible (and render disabled when no
+ * handler is registered).
+ */
+export function isCommandVisible(id: string): boolean {
+  const handler = handlers.get(id)
+  if (!handler?.isVisible) return true
+  return handler.isVisible()
 }
 
 export function commandState(id: string): CommandState {

@@ -8,8 +8,10 @@ import { getSession, isDocDirty, useDocStore } from '@renderer/app/stores/docSto
  * Renderer half of external file-change handling (CotEditor's
  * `presentedItemDidChange` UI). The main process watches each document's file
  * and, per the user's documentConflictOption, pushes one of:
- *   - Push.docExternalUpdate ("revert"): silently replace the buffer.
- *   - Push.docExternalConflict ("notify"): prompt Keep / Update here.
+ *   - Push.docExternalUpdate ("revert", clean buffer): silently replace it.
+ *   - Push.docExternalConflict ("notify", or "revert" with unsaved changes):
+ *     prompt Keep / Update here — upstream never discards unsaved work
+ *     silently, so a dirty buffer always reaches this prompt.
  *   - Push.docExternalChanged ("ignore"): a hook for a subtle indicator (no-op).
  *
  * Wiring: AppShell's setup effect calls `registerExternalChangeHandler()` once
@@ -114,6 +116,8 @@ function showConflictModal(displayName: string, edited: boolean): Promise<Confli
     } satisfies Partial<CSSStyleDeclaration>)
 
     const title = document.createElement('div')
+    // wording verbatim from upstream Document.swift (…"changed by another
+    // application", not "modified"), with the filename added for context
     title.textContent = edited
       ? `The file “${displayName}” has been changed by another application. There are also unsaved changes in CotEditor.`
       : `The file “${displayName}” has been changed by another application.`

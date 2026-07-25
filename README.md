@@ -1,8 +1,9 @@
 # CotEditor for Windows
 
 An unofficial Windows port of [CotEditor](https://coteditor.com), the lightweight
-plain-text editor for macOS. It tracks upstream **CotEditor 7.x** behavior,
-adapting macOS-only features for Windows.
+plain-text editor for macOS. It tracks upstream's **`main`** branch — currently
+the unreleased 7.0.8 and 7.1.0 work, on top of the 7.0.7 release
+(2026-07-12) — adapting macOS-only features for Windows.
 
 > This is not affiliated with or endorsed by the CotEditor Project. Bundled
 > syntax and theme definitions are Copyright © the CotEditor Project (Apache-2.0);
@@ -16,10 +17,14 @@ packaged with electron-builder (NSIS).
 
 ## Project status
 
-All 17 historical parity-roadmap phases are complete. Current work is limited
-to optional features, polish, verification, and intentional platform
-limitations; see `docs/REMAINING.md` for the maintained backlog and
-`docs/parity-audit.md` for the feature-by-feature status.
+Version 1.21.0. All 17 historical parity-roadmap phases are complete, as is the
+1.21.0 parity pass (a four-wave re-diff against upstream `main` — document and
+window lifecycle, the File menu, a detached Find & Replace panel, upstream's
+nine settings panes, folder previews, and a menu diff against
+`Main.storyboard`). Current work is limited to a short list of known gaps,
+polish, and intentional platform limitations; see `docs/REMAINING.md` for the
+maintained backlog and `docs/parity-audit.md` for the feature-by-feature
+status.
 
 ## Features
 
@@ -29,25 +34,32 @@ limitations; see `docs/REMAINING.md` for the maintained backlog and
   matching, hanging indent, ligatures, RTL/LTR.
 - **File handling**: full encoding detection & conversion (BOM, IANA charsets),
   six line-ending types, incompatible-character and inconsistent-line-ending
-  warnings, external-change watching, autosave + session restore.
-- **Folder sidebar**: browse/manage a folder, filter, image preview, and
-  **Find in Folder**.
-- **Find & Replace**: ICU-style regex, Find All highlights, Multiple Replace,
-  Go to Line.
+  warnings, external-change watching, unconditional crash-safe backups,
+  autosave + session restore (window bounds, caret, and scroll position).
+- **Documents**: Duplicate, Rename, Move To, Revert to Saved, and a local
+  version browser that keeps 50 snapshots per file. Tabs or windows per the
+  `windowTabbing` preference (File ▸ New opens a window by default; New Tab and
+  New Window force their form), with drag-to-reorder and an overflow menu.
+- **Folder windows**: a folder opens in its own window with the browser
+  sidebar (name filter, alias badges, preview pane for non-text files —
+  image/audio/video/PDF) and **Folder Find** with named saved scopes over
+  files up to 1 GiB.
+- **Find & Replace**: a detached floating panel with ICU-style regex, Find All
+  results, an options gear menu, Multiple Replace, and Go to Line.
 - **Inspector**: document info, live counts, single-character Unicode details,
   outline, warnings; plus a floating Character Inspector and Advanced Character
   Count.
 - **Text operations**: comment toggling, indentation, surround, sort/reverse/
   shuffle/dedupe/move/duplicate/delete/join lines, case & width transforms,
   URL encode/decode, Unicode normalization, Edit Color Code, Unicode input.
-- **Settings**: full editors for syntaxes, themes, key bindings, snippets, file
-  drop, and per-mode behaviors; import/export.
-- **Scripting**: a Scripts menu running any PATH interpreter (PowerShell,
+- **Settings**: upstream's nine panes, with full editors for syntaxes, themes,
+  key bindings, snippets, file drop, and per-mode behaviors; import/export.
+- **Scripting**: a Script menu running any PATH interpreter (PowerShell,
   Python, Node, Ruby, Perl, PHP, batch) with CotEditor's stdin/stdout I/O
   directives, a script console, and a `cot` command-line tool.
-- **Windows integration**: NSIS installer, file associations, "Open with
-  CotEditor" context menu, `cot` on PATH, jump-list recents, single-instance
-  file opening.
+- **Windows integration**: DPI-aware NSIS installer, file associations, "Open
+  with CotEditor" context menu, `cot` on PATH, jump-list recents,
+  single-instance file opening.
 
 ## Develop
 
@@ -73,6 +85,11 @@ npm run benchmark        # large-file performance benchmark
 ```sh
 npm run package      # electron-vite build + electron-builder --win  ->  dist/CotEditor-Setup-<version>.exe
 ```
+
+The installer declares itself DPI-aware (`build/installer.nsh` sets
+`ManifestDPIAware` / `ManifestDPIAwareness`, which electron-builder does not
+emit on its own), so the setup, options, and uninstall pages draw sharp on
+scaled displays instead of being bitmap-stretched by Windows.
 
 ### Code signing (free — no certificate purchase)
 
@@ -108,12 +125,33 @@ open-source projects can use [SignPath's free OSS signing](https://signpath.org/
 
 ## Windows adaptations & known limitations
 
-- Finder → File Explorer; Share sheet → copy file path; Page Setup → the Windows
-  print dialog.
+- Finder → File Explorer; Share sheet → copy file path; Page Setup → the print
+  panel, which carries the paper, orientation and scale controls that macOS puts
+  in its own page-layout sheet.
 - AppleScript is replaced by the PATH-interpreter scripting host above.
-- macOS Services, Insert-from-iPhone, and native Speech are omitted.
+- macOS Services, Insert-from-iPhone, and the system spelling/substitutions
+  panels are omitted — they are AppKit surfaces with no Windows counterpart.
+  Edit ▸ Speech *is* implemented, over the Web Speech API.
 - **Vertical CJK text layout** is a setting/menu stub only — CodeMirror 6 has no
   equivalent of the Cocoa text system's vertical orientation.
+- **Browse All Versions…** reads a local snapshot store this port maintains
+  (`<userData>/Versions/`, 50 revisions per file, 90-day sweep), not the macOS
+  system Versions browser, which is an OS service.
+- **`File ▸ Open Folder…`** exists as a separate command because a native
+  Windows dialog can offer files or folders, not both; upstream's single Open…
+  sets `canChooseDirectories` and does the job alone.
+- **Closing the last window quits the app** — a deliberate Windows convention.
+  macOS keeps a document app alive with no windows; Windows offers no taskbar
+  affordance to return from that state.
+- **Dragging a tab out to a new window is not implemented.** Tabs reorder by
+  drag and overflow into an "All Tabs" menu; detaching is available from the
+  file browser's Open in New Window.
+- Under `npm run dev` the folder preview pane falls back to its metadata card
+  for audio, video, and PDF: the dev renderer is served over HTTP, so those
+  `file://` sources are cross-origin. Packaged builds render them. Image
+  previews work in both.
+- The app icon is original artwork (`build/icon.png`); upstream's is licensed
+  CC BY-NC-ND 4.0 and cannot be redistributed in a derivative work.
 - Tree-sitter covers 25 languages (LaTeX, Makefile, and Markdown grammars are
   compiled from pinned sources by `npm run resources:treesitter:extra`;
   Markdown combines the split block + inline grammars via injection). Editing
@@ -130,8 +168,6 @@ open-source projects can use [SignPath's free OSS signing](https://signpath.org/
   Close Folder command. Its tabs go through the normal close/save prompts; the
   folder on disk is never touched. With "Reopen windows from last session" on, a
   folder window open at quit is restored at launch; one the user closed is not.
-- Print page-number header/footer fields render as a dash (not resolvable from
-  the DOM).
 
 See `docs/parity-audit.md` for the full feature-by-feature status and
 `docs/ROADMAP.md` for the porting history.

@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS } from './defaults'
+import { migrateStoredSettings } from './migrate'
 import type { Settings, SettingsKey } from './types'
 
 export const SETTINGS_ARCHIVE_FORMAT = 'coteditor-windows-settings-v1'
@@ -102,7 +103,8 @@ export function parseSettingsArchive(json: string): SettingsArchiveParseResult {
       : parsed
 
   const resetMissingToDefault = parsed.format === SETTINGS_ARCHIVE_FORMAT
-  const { settings, warnings } = sanitizeSettings(archivedSettings)
+  // archives exported by older builds carry the pre-migration key shapes
+  const { settings, warnings } = sanitizeSettings(migrateStoredSettings(archivedSettings))
   if (Object.keys(settings).length === 0) {
     return { ok: false, error: 'The selected file does not contain any supported settings.' }
   }

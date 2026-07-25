@@ -236,22 +236,26 @@ export function ModePane() {
           </label>
         ))}
         <fieldset className={styles.group}>
-          <legend>Completion list includes</legend>
-          {WORD_TYPES.map(([type, label]) => (
-            <label key={type} className={styles.checkRow}>
-              <input
-                type="checkbox"
-                checked={effective.completionWordTypes.includes(type)}
-                onChange={(e) => {
-                  const set = new Set(effective.completionWordTypes)
-                  if (e.target.checked) set.add(type)
-                  else set.delete(type)
-                  apply({ completionWordTypes: WORD_TYPES.map(([t]) => t).filter((t) => set.has(t)) })
-                }}
-              />
-              <span>{label}</span>
-            </label>
-          ))}
+          <legend className={styles.groupTitle}>Completion list includes</legend>
+          <div className={styles.groupBody}>
+            {WORD_TYPES.map(([type, label]) => (
+              <label key={type} className={styles.checkRow}>
+                <input
+                  type="checkbox"
+                  checked={effective.completionWordTypes.includes(type)}
+                  onChange={(e) => {
+                    const set = new Set(effective.completionWordTypes)
+                    if (e.target.checked) set.add(type)
+                    else set.delete(type)
+                    apply({
+                      completionWordTypes: WORD_TYPES.map(([t]) => t).filter((t) => set.has(t)),
+                    })
+                  }}
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
         </fieldset>
         <div>
           <button type="button" onClick={restoreDefaults}>

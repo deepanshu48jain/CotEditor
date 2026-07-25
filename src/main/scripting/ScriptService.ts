@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { watch, type FSWatcher } from 'chokidar'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
@@ -19,6 +20,8 @@ import {
  */
 
 const SCRIPT_TIMEOUT_MS = 60_000
+/** how long the folder watcher waits for a burst of writes to settle */
+const SCRIPT_WATCH_DEBOUNCE_MS = 300
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 
 /** extension -> command + leading args (the script path is appended) */
@@ -46,6 +49,42 @@ class ScriptService {
   ensureDir(): string {
     mkdirSync(this.scriptsDir, { recursive: true })
     return this.scriptsDir
+  }
+
+  /**
+   * Watch the Scripts folder and call `listener` (coalesced) whenever anything
+   * in it changes, so the menu rebuilds itself. Upstream's ScriptManager does
+   * the same with an NSFilePresenter on the scripts directory — which is why it
+   * has no "Reload Scripts" command, and neither do we.
+   *
+   * Returns a disposer. Calling it twice is safe.
+   */
+  watchDir(listener: () => void): () => void {
+    this.ensureDir()
+    let timer: NodeJS.Timeout | null = null
+    const notify = () => {
+      if (timer) clearTimeout(timer)
+      // an editor saving a script fires several events; wait for the flurry
+      timer = setTimeout(() => {
+        timer = null
+        listener()
+      }, SCRIPT_WATCH_DEBOUNCE_MS)
+    }
+    let watcher: FSWatcher | null = watch(this.scriptsDir, {
+      ignoreInitial: true,
+      persistent: true,
+      // subfolders become submenus, so the whole tree matters
+      awaitWriteFinish: { stabilityThreshold: 200, pollInterval: 50 },
+    })
+    watcher.on('all', notify)
+    watcher.on('error', () => {}) // a vanished folder must not crash the app
+    return () => {
+      if (timer) clearTimeout(timer)
+      timer = null
+      const current = watcher
+      watcher = null
+      void current?.close()
+    }
   }
 
   /** The menu tree: scripts and nested folders, ordered by prefix then name. */

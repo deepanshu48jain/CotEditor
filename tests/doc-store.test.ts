@@ -77,3 +77,46 @@ describe('docStore active-tab authority', () => {
     expect(useDocStore.getState().activeDocId).toBe('a')
   })
 })
+
+describe('docStore tab reordering', () => {
+  const seed = (...ids: string[]): void => {
+    for (const id of ids) useDocStore.getState().addDocument(meta(id), id, { activate: false })
+  }
+
+  it('moves a tab forward and back without disturbing the rest', () => {
+    seed('a', 'b', 'c', 'd')
+    useDocStore.getState().moveDocument(0, 2)
+    expect(useDocStore.getState().docIds).toEqual(['b', 'c', 'a', 'd'])
+    useDocStore.getState().moveDocument(2, 0)
+    expect(useDocStore.getState().docIds).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('keeps the active tab active across a reorder', () => {
+    seed('a', 'b', 'c')
+    useDocStore.getState().setActive('c')
+    useDocStore.getState().moveDocument(2, 0)
+    const s = useDocStore.getState()
+    expect(s.docIds).toEqual(['c', 'a', 'b'])
+    expect(s.activeDocId).toBe('c')
+  })
+
+  it('clamps a drag past either end onto the end tab', () => {
+    seed('a', 'b', 'c')
+    useDocStore.getState().moveDocument(0, 99)
+    expect(useDocStore.getState().docIds).toEqual(['b', 'c', 'a'])
+    useDocStore.getState().moveDocument(2, -5)
+    expect(useDocStore.getState().docIds).toEqual(['a', 'b', 'c'])
+  })
+
+  it('ignores a no-op move, an out-of-range source, and a single tab', () => {
+    seed('a', 'b')
+    const before = useDocStore.getState().docIds
+    useDocStore.getState().moveDocument(1, 1)
+    useDocStore.getState().moveDocument(7, 0)
+    expect(useDocStore.getState().docIds).toBe(before)
+
+    useDocStore.setState({ docIds: ['a'] })
+    useDocStore.getState().moveDocument(0, 1)
+    expect(useDocStore.getState().docIds).toEqual(['a'])
+  })
+})

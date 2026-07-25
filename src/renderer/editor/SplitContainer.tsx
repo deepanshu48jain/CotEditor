@@ -14,6 +14,7 @@ import type { Syntax } from '@shared/syntax/model'
 import type { OutlineItem } from '@shared/syntax/highlightParser'
 import { useSettingsStore } from '@renderer/app/stores/settingsStore'
 import { beep } from '@renderer/app/useWindowState'
+import { flushViewState, pushViewState } from '@renderer/app/documentCommands'
 import { NavigationBar, outlineIndexAtLocation } from '@renderer/shell/NavigationBar'
 import type { DocumentSession } from './DocumentSession'
 import {
@@ -27,6 +28,7 @@ import {
   paneIdFor,
   useSplitStore,
 } from './splitStore'
+import { isRestoringViewState } from './viewStateRestore'
 
 /**
  * Renders a document's split editors: a flat, resizable row/column of panes
@@ -49,6 +51,8 @@ export interface SplitContainerProps {
   session: DocumentSession
   docId: string
   outline: OutlineItem[]
+  /** outline extraction is still running and slow enough to say so in the bar */
+  isExtractingOutline?: boolean
   highlightExtension: Extension
   getSyntax: () => Syntax | null
   /** resolved syntax, used to refresh mode-dependent visual compartments */
@@ -61,7 +65,17 @@ const MIN_WEIGHT = 0.12
 
 export const SplitContainer = forwardRef<SplitContainerHandle, SplitContainerProps>(
   function SplitContainer(
-    { session, docId, outline, highlightExtension, getSyntax, syntax, getSettings, onFocusedSelectionChange },
+    {
+      session,
+      docId,
+      outline,
+      isExtractingOutline,
+      highlightExtension,
+      getSyntax,
+      syntax,
+      getSettings,
+      onFocusedSelectionChange,
+    },
     ref,
   ) {
     const storedKeys = useSplitStore((s) => s.panes[docId])
@@ -131,6 +145,66 @@ export const SplitContainer = forwardRef<SplitContainerHandle, SplitContainerPro
       }
       // paneKeys is rebuilt each render; the joined signature only changes on real layout changes
     }, [paneKeysSignature]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    // ---- restorable state (Swift: Document.restorableState) ----------------
+    // A document is restored as a whole, so the *focused* pane's caret and
+    // scroll offset are the ones remembered — several panes may show the same
+    // document at different positions.
+
+    /** last position reported for this document, for the flush on the way out */
+    const lastViewState = useRef<{
+      selection: { anchor: number; head: number }
+      scrollTop: number
+    } | null>(null)
+
+    const captureViewState = useCallback(() => {
+      // a restore in flight sets the caret/scroll itself; its echo (and the
+      // pane's pre-restore empty state) must not overwrite what it is applying
+      if (isRestoringViewState(docId)) return
+      const view = paneRefs.current[focusedKey]?.getView()
+      if (!view) return
+      const { main } = view.state.selection
+      const state = {
+        selection: { anchor: main.anchor, head: main.head },
+        scrollTop: view.scrollDOM.scrollTop,
+      }
+      lastViewState.current = state
+      // pushViewState coalesces per document and flushes a second after the last
+      // call — no extra debounce here, however fast the events arrive
+      pushViewState(docId, state)
+    }, [docId, focusedKey])
+
+    // caret moves arrive as the focused pane's selection snapshot
+    const focusedSelection = selections[focusedKey]
+    useEffect(() => {
+      if (focusedSelection === undefined) return
+      captureViewState()
+    }, [focusedSelection, captureViewState])
+
+    // scrolling never touches the selection, so watch the scroller directly
+    useEffect(() => {
+      const view = paneRefs.current[focusedKey]?.getView()
+      if (!view) return
+      const scroller = view.scrollDOM
+      const onScroll = (): void => captureViewState()
+      scroller.addEventListener('scroll', onScroll, { passive: true })
+      return () => scroller.removeEventListener('scroll', onScroll)
+    }, [captureViewState, focusedKey, paneCount])
+
+    // This container is keyed by document, so unmounting means the document is
+    // leaving the screen (tab switch, close, window teardown): report where it
+    // was and get it to main now, before its panes are gone.
+    const captureRef = useRef(captureViewState)
+    captureRef.current = captureViewState
+    useEffect(
+      () => () => {
+        captureRef.current()
+        const last = lastViewState.current
+        if (last) pushViewState(docId, last)
+        flushViewState()
+      },
+      [docId],
+    )
 
     useImperativeHandle(
       ref,
@@ -227,6 +301,7 @@ export const SplitContainer = forwardRef<SplitContainerHandle, SplitContainerPro
                   <NavigationBar
                     items={outline}
                     currentIndex={currentIndex}
+                    isExtracting={isExtractingOutline}
                     onSelectItem={(range) => {
                       setFocused(docId, key)
                       paneRefs.current[key]?.selectRange(range[0], range[1])

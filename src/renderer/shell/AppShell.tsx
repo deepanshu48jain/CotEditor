@@ -7,11 +7,14 @@ import { TabBar } from './TabBar'
 import { Inspector } from './Inspector/Inspector'
 import { FileBrowser, FilePreview } from './FileBrowser/FileBrowser'
 import { QuickActions } from './QuickActions'
+import { Invoke } from '@shared/ipc/channels'
+import { cotInvoke } from '@renderer/app/useWindowState'
 import { MenuHost, useMenuHost } from '@renderer/ui/Menu/MenuHost'
 import { MENU_SPEC } from '@renderer/commands/menuSpec'
 import { dynamicMenuEntries, resolveMenus } from '@renderer/commands/resolveMenu'
 import { installKeymap } from '@renderer/commands/keymap'
-import { registeredCommandIds } from '@renderer/commands/registry'
+import { executeCommand, registeredCommandIds } from '@renderer/commands/registry'
+import { Cmd } from '@renderer/commands/commandIds'
 import { initSettingsStore, useSettingsStore } from '@renderer/app/stores/settingsStore'
 import { useUiStore } from '@renderer/app/stores/uiStore'
 import { getSession, useDocStore } from '@renderer/app/stores/docStore'
@@ -21,8 +24,8 @@ import {
   closeDocument,
   folderHistoryBack,
   folderHistoryForward,
-  newDocumentInProperWindow,
-  newUntitledDocument,
+  newTabDocument,
+  newTransientUntitledDocument,
   registerDocumentCommands,
   restorePendingOpenFiles,
 } from '@renderer/app/documentCommands'
@@ -49,9 +52,12 @@ import { ColorCodePanelHost } from '@renderer/panels/ColorCodePanel'
 import { OpenOptionsHost } from '@renderer/panels/OpenOptionsDialog'
 import { SortByPatternHost } from '@renderer/panels/SortByPatternDialog'
 import { CustomSurroundHost } from '@renderer/panels/CustomSurroundDialog'
+import { RenameDialogHost } from '@renderer/panels/RenameDialog'
+import { PrintPanelHost } from '@renderer/panels/PrintPanel'
+import { VersionBrowserHost } from '@renderer/panels/VersionBrowserPanel'
 import { UnicodeInputPanelHost } from '@renderer/panels/UnicodeInputPanel'
 import { FindPanelHost } from '@renderer/find/FindPanelHost'
-import { MultipleReplacePanel } from '@renderer/find/MultipleReplacePanel'
+import { MultipleReplaceHost } from '@renderer/find/MultipleReplacePanel'
 import { useSyntaxThemeStore } from '@renderer/app/stores/syntaxThemeStore'
 import type { EditorSelectionSnapshot } from '@renderer/editor/EditorPane'
 import { SplitContainer, type SplitContainerHandle } from '@renderer/editor/SplitContainer'
@@ -105,7 +111,8 @@ function DocumentArea() {
     selection,
     inspectorVisible && inspectorTab === 'document',
   )
-  const { highlightExtension, outline, getSyntax, syntax } = useSyntaxHighlighting(session, meta)
+  const { highlightExtension, outline, isExtractingOutline, getSyntax, syntax } =
+    useSyntaxHighlighting(session, meta)
 
   // primary-selection text for the inspector's Character section (capped:
   // details only render for single graphemes, so long selections are irrelevant)
@@ -185,6 +192,7 @@ function DocumentArea() {
           session={session}
           docId={meta.docId}
           outline={outline}
+          isExtractingOutline={isExtractingOutline}
           highlightExtension={highlightExtension}
           getSyntax={getSyntax}
           syntax={syntax}
@@ -264,6 +272,7 @@ export function AppShell() {
   // folder-document history (CotEditor 7.1): back/forward shown only for folder documents
   const folderRoot = useFileBrowserStore((s) => s.root)
   const folderName = useFileBrowserStore((s) => s.rootName)
+  const sidebarVisible = useFileBrowserStore((s) => s.visible)
   const historyCanGoBack = useFolderHistory(canGoBack)
   const historyCanGoForward = useFolderHistory(canGoForward)
   const docIds = useDocStore((s) => s.docIds)
@@ -300,6 +309,9 @@ export function AppShell() {
     // folder), or open the files this window was created for (File > Open from a
     // folder window); fall back to a fresh untitled document when nothing does.
     void restoreSessionDocuments().then(async (restored) => {
+      // "Do Nothing" on launch (and any other window main wants left empty):
+      // consumed once, so read it whether or not anything else restored.
+      const suppressUntitled = (await cotInvoke(Invoke.winPendingSuppressUntitled)) as boolean
       const openedPending = await restorePendingOpenFiles()
       // A folder window opens to an empty editor (macOS DirectoryDocument shows
       // no document until one is picked), so it must not get an untitled scratch.
@@ -308,9 +320,11 @@ export function AppShell() {
         !restored &&
         !openedPending &&
         !openedFolder &&
+        !suppressUntitled &&
         useDocStore.getState().docIds.length === 0
       ) {
-        void newUntitledDocument()
+        // only the boot fallback is transient: a real open replaces it silently
+        void newTransientUntitledDocument()
       }
       maybeShowWhatsNew()
     })
@@ -337,9 +351,10 @@ export function AppShell() {
   // A folder (DirectoryDocument) window always titles on the folder name, with the
   // current child file shown as the subtitle — upstream keeps the DirectoryDocument
   // as the window's document, so it drives the main title and the child only ever
-  // populates the subtitle. Plain document windows keep their own name/path.
+  // populates the subtitle. A plain document window shows only the bare filename:
+  // upstream's title bar has no path subtitle.
   const barTitle = folderRoot !== null ? folderName : (activeMeta?.displayName ?? 'Untitled')
-  const barSubtitle = folderRoot !== null ? activeMeta?.displayName : activeMeta?.path
+  const barSubtitle = folderRoot !== null ? activeMeta?.displayName : undefined
 
   useEffect(() => {
     document.title =
@@ -368,9 +383,12 @@ export function AppShell() {
       <OpenOptionsHost />
       <SortByPatternHost />
       <CustomSurroundHost />
+      <RenameDialogHost />
+      <PrintPanelHost />
+      <VersionBrowserHost />
       <UnicodeInputPanelHost />
       <FindPanelHost />
-      <MultipleReplacePanel />
+      <MultipleReplaceHost />
       <WindowChrome
         menuBar={<MenuBar menus={menus} />}
         toolbar={
@@ -381,6 +399,34 @@ export function AppShell() {
               leading={
                 folderRoot !== null ? (
                   <>
+                    {/* upstream's folder window carries the standard macOS
+                        sidebar toggle in its title bar; it drives the same
+                        View ▸ Sidebar command as the menu item. */}
+                    <ToolbarIconButton
+                      title={sidebarVisible ? 'Hide Sidebar' : 'Show Sidebar'}
+                      active={sidebarVisible}
+                      onClick={() => void executeCommand(Cmd.view.toggleSidebar)}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                        <rect
+                          x="1.4"
+                          y="3.2"
+                          width="13.2"
+                          height="9.6"
+                          rx="2"
+                          stroke="currentColor"
+                          strokeWidth="1.2"
+                          fill="none"
+                        />
+                        <path d="M6.1 3.2v9.6" stroke="currentColor" strokeWidth="1.2" />
+                        <path
+                          d="M2.6 3.2h2.3v9.6H2.6z"
+                          fill="currentColor"
+                          opacity="0.35"
+                          stroke="none"
+                        />
+                      </svg>
+                    </ToolbarIconButton>
                     <ToolbarIconButton
                       title="Back"
                       disabled={!historyCanGoBack}
@@ -477,7 +523,7 @@ export function AppShell() {
                   setActive(id)
                 }}
                 onClose={(id) => void closeDocument(id)}
-                onNewTab={() => newDocumentInProperWindow()}
+                onNewTab={() => newTabDocument()}
               />
             ) : null}
             <DocumentArea />

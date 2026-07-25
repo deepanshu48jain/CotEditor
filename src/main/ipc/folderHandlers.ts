@@ -5,12 +5,15 @@ import { readFile } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 import { Invoke, Push } from '@shared/ipc/channels'
 import type {
+  FolderEntryContentKind,
+  FolderEntryInfo,
   FolderFileOpRequest,
   FolderOpenResult,
   FolderReadResult,
   FolderSearchRequest,
 } from '@shared/ipc/channels'
 import { folderSessions, performFileOp } from '../documents/FolderService'
+import { classifyOpenTarget } from '../documents/fileTypeDetection'
 import { windowManager } from '../windows/WindowManager'
 import { documentStore } from '../documents/DocumentStore'
 import { autosaveService } from '../documents/AutosaveService'
@@ -134,6 +137,29 @@ export function registerFolderHandlers(): void {
       }
     }
     return result
+  })
+
+  // does this row belong in the editor or in the preview pane?
+  // (upstream DirectoryDocument.shouldOpen picking Document vs PreviewDocument)
+  ipcMain.handle(Invoke.folderClassifyEntry, (_event, payload): FolderEntryContentKind => {
+    const { path } = payload as { path: string }
+    try {
+      return classifyOpenTarget(path)
+    } catch {
+      return 'preview' // never let a classification failure open unreadable bytes
+    }
+  })
+
+  // the preview pane's metadata card ("Size" / "Modified"), the two facts
+  // upstream's PreviewDocument shows for a file it cannot render
+  ipcMain.handle(Invoke.folderEntryInfo, (_event, payload): FolderEntryInfo | null => {
+    const { path } = payload as { path: string }
+    try {
+      const stats = statSync(path)
+      return { size: stats.size, modifiedAt: stats.mtimeMs }
+    } catch {
+      return null
+    }
   })
 
   ipcMain.handle(Invoke.folderSearchStart, (event, payload) => {

@@ -1,37 +1,23 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
-import type {
-  KeyboardEvent as ReactKeyboardEvent,
-  MouseEvent as ReactMouseEvent,
-  PointerEvent as ReactPointerEvent,
-} from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { useMenuHost } from '@renderer/ui/Menu/MenuHost'
 import type { ResolvedMenuEntry } from '@renderer/ui/Menu/model'
 import { Popover } from '@renderer/ui/Popover/Popover'
 import { getSetting, setSetting, useSettingsStore } from '@renderer/app/stores/settingsStore'
-import { RESULT_HUE_COUNT, type FindResultItem } from './findModel'
-import { setFindOption, useFindStore, type FindOptionKey } from './findStore'
-import {
-  findAll,
-  findNext,
-  findPrevious,
-  highlightAll,
-  jumpToResult,
-  replaceAll,
-  replaceAndFindNext,
-  scheduleIncrementalSearch,
-  selectAllMatches,
-} from './findController'
+import { setFindOption } from './findStore'
 import styles from './FindPanel.module.css'
 
 /**
- * The Find & Replace panel, a faithful HTML rendition of CotEditor's find
- * window (FindPanelFieldView / FindPanelButtonView / FindPanelResultView).
+ * The presentational Find & Replace form — a faithful HTML rendition of
+ * CotEditor's `FindPanelFieldView` + `FindPanelButtonView`: the find/replace
+ * fields with their search-history popups, the inline scope toggles (Regular
+ * Expression + quick reference, Ignore Case, In Selection) and the action
+ * buttons.
  *
- * DOCUMENTED DEVIATION from the macOS original: CotEditor's find panel is a
- * separate NSPanel window; here it is a floating, draggable overlay INSIDE the
- * document window (Electron child windows cannot share the app's menu/command
- * focus model cheaply). It defaults to the top-right corner and remembers its
- * dragged position in the find store for the session.
+ * Props in, callbacks out: it neither talks to the find engine nor to IPC, so
+ * the detached panel window drives it. The only state it reads directly is the
+ * settings store, which backs the inline option toggles and the search history
+ * (the same UserDefaults keys CotEditor uses) and is mirrored into every window.
  */
 
 // MARK: Icons
@@ -67,7 +53,13 @@ function PencilIcon() {
   )
 }
 
-function ChevronIcon({ direction }: { direction: 'left' | 'right' | 'up' | 'down' }) {
+export function ChevronIcon({
+  direction,
+  size = 11,
+}: {
+  direction: 'left' | 'right' | 'up' | 'down'
+  size?: number
+}) {
   const paths = {
     left: 'M10 3 5 8l5 5',
     right: 'M6 3l5 5-5 5',
@@ -75,7 +67,7 @@ function ChevronIcon({ direction }: { direction: 'left' | 'right' | 'up' | 'down
     down: 'M3 6l5 5 5-5',
   }
   return (
-    <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden>
       <path
         d={paths[direction]}
         fill="none"
@@ -147,7 +139,8 @@ function RegexSection({ title, items }: { title: string; items: RegexDefinition[
 function RegexReferencePopover({ anchor, onClose }: { anchor: DOMRect; onClose: () => void }) {
   return (
     <Popover anchorRect={anchor} placement="below" onClose={onClose}>
-      <div>
+      {/* frameless window: floating surfaces must opt out of the drag region */}
+      <div className={styles.noDrag}>
         <div className={styles.popoverTitle}>Basic Regular Expression Syntax</div>
         <div className={styles.regexReference}>
           <div className={styles.regexColumn}>
@@ -160,45 +153,9 @@ function RegexReferencePopover({ anchor, onClose }: { anchor: DOMRect; onClose: 
             <RegexSection title="Back Reference" items={REGEX_BACK_REFERENCE} />
           </div>
         </div>
-        <p className={styles.regexNote}>The syntax conforms to the ICU Regular Expressions specifications.</p>
-      </div>
-    </Popover>
-  )
-}
-
-// MARK: Advanced options popover (FindSettingsView)
-
-function OptionCheck({ label, optionKey }: { label: string; optionKey: FindOptionKey }) {
-  const value = useSettingsStore((s) => s.settings[optionKey])
-  return (
-    <label className={styles.check}>
-      <input
-        type="checkbox"
-        checked={value}
-        onChange={(event) => setFindOption(optionKey, event.target.checked)}
-      />
-      {label}
-    </label>
-  )
-}
-
-function AdvancedOptionsPopover({ anchor, onClose }: { anchor: DOMRect; onClose: () => void }) {
-  return (
-    <Popover anchorRect={anchor} placement="below" onClose={onClose}>
-      <div className={styles.advanced}>
-        <div className={styles.popoverTitle}>Advanced Find Options</div>
-        <OptionCheck label="Wrap search around" optionKey="findIsWrap" />
-        <OptionCheck label="Search incrementally" optionKey="findSearchesIncrementally" />
-        <div className={styles.sectionTitle}>Textual Search</div>
-        <OptionCheck label="Match only whole words" optionKey="findMatchesFullWord" />
-        <OptionCheck label="Distinguish characters strictly" optionKey="findTextIsLiteralSearch" />
-        <OptionCheck label="Ignore diacritical marks" optionKey="findTextIgnoresDiacriticMarks" />
-        <OptionCheck label="Ignore width differences" optionKey="findTextIgnoresWidth" />
-        <div className={styles.sectionTitle}>Regular Expression Search</div>
-        <OptionCheck label="Dot matches line separators" optionKey="findRegexIsSingleline" />
-        <OptionCheck label="Anchors match lines" optionKey="findRegexIsMultiline" />
-        <OptionCheck label="Use Unicode word boundaries" optionKey="findRegexUsesUnicodeBoundaries" />
-        <OptionCheck label="Unescape replacement text" optionKey="findRegexUnescapesReplacementString" />
+        <p className={styles.regexNote}>
+          The syntax conforms to the ICU Regular Expressions specifications.
+        </p>
       </div>
     </Popover>
   )
@@ -269,8 +226,16 @@ function PanelField(props: PanelFieldProps) {
     }
   }
 
+  const classes = [styles.field]
+  // a grown (multi-line) pattern keeps its accessories on the first line;
+  // the common single-line field centres them instead
+  if (rows > 1) classes.push(styles.fieldMultiline!)
+  if (props.flash) classes.push(styles.fieldFlash!)
+
   return (
-    <div className={props.flash ? `${styles.field} ${styles.fieldFlash}` : styles.field}>
+    <div className={classes.join(' ')}>
+      {/* the icon doubles as the recent-searches popup button, so it carries a
+          disclosure chevron the way upstream's NSSearchField menu template does */}
       <button
         type="button"
         className={styles.iconButton}
@@ -280,6 +245,9 @@ function PanelField(props: PanelFieldProps) {
         onClick={openHistoryMenu}
       >
         {props.icon === 'search' ? <MagnifierIcon /> : <PencilIcon />}
+        <span className={styles.iconChevron}>
+          <ChevronIcon direction="down" size={8} />
+        </span>
       </button>
       <textarea
         ref={props.fieldRef}
@@ -317,95 +285,50 @@ function PanelField(props: PanelFieldProps) {
   )
 }
 
-// MARK: Result list (FindPanelResultView)
+// MARK: Form
 
-function ResultList() {
-  const items = useFindStore((s) => s.resultItems)
-  const hideResults = useFindStore((s) => s.hideResults)
-  const fontSize = useSettingsStore((s) => s.settings.findResultViewFontSize)
-  return (
-    <div className={styles.results}>
-      <div className={styles.resultsHeader}>
-        <button
-          type="button"
-          className={styles.resultsClose}
-          title="Close find result"
-          aria-label="Close find result"
-          onClick={hideResults}
-        >
-          <ChevronIcon direction="up" />
-        </button>
-        <span>Found {items.length} {items.length === 1 ? 'match' : 'matches'}</span>
-      </div>
-      <div className={styles.resultsScroll} style={{ fontSize: `${fontSize}px` }}>
-        <table className={styles.resultsTable}>
-          <thead>
-            <tr>
-              <th className={styles.lineCell}>Line</th>
-              <th>Matched Text</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <ResultRow key={item.id} item={item} />
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  )
+export interface FindPanelFormProps {
+  findString: string
+  replaceString: string
+  onFindChange: (value: string) => void
+  onReplaceChange: (value: string) => void
+  /** Enter in the find field; `backward` is true for Shift+Enter */
+  onSubmit: (backward: boolean) => void
+  onFindNext: () => void
+  onFindPrevious: () => void
+  onFindAll: () => void
+  onHighlightAll: () => void
+  onSelectAllMatches: () => void
+  onReplace: () => void
+  onReplaceAll: () => void
+  /** badge inside the find field, e.g. '3 found'; null hides it */
+  findBadge?: string | null
+  /** draw the find badge in the not-found (red) style */
+  findBadgeDanger?: boolean
+  /** badge inside the replace field, e.g. '2 replaced'; null hides it */
+  replaceBadge?: string | null
+  /** bump to flash the find field red (CotEditor's "beep") */
+  notFoundToken?: number
+  /** bump to focus and select the find field */
+  focusToken?: number
+  /** extra controls at the end of the option row (the panel window's gear menu) */
+  optionsAccessory?: ReactNode
 }
 
-function ResultRow({ item }: { item: FindResultItem }) {
-  return (
-    <tr className={styles.resultRow} onClick={() => jumpToResult(item.from, item.to)}>
-      <td className={styles.lineCell}>{item.lineNumber}</td>
-      <td className={styles.textCell}>
-        {item.segments.map((segment, index) =>
-          segment.group === null ? (
-            <span key={index}>{segment.text}</span>
-          ) : (
-            <span key={index} className={styles[`g${segment.group % RESULT_HUE_COUNT}`]}>
-              {segment.text}
-            </span>
-          ),
-        )}
-      </td>
-    </tr>
-  )
-}
-
-// MARK: Panel
-
-export function FindPanel() {
-  const visible = useFindStore((s) => s.panelVisible)
-  if (!visible) return null
-  return <PanelBody />
-}
-
-function PanelBody() {
-  const findString = useFindStore((s) => s.findString)
-  const replaceString = useFindStore((s) => s.replaceString)
-  const setFindString = useFindStore((s) => s.setFindString)
-  const setReplaceString = useFindStore((s) => s.setReplaceString)
-  const lastResult = useFindStore((s) => s.lastResult)
-  const resultVisible = useFindStore((s) => s.resultVisible)
-  const position = useFindStore((s) => s.panelPosition)
-  const focusToken = useFindStore((s) => s.focusToken)
-  const notFoundToken = useFindStore((s) => s.notFoundToken)
-
+export function FindPanelForm(props: FindPanelFormProps) {
   const usesRegex = useSettingsStore((s) => s.settings.findUsesRegularExpression)
   const ignoresCase = useSettingsStore((s) => s.settings.findIgnoresCase)
   const inSelection = useSettingsStore((s) => s.settings.findInSelection)
 
   const { openMenu } = useMenuHost()
-  const panelRef = useRef<HTMLDivElement>(null)
   const findFieldRef = useRef<HTMLTextAreaElement>(null)
   const [flash, setFlash] = useState(false)
-  const [advancedAnchor, setAdvancedAnchor] = useState<DOMRect | null>(null)
   const [regexRefAnchor, setRegexRefAnchor] = useState<DOMRect | null>(null)
 
-  // find.find while open re-focuses and selects the find field
+  const focusToken = props.focusToken ?? 0
+  const notFoundToken = props.notFoundToken ?? 0
+
+  // Find > Find… while open re-focuses and selects the find field
   useEffect(() => {
     findFieldRef.current?.focus()
     findFieldRef.current?.select()
@@ -419,47 +342,6 @@ function PanelBody() {
     return () => window.clearTimeout(timer)
   }, [notFoundToken])
 
-  const onFindChange = (value: string) => {
-    setFindString(value)
-    scheduleIncrementalSearch()
-  }
-
-  const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Escape') return
-    event.stopPropagation()
-    const store = useFindStore.getState()
-    if (store.resultVisible) store.hideResults()
-    else store.hidePanel()
-  }
-
-  // drag by the title bar; position is remembered in the store for the session
-  const onTitlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return
-    if ((event.target as HTMLElement).closest('button') !== null) return
-    const panel = panelRef.current
-    if (panel === null) return
-    const rect = panel.getBoundingClientRect()
-    const offsetX = event.clientX - rect.left
-    const offsetY = event.clientY - rect.top
-    const onMove = (moveEvent: PointerEvent) => {
-      const left = Math.min(
-        Math.max(moveEvent.clientX - offsetX, 4),
-        Math.max(4, window.innerWidth - rect.width - 4),
-      )
-      const top = Math.min(
-        Math.max(moveEvent.clientY - offsetY, 4),
-        Math.max(4, window.innerHeight - 32),
-      )
-      useFindStore.getState().setPanelPosition({ left, top })
-    }
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-    }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-  }
-
   const openFindAllMenu = (event: ReactMouseEvent<HTMLButtonElement>) => {
     openMenu({
       entries: [
@@ -468,14 +350,14 @@ function PanelBody() {
           id: 'findPanel.highlightAll',
           title: 'Highlight All',
           enabled: true,
-          onSelect: () => highlightAll(),
+          onSelect: props.onHighlightAll,
         },
         {
           kind: 'item',
           id: 'findPanel.selectAll',
           title: 'Select All',
           enabled: true,
-          onSelect: () => selectAllMatches(),
+          onSelect: props.onSelectAllMatches,
         },
       ],
       anchorRect: event.currentTarget.getBoundingClientRect(),
@@ -483,61 +365,32 @@ function PanelBody() {
     })
   }
 
-  const findBadge =
-    lastResult !== null && lastResult.action === 'find' && findString.length > 0
-      ? lastResult.count > 0
-        ? `${lastResult.count} found`
-        : 'Not found'
-      : null
-  const replaceBadge =
-    lastResult !== null && lastResult.action === 'replace' ? `${lastResult.count} replaced` : null
-
   return (
-    <div
-      ref={panelRef}
-      className={styles.panel}
-      style={position !== null ? { left: position.left, top: position.top, right: 'auto' } : undefined}
-      role="dialog"
-      aria-label="Find & Replace"
-      onKeyDown={onPanelKeyDown}
-    >
-      <div className={styles.titleBar} onPointerDown={onTitlePointerDown}>
-        <button
-          type="button"
-          className={styles.closeButton}
-          title="Close"
-          aria-label="Close"
-          onClick={() => useFindStore.getState().hidePanel()}
-        >
-          ×
-        </button>
-        <span className={styles.title}>Find &amp; Replace</span>
-      </div>
-
+    <>
       <div className={styles.body}>
         <PanelField
-          value={findString}
+          value={props.findString}
           placeholder="Find"
           icon="search"
-          badge={findBadge}
-          badgeDanger={lastResult !== null && lastResult.count === 0}
+          badge={props.findBadge ?? null}
+          badgeDanger={props.findBadgeDanger}
           flash={flash}
           historyKey="findHistory"
           historyTitle="Recent Searches"
           clearHistoryTitle="Clear Recent Searches"
           fieldRef={findFieldRef}
-          onChange={onFindChange}
-          onSubmit={(backward) => (backward ? findPrevious(false) : findNext(false))}
+          onChange={props.onFindChange}
+          onSubmit={props.onSubmit}
         />
         <PanelField
-          value={replaceString}
+          value={props.replaceString}
           placeholder="Replace with"
           icon="pencil"
-          badge={replaceBadge}
+          badge={props.replaceBadge ?? null}
           historyKey="replaceHistory"
           historyTitle="Recent Replacements"
           clearHistoryTitle="Clear Recent Replacements"
-          onChange={setReplaceString}
+          onChange={props.onReplaceChange}
         />
 
         <div className={styles.options}>
@@ -546,7 +399,9 @@ function PanelBody() {
               <input
                 type="checkbox"
                 checked={usesRegex}
-                onChange={(event) => setFindOption('findUsesRegularExpression', event.target.checked)}
+                onChange={(event) =>
+                  setFindOption('findUsesRegularExpression', event.target.checked)
+                }
               />
               Regular Expression
             </label>
@@ -582,31 +437,18 @@ function PanelBody() {
             In Selection
           </label>
           <span className={styles.optionsSpacer} />
-          <button
-            type="button"
-            className={styles.iconButton}
-            title="Show advanced options"
-            aria-label="Advanced options"
-            data-popover-anchor
-            onClick={(event) =>
-              setAdvancedAnchor(
-                advancedAnchor === null ? event.currentTarget.getBoundingClientRect() : null,
-              )
-            }
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
-              <circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" strokeWidth="1.2" />
-              <circle cx="4.8" cy="8" r="0.9" fill="currentColor" />
-              <circle cx="8" cy="8" r="0.9" fill="currentColor" />
-              <circle cx="11.2" cy="8" r="0.9" fill="currentColor" />
-            </svg>
-          </button>
+          {props.optionsAccessory}
         </div>
       </div>
 
       <div className={styles.buttons}>
         <div className={styles.splitButton}>
-          <button type="button" className={styles.splitMain} title="Find and list all matches." onClick={() => findAll()}>
+          <button
+            type="button"
+            className={styles.splitMain}
+            title="Find and list all matches."
+            onClick={props.onFindAll}
+          >
             Find All
           </button>
           <button
@@ -623,7 +465,7 @@ function PanelBody() {
           type="button"
           className={styles.push}
           title="Replace all matches with the replacement text."
-          onClick={() => replaceAll()}
+          onClick={props.onReplaceAll}
         >
           Replace All
         </button>
@@ -632,7 +474,7 @@ function PanelBody() {
           type="button"
           className={styles.push}
           title="Replace the current selection with the replacement text, then find the next match."
-          onClick={() => replaceAndFindNext(false)}
+          onClick={props.onReplace}
         >
           Replace
         </button>
@@ -642,7 +484,7 @@ function PanelBody() {
             className={styles.segPrev}
             title="Find previous match."
             aria-label="Find Previous"
-            onClick={() => findPrevious(false)}
+            onClick={props.onFindPrevious}
           >
             <ChevronIcon direction="left" />
           </button>
@@ -651,21 +493,16 @@ function PanelBody() {
             className={styles.segNext}
             title="Find next match."
             aria-label="Find Next"
-            onClick={() => findNext(false)}
+            onClick={props.onFindNext}
           >
             <ChevronIcon direction="right" />
           </button>
         </div>
       </div>
 
-      {resultVisible ? <ResultList /> : null}
-
-      {advancedAnchor !== null ? (
-        <AdvancedOptionsPopover anchor={advancedAnchor} onClose={() => setAdvancedAnchor(null)} />
-      ) : null}
       {regexRefAnchor !== null ? (
         <RegexReferencePopover anchor={regexRefAnchor} onClose={() => setRegexRefAnchor(null)} />
       ) : null}
-    </div>
+    </>
   )
 }

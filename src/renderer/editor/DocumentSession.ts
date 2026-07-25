@@ -8,6 +8,7 @@ import {
   type Extension,
   type TransactionSpec,
 } from '@codemirror/state'
+import { notifyDocumentChange } from './docChanges'
 
 /**
  * One session per document. CM6 cannot share an EditorState between views, so
@@ -126,6 +127,7 @@ export class DocumentSession {
 
     this.text = tr.newDoc
     this.version++
+    notifyDocumentChange(this.docId, tr.changes, this.text.length)
 
     // replay into sibling panes
     for (const [id, pane] of this.panes) {
@@ -193,6 +195,7 @@ export class DocumentSession {
 
     this.text = changes.apply(this.text)
     this.version++
+    notifyDocumentChange(this.docId, changes, this.text.length)
 
     for (const pane of this.panes.values()) {
       pane.applySync({
@@ -233,6 +236,7 @@ export class DocumentSession {
     this.redoStack = []
     this.text = changes.apply(this.text)
     this.version++
+    notifyDocumentChange(this.docId, changes, this.text.length)
     for (const pane of this.panes.values()) {
       pane.applySync({
         changes,

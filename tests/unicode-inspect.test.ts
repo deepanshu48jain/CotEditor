@@ -10,7 +10,9 @@ vi.mock('../src/main/resources', () => ({
   resourcesRoot: () => resolve(__dirname, '..', 'resources'),
 }))
 
-const { lookupScalar, inspectText, ucdVersion } = await import('../src/main/unicode/ucd')
+const { lookupScalar, inspectText, ucdVersion, lookupAge, surrogatePair } = await import(
+  '../src/main/unicode/ucd'
+)
 const { isSingleCharacter } = await import('../src/shared/text/singleCharacter')
 
 // sanity: the generated table must exist (npm run resources:ucd)
@@ -61,6 +63,59 @@ describe('lookupScalar', () => {
 
   it('bundles the Unicode 17 table (upstream 7.x parity)', () => {
     expect(ucdVersion().startsWith('17.')).toBe(true)
+  })
+})
+
+// the inspector's "Code Point: U+1F4AC (U+D83D U+DCAC)" and "Version: Unicode 6.0"
+// rows (Swift: Unicode.Scalar.surrogateCodePoints / .properties.age)
+describe('surrogatePair', () => {
+  it('splits an astral scalar into its UTF-16 pair', () => {
+    expect(surrogatePair(0x1f4ac)).toEqual(['D83D', 'DCAC'])
+    expect(surrogatePair(0x10ffff)).toEqual(['DBFF', 'DFFF'])
+    expect(surrogatePair(0x10000)).toEqual(['D800', 'DC00'])
+  })
+
+  it('answers null for a BMP scalar, which needs no pair', () => {
+    expect(surrogatePair(0x41)).toBeNull()
+    expect(surrogatePair(0xffff)).toBeNull()
+  })
+})
+
+describe('lookupAge (UCD DerivedAge)', () => {
+  it('reports the Unicode version that first assigned a scalar', () => {
+    expect(lookupAge(0x41)).toBe('1.1') // LATIN CAPITAL LETTER A
+    expect(lookupAge(0x1f4ac)).toBe('6.0') // SPEECH BALLOON
+    expect(lookupAge(0x20bf)).toBe('10.0') // BITCOIN SIGN
+  })
+
+  it('answers null for a code point that has never been assigned', () => {
+    expect(lookupAge(0x0378)).toBeNull()
+  })
+
+  it('is not the table-wide UCD version', () => {
+    expect(lookupAge(0x41)).not.toBe(ucdVersion())
+  })
+})
+
+describe('lookupScalar — inspector rows', () => {
+  it('carries the age and surrogate pair of an astral scalar', () => {
+    const info = lookupScalar(0x1f4ac) // 💬
+    expect(info.name).toBe('SPEECH BALLOON')
+    expect(info.display).toBe('U+1F4AC')
+    expect(info.surrogates).toEqual(['D83D', 'DCAC'])
+    expect(info.category).toBe('Other Symbol')
+    expect(info.categoryCode).toBe('So')
+    expect(info.age).toBe('6.0')
+  })
+
+  it('leaves the pair off a BMP scalar and still dates it', () => {
+    const info = lookupScalar(0x41)
+    expect(info.surrogates).toBeUndefined()
+    expect(info.age).toBe('1.1')
+  })
+
+  it('omits the age of an unassigned code point', () => {
+    expect(lookupScalar(0x0378).age).toBeUndefined()
   })
 })
 

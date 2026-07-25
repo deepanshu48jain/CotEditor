@@ -123,15 +123,17 @@ class InvisibleWidget extends WidgetType {
   }
 }
 
-// ↩ U+21A9 DOWNWARDS ARROW WITH TIP LEFTWARDS
+// ↩ U+21A9 DOWNWARDS ARROW WITH TIP LEFTWARDS — matches upstream's
+// `Invisible.newLine.symbol` (EditorCore/Invisible/Invisible.swift).
 const newlineDeco = Decoration.widget({
   widget: new InvisibleWidget('↩', 'cm-cot-invisible cm-cot-i-newLine'),
   side: 1,
 })
 
-// ␦ U+2426 SYMBOL FOR SUBSTITUTE FORM TWO
+// � U+FFFD REPLACEMENT CHARACTER — upstream's `Invisible.otherControl.symbol`,
+// drawn there as a "?" inside a diamond (Invisible+Path.swift).
 const controlDeco = Decoration.replace({
-  widget: new InvisibleWidget('␦', 'cm-cot-invisible cm-cot-i-control'),
+  widget: new InvisibleWidget('�', 'cm-cot-invisible cm-cot-i-control'),
 })
 
 /** One reusable mark decoration per whitespace category (the glyph is CSS-supplied). */

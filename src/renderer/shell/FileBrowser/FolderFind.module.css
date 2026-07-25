@@ -70,28 +70,44 @@
   color: #fff;
 }
 
-.scope {
-  flex: none;
-  max-width: 96px;
-  height: 20px;
-  appearance: auto;
-  border: 1px solid var(--separator, rgba(0, 0, 0, 0.14));
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 11px;
-}
-
-.status {
+/* the File Scope popup button: upstream's `FileScopeMenu` label, tinted when a
+   named scope is in force */
+.scopeButton {
   flex: 1 1 auto;
   min-width: 0;
+  height: 20px;
+  appearance: none;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: right;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--chrome-fg-secondary, rgba(60, 60, 60, 0.55));
+  font: inherit;
+  font-size: 11px;
+  padding: 0 4px;
+}
+
+.scopeButton:hover {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.06));
+}
+
+.scopeButtonActive {
+  color: var(--accent, #0a60ff);
+  font-weight: 600;
+}
+
+/* results metrics bar (upstream FolderFindMetricsBarView) */
+.footer {
+  flex: none;
+  min-height: 20px;
+  padding: 3px 8px;
+  border-top: 1px solid var(--separator, rgba(0, 0, 0, 0.12));
   color: var(--chrome-fg-secondary, rgba(60, 60, 60, 0.55));
   font-size: 11px;
-  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .results {
@@ -181,4 +197,25 @@
   margin: 12px;
   text-align: center;
   color: var(--chrome-fg-secondary, rgba(60, 60, 60, 0.55));
+}
+
+/* corpus toggles (upstream keeps these inside the File Scope menu) */
+.scopeToggles {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 0 8px 4px;
+  color: var(--chrome-fg-secondary, rgba(60, 60, 60, 0.6));
+  font-size: 11px;
+}
+
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.checkbox input {
+  margin: 0;
 }

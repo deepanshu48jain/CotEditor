@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { join } from 'node:path'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { launchApp } from './helpers'
+import { CloseAnswer, launchApp, stubMessageBox } from './helpers'
 
 test('typing updates the editor and live counts', async () => {
   const app = await launchApp()
@@ -155,10 +155,9 @@ test('closing a dirty document asks for confirmation (discard)', async () => {
   await editor.click()
   await window.keyboard.type('unsaved')
 
-  // native dialog: auto-answer "Don't Save" (button index 2)
-  await app.evaluate(({ dialog }) => {
-    dialog.showMessageBox = (async () => ({ response: 2, checkboxChecked: false })) as never
-  })
+  // native dialog: auto-answer "Don’t Save". The buttons are
+  // [Save | Save Available Text, Don’t Save, Cancel], so discard is index 1.
+  await stubMessageBox(app, CloseAnswer.discard)
 
   const closed = window.waitForEvent('close', { timeout: 10_000 })
   // Ctrl+W closes tab; with a single tab this destroys the window (press may

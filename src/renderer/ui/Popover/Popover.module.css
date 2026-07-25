@@ -20,3 +20,57 @@
   outline: none;
   visibility: hidden;
 }
+
+/*
+ * The pointer that ties the panel to what it describes (macOS: the NSPopover
+ * arrow). It hangs entirely outside the panel box — a clip-path triangle rather
+ * than a rotated square — so it never paints over the panel's own border, and
+ * carries the same material so it reads as one surface. The side class picks
+ * which edge it grows from; Popover.tsx positions it along that edge so it
+ * keeps pointing at the anchor even after the panel is clamped to the screen.
+ */
+.arrow {
+  position: absolute;
+  background: var(--menu-bg, rgba(246, 246, 246, 0.72));
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  pointer-events: none;
+}
+
+.arrowTop,
+.arrowBottom {
+  width: 18px;
+  height: 9px;
+  margin-left: -9px;
+}
+
+.arrowLeft,
+.arrowRight {
+  width: 9px;
+  height: 18px;
+  margin-top: -9px;
+}
+
+/* panel below the anchor: arrow on its top edge, pointing up */
+.arrowTop {
+  top: -9px;
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+}
+
+/* panel above the anchor: arrow on its bottom edge, pointing down */
+.arrowBottom {
+  bottom: -9px;
+  clip-path: polygon(0% 0%, 100% 0%, 50% 100%);
+}
+
+/* panel to the right of the anchor: arrow on its left edge, pointing left */
+.arrowLeft {
+  left: -9px;
+  clip-path: polygon(0% 50%, 100% 0%, 100% 100%);
+}
+
+/* panel to the left of the anchor: arrow on its right edge, pointing right */
+.arrowRight {
+  right: -9px;
+  clip-path: polygon(100% 50%, 0% 0%, 0% 100%);
+}

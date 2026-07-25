@@ -2,6 +2,7 @@ import type {
   AcceleratorString,
   DynamicMenuId,
   MenuDynamicNode,
+  MenuHeadingNode,
   MenuItemNode,
   MenuNode,
   MenuSeparatorNode,
@@ -13,13 +14,39 @@ import { Cmd } from './commandIds'
 /**
  * Menu bar spec ported from CotEditor's Main.storyboard (macOS ground truth).
  *
- * Windows adaptations:
+ * Modifier mapping:
  * - Cmd -> Ctrl, Option -> Alt, macOS Control -> Alt (Control+Cmd -> Alt+Ctrl).
- * - Hide/Services/Show All, Insert from iPhone, native Spelling/Speech
- *   submenus, native Substitutions toggles, Scripting Guide, and the Script
- *   menu are omitted; 'Show in Finder' becomes 'Show in Explorer'.
- * - Full screen is F11 (was Control+Cmd+F); Complete is Ctrl+Space (was
- *   Option+Escape, which Windows reserves for window switching).
+ * - macOS has two modifiers (Option and Control) that both collapse onto the
+ *   single Windows Alt once Cmd has taken Ctrl, so a few upstream chords
+ *   collide. Where they do, the Option+Cmd form keeps Alt+Ctrl and the
+ *   Control+Cmd form drops to plain Alt: Text ▸ Lines ▸ Move Up/Down
+ *   (Control+Cmd+Arrow upstream) is Alt+Arrow so Find ▸ Select Previous/Next
+ *   Outline Item (Option+Cmd+Arrow upstream) can stay Alt+Ctrl+Arrow. Alt+Arrow
+ *   is also the platform-native "move line" chord on Windows.
+ *
+ * Deliberate substitutions (no faithful Windows equivalent):
+ * - Full screen is F11 (upstream Control+Cmd+F); Complete is Ctrl+Space
+ *   (upstream Option+Escape, which Windows reserves for window switching).
+ * - Edit ▸ Delete keeps no accelerator (upstream Cmd+Backspace): Ctrl+Backspace
+ *   is "delete previous word" everywhere on Windows.
+ * - Edit ▸ Insert Backslash keeps no accelerator: upstream binds Cmd+¥, a JIS
+ *   key Windows keyboards do not have.
+ *
+ * Omitted upstream items with no Windows counterpart: Services / Hide CotEditor
+ * / Hide Others / Show All, Insert from iPhone or iPad, the native Spelling and
+ * Grammar submenu, the native Substitutions toggles (Show Substitutions, Smart
+ * Copy/Paste, Smart Quotes, Smart Dashes, Text Replacement), and Help ▸
+ * CotEditor Scripting Guide (AppleScript). 'Show in Finder' becomes 'Show in
+ * Explorer'. Edit ▸ Speech is kept (Web Speech synthesis stands in for
+ * NSSpeechSynthesizer).
+ *
+ * The one Windows-only addition: File ▸ Open Folder… — upstream's single Open…
+ * sets `canChooseDirectories = true`, and a native Windows dialog can pick
+ * files or directories but not both, so the one command is split in two.
+ * Nothing else is added: Folder Find is reached through View ▸ Sidebar ▸ Folder
+ * Find alone (upstream has no Find ▸ Find in Folder), and the Script menu ends
+ * at Open Scripts Folder because a watcher keeps the list fresh, exactly like
+ * upstream's ScriptManager.
  */
 
 const item = (command: string): MenuItemNode => ({ type: 'item', command })
@@ -33,6 +60,7 @@ const dynamic = (id: DynamicMenuId, inline = false): MenuDynamicNode => ({
   id,
   inline,
 })
+const heading = (title: string): MenuHeadingNode => ({ type: 'heading', title })
 const separator: MenuSeparatorNode = { type: 'separator' }
 
 export const MENU_SPEC: TopLevelMenu[] = [
@@ -62,7 +90,18 @@ export const MENU_SPEC: TopLevelMenu[] = [
       item(Cmd.file.close),
       item(Cmd.file.save),
       item(Cmd.file.saveAs),
+      item(Cmd.file.duplicate),
+      item(Cmd.file.rename),
+      item(Cmd.file.moveTo),
+      // upstream ships both forms; which one is visible follows the autosave
+      // setting (the commands' isVisible), not the menu structure. The two are
+      // distinct ids (same behavior) so each can carry its own visibility.
       item(Cmd.file.revert),
+      submenu('Revert To', [
+        item(Cmd.file.revertToSaved),
+        separator,
+        item(Cmd.file.browseVersions),
+      ]),
       separator,
       item(Cmd.file.showInExplorer),
       item(Cmd.file.copyPath),
@@ -112,6 +151,7 @@ export const MENU_SPEC: TopLevelMenu[] = [
         item(Cmd.edit.replaceDashes),
         item(Cmd.edit.replaceText),
       ]),
+      submenu('Speech', [item(Cmd.edit.startSpeaking), item(Cmd.edit.stopSpeaking)]),
     ],
   },
   {
@@ -126,6 +166,7 @@ export const MENU_SPEC: TopLevelMenu[] = [
       submenu('Font', [
         item(Cmd.format.showFonts),
         separator,
+        heading('Font Type'),
         item(Cmd.format.fontStandard),
         item(Cmd.format.fontMonospaced),
         separator,
@@ -151,9 +192,11 @@ export const MENU_SPEC: TopLevelMenu[] = [
       item(Cmd.format.showPageGuide),
       separator,
       submenu('Writing Direction', [
+        heading('Orientation'),
         item(Cmd.format.orientationHorizontal),
         item(Cmd.format.orientationVertical),
         separator,
+        heading('Direction'),
         item(Cmd.format.directionLtr),
         item(Cmd.format.directionRtl),
       ]),
@@ -272,7 +315,6 @@ export const MENU_SPEC: TopLevelMenu[] = [
       item(Cmd.find.findPrevious),
       item(Cmd.find.findAll),
       item(Cmd.find.selectAllMatches),
-      item(Cmd.find.findInFolder),
       separator,
       item(Cmd.find.useSelectionForFind),
       item(Cmd.find.useSelectionForReplace),
@@ -295,12 +337,12 @@ export const MENU_SPEC: TopLevelMenu[] = [
   },
   {
     id: 'scripts',
-    title: 'Scripts',
+    // upstream titles the menu 'Script' (singular)
+    title: 'Script',
     items: [
       dynamic('scripts', true),
       separator,
       item(Cmd.scripts.openFolder),
-      item(Cmd.scripts.reload),
     ],
   },
   {
@@ -385,6 +427,10 @@ export const COMMAND_ACCELERATORS: Record<string, AcceleratorString> = {
   [Cmd.text.toggleComment]: 'Ctrl+Slash',
   [Cmd.text.shiftRight]: 'Ctrl+BracketRight',
   [Cmd.text.shiftLeft]: 'Ctrl+BracketLeft',
+  // upstream: Cmd+' / Cmd+" / Cmd+( — the shifted forms of the same physical keys
+  [Cmd.text.surroundSingleQuotes]: 'Ctrl+Quote',
+  [Cmd.text.surroundDoubleQuotes]: 'Ctrl+Shift+Quote',
+  [Cmd.text.surroundParentheses]: 'Ctrl+Shift+9',
   [Cmd.text.surroundCustom]: 'Ctrl+Shift+L',
   [Cmd.text.moveLineUp]: 'Alt+ArrowUp',
   [Cmd.text.moveLineDown]: 'Alt+ArrowDown',
@@ -398,7 +444,6 @@ export const COMMAND_ACCELERATORS: Record<string, AcceleratorString> = {
   [Cmd.find.findNext]: 'Ctrl+G',
   [Cmd.find.findPrevious]: 'Ctrl+Shift+G',
   [Cmd.find.findAll]: 'Ctrl+Shift+F',
-  [Cmd.find.findInFolder]: 'Alt+Ctrl+F',
   [Cmd.find.useSelectionForFind]: 'Ctrl+E',
   [Cmd.find.useSelectionForReplace]: 'Ctrl+Shift+E',
   [Cmd.find.jumpToSelection]: 'Ctrl+J',

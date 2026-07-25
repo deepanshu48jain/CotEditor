@@ -78,13 +78,15 @@
   color: var(--text-disabled);
 }
 
+/* macOS toolbar toggles do not tint on: they just read as pressed, with the
+   glyph in the full-strength text colour over a neutral well. */
 .iconButtonActive {
-  color: var(--accent);
-  background: var(--accent-tint);
+  color: var(--text-primary);
+  background: var(--control-active-bg);
 }
 
 .iconButtonActive:hover:not(:disabled) {
-  background: var(--accent-tint);
+  background: var(--control-active-bg);
 }
 
 /* macOS-style popup button (the toolbar's syntax picker) */

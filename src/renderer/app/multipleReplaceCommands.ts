@@ -8,15 +8,23 @@ import { activeSession } from '@renderer/app/stores/docStore'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import {
   applyDefinitionToActiveSession,
+  listenForMultipleReplaceRequests,
+} from '@renderer/find/MultipleReplacePanel'
+import {
   openMultipleReplacePanel,
   refreshReplacementNames,
   useMultipleReplaceStore,
-} from '@renderer/find/MultipleReplacePanel'
+} from '@renderer/find/multipleReplaceStore'
 
 /**
  * Find > Multiple Replace: the dynamic submenu of saved `.cotrpl` definitions
  * (selecting one batch-replaces the active document immediately, as in
- * CotEditor) plus "Manage Multiple Replace…", which opens the panel.
+ * CotEditor) plus "Manage Multiple Replace…", which reveals the panel WINDOW
+ * (upstream: `MultipleReplacePanelController`'s floating NSPanel).
+ *
+ * Because the panel is its own window, this module also subscribes to
+ * `multiple-replace:perform` — the definition the panel asked the frontmost
+ * document window to apply — exactly as `findCommands` does for the find panel.
  */
 
 /** Loads a saved definition by name and applies it to the active document. */
@@ -68,8 +76,12 @@ export function registerMultipleReplaceCommands(): () => void {
     },
   })
 
+  // the panel window asks this window (while it is frontmost) to apply a definition
+  const unsubPerform = listenForMultipleReplaceRequests()
+
   return () => {
     disposeMenu()
     disposeCommands()
+    unsubPerform()
   }
 }

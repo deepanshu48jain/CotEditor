@@ -20,6 +20,10 @@ import styles from './NavigationBar.module.css'
  * Outline data flows in from the parent: `items` is the parsed outline for the
  * active document and `currentIndex` is the item at the caret (or -1). Use
  * {@link outlineIndexAtLocation} to compute `currentIndex` from a caret offset.
+ *
+ * The middle slot has upstream's three states: the chevrons and picker when
+ * there are items, "Extracting Outline…" while a slow parse is still running,
+ * and nothing at all for a document that simply has no outline.
  */
 
 export interface NavigationBarProps {
@@ -27,6 +31,11 @@ export interface NavigationBarProps {
   /** index of the outline item at the caret, or -1 when before the first item */
   currentIndex: number
   onSelectItem: (range: [number, number]) => void
+  /**
+   * whether outline extraction is still running and has been for long enough to
+   * say so; only consulted when `items` is empty (Swift: `isLongExtraction`)
+   */
+  isExtracting?: boolean
   /** whether the close-split button is available (more than one pane exists) */
   canClose?: boolean
   /** close this pane's split editor; when omitted the button stays disabled */
@@ -49,6 +58,29 @@ export function outlineIndexAtLocation(items: OutlineItem[], location: number): 
     else break
   }
   return index
+}
+
+/**
+ * Which of upstream's three middle-slot states the bar is in. `nil` items —
+ * "not parsed yet" — reach us as an empty list plus `isExtracting`, so an
+ * outline that is genuinely empty and one that is still being extracted stay
+ * distinguishable (Swift: `items` vs `isLongExtraction`).
+ */
+export function outlineBarState(
+  itemCount: number,
+  isExtracting: boolean,
+): 'outline' | 'extracting' | 'empty' {
+  if (itemCount > 0) return 'outline'
+  return isExtracting ? 'extracting' : 'empty'
+}
+
+/**
+ * Whether the divider between the close-split button and the outline controls
+ * is visible. It separates two things, so it needs both: upstream's
+ * `splitState.canClose && outlineNavigator.items?.isEmpty == false`.
+ */
+export function showsNavigationDivider(canCloseSplit: boolean, itemCount: number): boolean {
+  return canCloseSplit && itemCount > 0
 }
 
 function isSeparator(item: OutlineItem): boolean {
@@ -75,6 +107,7 @@ export function NavigationBar({
   items,
   currentIndex,
   onSelectItem,
+  isExtracting = false,
   canClose = false,
   onCloseSplit,
   onSplit,
@@ -84,7 +117,8 @@ export function NavigationBar({
   const { openMenu } = useMenuHost()
   const vertical = useSettingsStore((s) => s.settings.splitViewVertical)
 
-  const hasOutline = items.length > 0
+  const state = outlineBarState(items.length, isExtracting)
+  const hasOutline = state === 'outline'
   const prevIndex = findAdjacent(items, currentIndex, -1)
   const nextIndex = findAdjacent(items, currentIndex < 0 ? -1 : currentIndex, 1)
   const current =
@@ -121,8 +155,9 @@ export function NavigationBar({
     })
   }
 
-  // the close button and divider keep their space but hide while unsplit
-  const closeVisibility = { visibility: canClose && onCloseSplit ? undefined : ('hidden' as const) }
+  // the close button keeps its space but hides while unsplit
+  const canCloseSplit = canClose && Boolean(onCloseSplit)
+  const closeVisibility = { visibility: canCloseSplit ? undefined : ('hidden' as const) }
 
   return (
     <div className={styles.bar} role="toolbar" aria-label="Navigation Bar">
@@ -138,48 +173,55 @@ export function NavigationBar({
         <CloseIcon />
       </button>
 
-      {hasOutline && (
-        <>
-          <span className={styles.divider} style={closeVisibility} />
-          <div className={styles.outlineNav}>
-            <button
-              type="button"
-              className={styles.iconButton}
-              disabled={prevIndex < 0}
-              onClick={() => jumpTo(prevIndex)}
-              title="Jump to previous outline item"
-              aria-label="Previous Outline Item"
-            >
-              <ChevronIcon direction="up" />
-            </button>
-            <button
-              type="button"
-              className={styles.iconButton}
-              disabled={nextIndex < 0}
-              onClick={() => jumpTo(nextIndex)}
-              title="Jump to next outline item"
-              aria-label="Next Outline Item"
-            >
-              <ChevronIcon direction="down" />
-            </button>
-            <button
-              ref={pickerRef}
-              type="button"
-              className={styles.picker}
-              data-popover-anchor="true"
-              aria-haspopup="listbox"
-              aria-expanded={anchor != null}
-              onClick={togglePicker}
-              title="Outline Menu"
-            >
-              <span className={cx(styles.pickerTitle, current && isEmphasized(current) && styles.bold)}>
-                {current?.title ?? ''}
-              </span>
-              <ChevronIcon direction="expand" />
-            </button>
-          </div>
-        </>
-      )}
+      {/* the divider separates the close button from the outline controls, so it
+          shows only when both are there — and fades rather than unmounts, so
+          neither neighbour shifts (Swift: .opacity on the Divider) */}
+      <span
+        className={styles.divider}
+        style={{ opacity: showsNavigationDivider(canCloseSplit, items.length) ? 1 : 0 }}
+      />
+
+      {hasOutline ? (
+        <div className={styles.outlineNav}>
+          <button
+            type="button"
+            className={styles.iconButton}
+            disabled={prevIndex < 0}
+            onClick={() => jumpTo(prevIndex)}
+            title="Jump to previous outline item"
+            aria-label="Previous Outline Item"
+          >
+            <ChevronIcon direction="up" />
+          </button>
+          <button
+            type="button"
+            className={styles.iconButton}
+            disabled={nextIndex < 0}
+            onClick={() => jumpTo(nextIndex)}
+            title="Jump to next outline item"
+            aria-label="Next Outline Item"
+          >
+            <ChevronIcon direction="down" />
+          </button>
+          <button
+            ref={pickerRef}
+            type="button"
+            className={styles.picker}
+            data-popover-anchor="true"
+            aria-haspopup="listbox"
+            aria-expanded={anchor != null}
+            onClick={togglePicker}
+            title="Outline Menu"
+          >
+            {/* upstream always emphasises the current item in the picker's
+                label, whatever the item's own outline style is */}
+            <span className={cx(styles.pickerTitle, styles.bold)}>{current?.title ?? ''}</span>
+            <ChevronIcon direction="expand" />
+          </button>
+        </div>
+      ) : state === 'extracting' ? (
+        <span className={styles.extracting}>Extracting Outline…</span>
+      ) : null}
 
       <span className={styles.spacer} />
 
@@ -248,10 +290,19 @@ function CloseIcon() {
 }
 
 function ChevronIcon({ direction }: { direction: 'up' | 'down' | 'expand' }) {
+  // the outline picker is a macOS pop-up button, so it carries the same up/down
+  // chevron pair as the toolbar's syntax picker — not a single disclosure arrow
   if (direction === 'expand') {
     return (
-      <svg width="9" height="9" viewBox="0 0 12 12" aria-hidden="true" className={styles.expandGlyph}>
-        <path d="M3 4.5L6 8l3-3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <svg width="7" height="10" viewBox="0 0 9 13" aria-hidden="true" className={styles.expandGlyph}>
+        <path
+          d="M2 4.5L4.5 2L7 4.5M2 8.5L4.5 11L7 8.5"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
       </svg>
     )
   }

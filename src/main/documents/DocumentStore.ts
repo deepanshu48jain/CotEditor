@@ -7,7 +7,10 @@ import { Push } from '@shared/ipc/channels'
 import type {
   DocExternalConflictPayload,
   DocExternalUpdatePayload,
+  DocMoveResult,
+  DocRenameResult,
   DocumentWarnings,
+  DocViewState,
 } from '@shared/ipc/channels'
 import type {
   DocumentMeta,
@@ -30,6 +33,7 @@ import { bomForEncoding, normalizeEncodingLabel, sniffBOM, textCodec } from './c
 import { detectEncoding } from './EncodingDetector'
 import { fileWatcher, type FileChangeKind } from './FileWatcher'
 import { denormalize, detectLineEnding, normalizeToLF } from './lineEndings'
+import { versionStore } from './VersionStore'
 
 /** bytes of the file head scanned for NUL when sniffing binary content */
 const BINARY_SNIFF_LENGTH = 8192
@@ -62,7 +66,7 @@ export class ReinterpretError extends Error {
 
 export type DocumentOpenErrorCode = 'tooLarge' | 'binary'
 
-/** open refusal the UI can override via Open Anyway (openPath with force) */
+/** open refusal the UI can override via the Open alert (openPath with force) */
 export class DocumentOpenError extends Error {
   readonly code: DocumentOpenErrorCode
   /** on-disk size in bytes; set when code is 'tooLarge' */
@@ -90,7 +94,7 @@ export class DocumentAlreadyOpenError extends Error {
 }
 
 export interface OpenOptions {
-  /** skip the too-large and binary guards (Open Anyway) */
+  /** skip the too-large and binary guards (the user chose Open in the alert) */
   force?: boolean
   /** folder document that owns this file; null/undefined means a standalone document */
   folderRoot?: string | null
@@ -123,7 +127,43 @@ export function nextUntitledName(existingNames: readonly string[]): string {
   return number === 1 ? 'Untitled' : `Untitled ${number}`
 }
 
-interface DocumentRecord {
+/** characters Windows forbids in a file name, plus the newlines a dialog can smuggle in */
+const INVALID_NAME_CHARS = /[\\/:*?"<>|\r\n]/
+
+/** the longest file name NTFS accepts */
+const MAX_NAME_LENGTH = 255
+
+/**
+ * Why a file name is unusable, or null when it is fine. Pure, so the Rename
+ * validation is unit-tested without a filesystem. (Swift: `Document.rename`
+ * relies on NSDocument, which rejects the same shapes.)
+ */
+export function fileNameRejection(name: string): string | null {
+  if (name.length === 0) return 'The name cannot be empty.'
+  if (name.length > MAX_NAME_LENGTH) {
+    return `The name must be ${MAX_NAME_LENGTH} characters or fewer.`
+  }
+  if (INVALID_NAME_CHARS.test(name)) {
+    return 'The name cannot contain any of the characters \\ / : * ? " < > |.'
+  }
+  if (name === '.' || name === '..') return 'The name is reserved.'
+  return null
+}
+
+/**
+ * The next free “<base> copy” name: “a.txt copy”, “a.txt copy 2”, … The lowest
+ * number not taken by the given names wins (Swift: `NSDocument.duplicate`).
+ */
+export function nextDuplicateName(base: string, existingNames: readonly string[]): string {
+  const taken = new Set(existingNames)
+  const first = `${base} copy`
+  if (!taken.has(first)) return first
+  let number = 2
+  while (taken.has(`${first} ${number}`)) number += 1
+  return `${first} ${number}`
+}
+
+export interface DocumentRecord {
   meta: DocumentMeta
   windowId: number
   /** non-null only while this document belongs to an opened folder session */
@@ -136,6 +176,21 @@ interface DocumentRecord {
    * line endings, so inconsistent-line-ending detection scans this snapshot.
    */
   rawText: string
+  /**
+   * An untitled placeholder a real open may silently replace (upstream:
+   * `Document.isTransient`). Cleared as soon as the document is edited or a
+   * second document joins the store.
+   */
+  isTransient: boolean
+  /** last reported caret/scroll position, restored with the session */
+  viewState: { selection?: { anchor: number; head: number }; scrollTop?: number } | null
+}
+
+/** one document's restorable position in a window session */
+export interface DocumentFileState {
+  path: string
+  selection?: { anchor: number; head: number }
+  scrollTop?: number
 }
 
 /**
@@ -159,6 +214,43 @@ class DocumentStore {
     return [...this.records.values()]
       .filter((record) => record.windowId === windowId && record.meta.path !== null)
       .map((record) => record.meta.path as string)
+  }
+
+  /**
+   * The saved documents open in one window with their caret/scroll positions,
+   * in tab order — everything a `WindowSession.files[]` entry needs.
+   */
+  openFilesForWindow(windowId: number): DocumentFileState[] {
+    return [...this.records.values()]
+      .filter((record) => record.windowId === windowId && record.meta.path !== null)
+      .map((record) => ({
+        path: record.meta.path as string,
+        ...(record.viewState?.selection ? { selection: record.viewState.selection } : {}),
+        ...(record.viewState?.scrollTop !== undefined
+          ? { scrollTop: record.viewState.scrollTop }
+          : {}),
+      }))
+  }
+
+  /**
+   * The one untitled placeholder an open may silently take over (Swift:
+   * `DocumentController.transientDocument`): the store holds exactly one
+   * document, it was created transient, and it is still untouched. Upstream
+   * checks `textStorage.length == 0`; our dirty flag stands in for that.
+   */
+  transientDocument(): DocumentRecord | null {
+    if (this.records.size !== 1) return null
+    const record = [...this.records.values()][0]!
+    return record.isTransient && !record.meta.dirty ? record : null
+  }
+
+  /**
+   * A second document in the store retires every transient claim: the
+   * placeholder is now a real tab beside it, not something to replace.
+   */
+  private clearTransientOnGrowth(): void {
+    if (this.records.size <= 1) return
+    for (const record of this.records.values()) record.isTransient = false
   }
 
   /** Drop every record for a window that has closed (its editors are gone). */
@@ -244,7 +336,7 @@ class DocumentStore {
     }
   }
 
-  newUntitled(windowId: number): DocumentMeta {
+  newUntitled(windowId: number, options: { transient?: boolean } = {}): DocumentMeta {
     const untitledNames = [...this.records.values()]
       .filter((record) => record.meta.path === null)
       .map((record) => record.meta.displayName)
@@ -270,8 +362,118 @@ class DocumentStore {
       folderRoot: null,
       savedByteLength: null,
       rawText: '',
+      isTransient: options.transient === true,
+      viewState: null,
     })
+    this.clearTransientOnGrowth()
     return meta
+  }
+
+  /**
+   * Save a copy of a document under a fresh untitled name in the same window
+   * (File > Duplicate). Main only mints the record — the renderer copies the
+   * buffer text into the new editor, as upstream's `duplicate` copies the
+   * text storage.
+   */
+  duplicate(docId: string): DocumentMeta | null {
+    const source = this.records.get(docId)
+    if (!source) return null
+    const takenNames = [...this.records.values()].map((record) => record.meta.displayName)
+    const meta: DocumentMeta = {
+      ...source.meta,
+      docId: randomUUID(),
+      path: null,
+      displayName: nextDuplicateName(source.meta.displayName, takenNames),
+      dirty: false,
+      readOnly: false,
+      fileSize: null,
+      createdAt: null,
+      modifiedAt: null,
+    }
+    this.records.set(meta.docId, {
+      meta,
+      windowId: source.windowId,
+      folderRoot: null,
+      savedByteLength: null,
+      rawText: '',
+      isTransient: false,
+      viewState: null,
+    })
+    this.clearTransientOnGrowth()
+    return { ...meta }
+  }
+
+  /**
+   * Rename a document's file in place (File > Rename…), keeping the open
+   * document — and any documents below it — attached to the new path.
+   */
+  async rename(docId: string, newName: string): Promise<DocRenameResult> {
+    const record = this.records.get(docId)
+    if (!record) return { ok: false, reason: 'The document is no longer open.' }
+    const source = record.meta.path
+    if (source === null) {
+      return { ok: false, reason: 'An unsaved document must be saved before it can be renamed.' }
+    }
+
+    const name = newName.trim()
+    const rejection = fileNameRejection(name)
+    if (rejection !== null) return { ok: false, reason: rejection }
+    if (name === basename(source)) return { ok: true, path: source }
+
+    const target = join(dirname(source), name)
+    const exists = await stat(target).then(
+      () => true,
+      () => false,
+    )
+    if (exists) return { ok: false, reason: `An item named “${name}” already exists.` }
+
+    try {
+      await rename(source, target)
+    } catch (error) {
+      return { ok: false, reason: error instanceof Error ? error.message : String(error) }
+    }
+    await this.movePaths(source, target)
+    return { ok: true, path: target }
+  }
+
+  /**
+   * Move a document's file to a folder the user picks (File > Move To…), the
+   * Windows stand-in for macOS's move-to sheet.
+   */
+  async move(docId: string): Promise<DocMoveResult> {
+    const record = this.records.get(docId)
+    const source = record?.meta.path ?? null
+    if (!record || source === null) return { ok: false }
+
+    const win = BrowserWindow.fromId(record.windowId)
+    const options = { properties: ['openDirectory' as const], defaultPath: dirname(source) }
+    const result =
+      win && !win.isDestroyed()
+        ? await dialog.showOpenDialog(win, options)
+        : await dialog.showOpenDialog(options)
+    const directory = result.canceled ? undefined : result.filePaths[0]
+    if (directory === undefined) return { ok: false }
+
+    const target = join(directory, basename(source))
+    if (normalizedPath(target) === normalizedPath(source)) return { ok: true, path: source }
+    try {
+      await rename(source, target)
+    } catch (error) {
+      console.error('[documents] failed to move the file:', error)
+      return { ok: false }
+    }
+    await this.movePaths(source, target)
+    return { ok: true, path: target }
+  }
+
+  /** Remember a document's caret/scroll position for the session file. */
+  setViewState(state: DocViewState): void {
+    const record = this.records.get(state.docId)
+    if (!record) return
+    record.viewState = {
+      ...(state.selection ? { selection: state.selection } : {}),
+      ...(state.scrollTop !== undefined ? { scrollTop: state.scrollTop } : {}),
+    }
   }
 
   async openPath(windowId: number, path: string, options: OpenOptions = {}): Promise<DocumentOpenResult> {
@@ -333,7 +535,10 @@ class DocumentStore {
       folderRoot,
       savedByteLength: buf.length,
       rawText,
+      isTransient: false,
+      viewState: null,
     })
+    this.clearTransientOnGrowth()
     fileWatcher.watch(meta.docId, path, { mtimeMs: info.mtimeMs, size: info.size })
 
     app.addRecentDocument(path)
@@ -403,6 +608,8 @@ class DocumentStore {
       app.addRecentDocument(path)
       recentFiles.add(path)
     }
+    // snapshot the just-saved revision for Browse All Versions (fire-and-forget)
+    versionStore.recordSave(path, request.text)
     this.pushMeta(record)
     this.pushWarningsChanged(record)
 
@@ -554,7 +761,10 @@ class DocumentStore {
 
   setDirty(docId: string, dirty: boolean): void {
     const record = this.records.get(docId)
-    if (!record || record.meta.dirty === dirty) return
+    if (!record) return
+    // an edited placeholder is real work now: no open may replace it silently
+    if (dirty) record.isTransient = false
+    if (record.meta.dirty === dirty) return
     record.meta.dirty = dirty
     this.pushMeta(record)
   }
@@ -574,12 +784,28 @@ class DocumentStore {
   }
 
   /**
+   * Drop a record without touching its file, and tell its window the document
+   * is gone. Used when a document leaves a window while its file stays put:
+   * a transient placeholder replaced by a real open, and a tab torn off into a
+   * window of its own.
+   */
+  release(docId: string): void {
+    const record = this.records.get(docId)
+    if (!record) return
+    this.close(docId)
+    this.sendToWindow(record.windowId, Push.docClosed, { docId })
+  }
+
+  /**
    * Reacts to an external edit reported by the watcher, per the user's
    * documentConflictOption (CotEditor's `presentedItemDidChange`):
    *   - deleted  → keep the buffer but flag it edited so a save recreates the file
    *   - ignore   → a subtle indicator hook (Push.docExternalChanged)
    *   - notify   → ask the renderer to prompt Keep/Update (Push.docExternalConflict)
-   *   - revert   → reload the buffer from disk regardless of edits (Push.docExternalUpdate)
+   *   - revert   → reload a CLEAN buffer from disk (Push.docExternalUpdate)
+   *
+   * Upstream only ever auto-reverts an unmodified document, so a dirty buffer
+   * falls back to the Keep/Update prompt instead of losing the user's edits.
    */
   private async handleExternalChange(docId: string, kind: FileChangeKind): Promise<void> {
     const record = this.records.get(docId)
@@ -598,12 +824,13 @@ class DocumentStore {
       this.sendToWindow(record.windowId, Push.docExternalChanged, { docId })
       return
     }
-    if (strategy === 'notify') {
+    // an edited buffer is never silently replaced, whatever the policy says
+    if (strategy === 'notify' || record.meta.dirty) {
       const payload: DocExternalConflictPayload = { docId, displayName: record.meta.displayName }
       this.sendToWindow(record.windowId, Push.docExternalConflict, payload)
       return
     }
-    // 'revert': reload from disk unconditionally, like CotEditor's automatic update
+    // 'revert' on a clean buffer: reload from disk, like CotEditor's automatic update
     try {
       const result = await this.revert(docId)
       const payload: DocExternalUpdatePayload = { docId, text: result.text, meta: result.meta }

@@ -1,0 +1,116 @@
+/*
+ * Chrome of the DETACHED find panel window (macOS: the floating find NSPanel).
+ * The window itself is frameless and transparent, so this draws the rounded
+ * body, and the header band doubles as the window's drag handle.
+ */
+
+/* Frameless-window safety net: nothing is draggable by default, so portalled
+   surfaces (menus, popovers) stay clickable; the header opts back in below. */
+:global(body > *) {
+  -webkit-app-region: no-drag;
+}
+
+.window {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--chrome-bg, #ececec);
+  color: var(--chrome-fg, #272727);
+  border-radius: var(--window-radius, 10px);
+  border: 1px solid var(--window-border, rgba(0, 0, 0, 0.18));
+  box-shadow: var(--shadow-window, 0 18px 50px rgba(0, 0, 0, 0.35));
+  font-size: 12px;
+  overflow: hidden;
+  outline: none;
+}
+
+/* the draggable title band (frameless window has no native title bar) */
+.header {
+  -webkit-app-region: drag;
+  position: relative;
+  flex: 0 0 auto;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--separator, rgba(0, 0, 0, 0.1));
+  user-select: none;
+}
+
+/* the window's title, centred in the band like any macOS title bar */
+.title {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-primary, #272727);
+  pointer-events: none;
+}
+
+.lights {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+}
+
+.gearButton {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary, #7c7778);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+}
+
+.gearButton:hover {
+  background: var(--control-hover-bg, rgba(0, 0, 0, 0.06));
+  color: var(--text-primary, #272727);
+}
+
+/* MARK: gear (advanced options) menu */
+
+.gearMenu {
+  -webkit-app-region: no-drag;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 240px;
+}
+
+.gearTitle {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.gearSection {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary, #7c7778);
+}
+
+.gearCheck {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.gearCheck input {
+  margin: 0;
+}
+
+/* MARK: results */
+
+.resultsBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}

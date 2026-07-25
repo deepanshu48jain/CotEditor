@@ -1,18 +1,17 @@
 import { test, expect } from '@playwright/test'
-import { _electron as electron } from '@playwright/test'
 import { execFile } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { launchApp, makeProfile } from './helpers'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 
 const execFileAsync = promisify(execFile)
 
-const ELECTRON_GPU_FLAGS = ['--disable-gpu', '--disable-gpu-compositing', '--in-process-gpu']
-
 /** launch with a profile that already carries a user script */
 async function launchWithScript() {
-  const profile = mkdtempSync(join(tmpdir(), 'cot-scripts-e2e-'))
+  const profile = makeProfile('cot-scripts-e2e-')
   const scriptsDir = join(profile, 'Scripts')
   mkdirSync(scriptsDir, { recursive: true })
   writeFileSync(
@@ -27,14 +26,7 @@ async function launchWithScript() {
     'utf8',
   )
 
-  const app = await electron.launch({
-    args: [...ELECTRON_GPU_FLAGS, join(__dirname, '..', 'out', 'main', 'index.js')],
-    env: { ...process.env, COT_TEST_USER_DATA: profile },
-  })
-  await app.evaluate(({ dialog }) => {
-    dialog.showMessageBox = (async () => ({ response: 2, checkboxChecked: false })) as never
-  })
-  return app
+  return launchApp({ userData: profile })
 }
 
 test('a user script transforms the selection through stdin/stdout', async () => {
@@ -46,7 +38,10 @@ test('a user script transforms the selection through stdin/stdout', async () => 
   await window.keyboard.type('hello scripts')
   await window.keyboard.press('Control+a')
 
-  await window.getByRole('menuitem', { name: 'Scripts', exact: true }).click()
+  // upstream titles the menu 'Script' (singular), and there is no Reload
+  // Scripts item any more — the scripts folder is watched
+  await window.getByRole('menuitem', { name: 'Script', exact: true }).click()
+  await expect(window.getByRole('menuitem', { name: /Reload Scripts/ })).toHaveCount(0)
   await window.getByRole('menuitem', { name: 'Upper' }).click()
 
   await expect(editor).toContainText('HELLO SCRIPTS', { timeout: 15_000 })

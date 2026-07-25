@@ -26,10 +26,14 @@
     "src/renderer/**/*",
     "src/shared/**/*",
     "src/main/documents/**/*",
+    "src/main/find/**/*",
     "src/main/userdata/**/*",
+    "src/main/print/**/*",
     "src/main/unicode/**/*",
     "src/main/windows/**/*",
     "src/main/cli/**/*",
+    "src/main/ipc/documentHandlers.ts",
+    "src/main/ipc/findPanelHandlers.ts",
     "src/main/resources.ts"
   ]
 }

@@ -1,6 +1,6 @@
 import { EditorSelection } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import { Invoke } from '@shared/ipc/channels'
+import { Invoke, Push } from '@shared/ipc/channels'
 import type { ScriptIO, ScriptMenuItem, ScriptRunResult } from '@shared/scripting/model'
 import { Cmd } from '@renderer/commands/commandIds'
 import { registerCommands } from '@renderer/commands/registry'
@@ -161,7 +161,11 @@ export function registerScriptCommands(): () => void {
     })
   }
   refresh()
-  const timer = window.setInterval(refresh, 10_000)
+  // main watches the Scripts folder and pushes; upstream's ScriptManager does
+  // the same, which is why neither has a "Reload Scripts" command.
+  const unsubChanged = (
+    window as unknown as { cot: { on: (ch: string, cb: () => void) => () => void } }
+  ).cot.on(Push.scriptsChanged, refresh)
 
   const disposeMenu = registerDynamicMenu('scripts', (): ResolvedMenuEntry[] => {
     if (cache.length === 0) {
@@ -175,9 +179,6 @@ export function registerScriptCommands(): () => void {
   const disposeCommands = registerCommands({
     [Cmd.scripts.openFolder]: {
       run: () => void cotInvoke(Invoke.scriptsOpenFolder),
-    },
-    [Cmd.scripts.reload]: {
-      run: refresh,
     },
     [Cmd.window.console]: {
       run: () => useConsoleStore.getState().toggle(),
@@ -205,7 +206,7 @@ export function registerScriptCommands(): () => void {
   return () => {
     disposeMenu()
     disposeCommands()
-    window.clearInterval(timer)
+    unsubChanged()
     window.removeEventListener('keydown', onKeyDown, { capture: true })
   }
 }

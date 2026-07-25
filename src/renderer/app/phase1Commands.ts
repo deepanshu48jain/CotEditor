@@ -61,12 +61,14 @@ export function registerPhase1Commands(): () => void {
           (result) => `Imported ${result.imported ?? 0} settings from ${result.path}`,
         ),
     },
-    [Cmd.file.pageSetup]: { run: () => void cotInvoke(Invoke.appPageSetup) },
-    // Cmd.file.print is registered by printCommands.ts (dedicated print layout)
+    // Cmd.file.print and Cmd.file.pageSetup are both registered by
+    // printCommands.ts — they raise the same print panel
     [Cmd.window.minimize]: { run: () => void cotInvoke(Invoke.winMinimize) },
     [Cmd.window.zoom]: { run: () => void cotInvoke(Invoke.winToggleMaximize) },
     [Cmd.window.close]: { run: () => void cotInvoke(Invoke.winClose) },
-    [Cmd.app.quit]: { run: () => void cotInvoke(Invoke.winClose) },
+    // a real application quit: main runs the review loop over every window
+    // (Swift: NSApp.terminate, which each document may cancel)
+    [Cmd.app.quit]: { run: () => void cotInvoke(Invoke.appQuit) },
     [Cmd.view.toggleFullscreen]: { run: () => void cotInvoke(Invoke.winToggleFullscreen) },
     [Cmd.view.toggleToolbar]: {
       run: () => useUiStore.getState().toggleToolbar(),

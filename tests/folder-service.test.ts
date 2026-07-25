@@ -7,7 +7,16 @@ import { join } from 'node:path'
 const trashItem = vi.fn(async (_path: string) => {})
 const writeText = vi.fn((_text: string) => {})
 
+const userDataDir = mkdtempSync(join(tmpdir(), 'cot-folder-userdata-'))
+
 vi.mock('electron', () => ({
+  // FolderService now asks the settings/syntax services for the default
+  // new-file extension, and both of those reach for `app`
+  app: {
+    isPackaged: false,
+    getPath: (name: string) => (name === 'userData' ? userDataDir : ''),
+    on: () => {},
+  },
   shell: {
     trashItem: (path: string) => trashItem(path),
     showItemInFolder: () => {},
@@ -18,9 +27,8 @@ vi.mock('electron', () => ({
   clipboard: { writeText: (text: string) => writeText(text) },
 }))
 
-const { readFolderEntries, performFileOp, FolderSession, MAX_DIR_ENTRIES } = await import(
-  '../src/main/documents/FolderService'
-)
+const { readFolderEntries, performFileOp, FolderSession, MAX_DIR_ENTRIES, MAX_NAME_LENGTH } =
+  await import('../src/main/documents/FolderService')
 
 describe('readFolderEntries', () => {
   let dir: string
@@ -102,7 +110,8 @@ describe('performFileOp', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('creates Untitled.txt, then numbered variants', async () => {
+  // the default syntax is Plain Text, whose first extension is `txt`
+  it('names new files after the default syntax extension, then numbers them', async () => {
     const first = await performFileOp({ op: 'createFile', dir })
     expect(first).toMatchObject({ ok: true, path: join(dir, 'Untitled.txt') })
     const second = await performFileOp({ op: 'createFile', dir })
@@ -131,6 +140,28 @@ describe('performFileOp', () => {
 
     const invalid = await performFileOp({ op: 'rename', path: b, newName: 'bad|name' })
     expect(invalid.ok).toBe(false)
+  })
+
+  it('rejects empty, separator-bearing, newline-bearing and over-long names', async () => {
+    const b = join(dir, 'b.txt')
+    writeFileSync(b, 'y')
+
+    for (const newName of ['', '   ', 'a/b.txt', 'a:b.txt', 'a\nb.txt']) {
+      expect(await performFileOp({ op: 'rename', path: b, newName })).toMatchObject({ ok: false })
+    }
+
+    const tooLong = `${'n'.repeat(MAX_NAME_LENGTH)}.txt`
+    expect(tooLong.length).toBeGreaterThan(MAX_NAME_LENGTH)
+    expect(await performFileOp({ op: 'rename', path: b, newName: tooLong })).toMatchObject({
+      ok: false,
+    })
+
+    // exactly at the limit is still allowed
+    const atLimit = `${'n'.repeat(MAX_NAME_LENGTH - 4)}.txt`
+    expect(atLimit.length).toBe(MAX_NAME_LENGTH)
+    expect(await performFileOp({ op: 'rename', path: b, newName: atLimit })).toMatchObject({
+      ok: true,
+    })
   })
 
   it('duplicates files with upstream "copy" naming', async () => {

@@ -15,12 +15,14 @@
   font-size: 12px;
 }
 
+/* upstream renders the inspected character at 64pt in a serif design */
 .glyph {
   flex: none;
-  min-width: 56px;
-  max-width: 96px;
-  font-size: 44px;
-  line-height: 1.2;
+  min-width: 64px;
+  max-width: 112px;
+  font-family: 'Times New Roman', Georgia, serif;
+  font-size: 56px;
+  line-height: 1.15;
   text-align: center;
   overflow: hidden;
   color: var(--text-primary, #1a1a1a);
@@ -58,11 +60,31 @@
   vertical-align: middle;
 }
 
+/* upstream's ScalarDetailView Grid: trailing-aligned labels, plain values
+   (same two-column shape as the file browser's preview metadata card) */
 .meta {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+  margin: 2px 0 0;
+  font-size: 11px;
+}
+
+.meta dt {
   color: var(--text-secondary, rgba(60, 60, 60, 0.65));
+  text-align: right;
+  white-space: nowrap;
+}
+
+.meta dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-primary, #1a1a1a);
+  overflow-wrap: break-word;
+}
+
+.mono {
+  font-variant-numeric: tabular-nums;
 }
 
 .note {

@@ -202,8 +202,81 @@ function surroundCommand(open: string, close: string): CommandHandler {
   }
 }
 
+// ---- Edit ▸ Speech (Swift: NSTextView startSpeaking:/stopSpeaking:) ----------
+
+/** the Web Speech synthesizer, absent under tests and in older embedders */
+function synthesizer(): SpeechSynthesis | null {
+  return typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null
+}
+
+/**
+ * What Start Speaking reads out: the selection, or the whole document when the
+ * selection is empty — the same rule NSTextView applies. Multiple selections
+ * are read in document order, one per line.
+ */
+function speechText(): string {
+  const view = getActiveView()
+  if (!view) return ''
+  const ranges = view.state.selection.ranges.filter((range) => !range.empty)
+  if (ranges.length === 0) return view.state.doc.toString()
+  return ranges.map((range) => view.state.sliceDoc(range.from, range.to)).join('\n')
+}
+
+/**
+ * Mirrors the synthesizer's own `speaking`/`pending`: those flags lag a little
+ * on some Windows voices, so Stop Speaking stays enabled off this flag until an
+ * end/error event (or an explicit cancel) clears it.
+ */
+let isSpeechActive = false
+
+function startSpeaking(): void {
+  const synth = synthesizer()
+  const text = speechText()
+  if (!synth || text.trim().length === 0) return
+  // upstream restarts from the top rather than queueing
+  synth.cancel()
+  const utterance = new SpeechSynthesisUtterance(text)
+  // platform defaults; upstream likewise speaks with the system voice settings
+  utterance.rate = 1
+  utterance.pitch = 1
+  utterance.volume = 1
+  const voices = synth.getVoices()
+  const voice =
+    voices.find((candidate) => candidate.default) ??
+    voices.find((candidate) => candidate.lang.startsWith(navigator.language.slice(0, 2)))
+  if (voice) utterance.voice = voice
+  const finish = () => {
+    isSpeechActive = false
+  }
+  utterance.onend = finish
+  utterance.onerror = finish
+  isSpeechActive = true
+  synth.speak(utterance)
+}
+
+function stopSpeaking(): void {
+  synthesizer()?.cancel()
+  isSpeechActive = false
+}
+
+function isSpeaking(): boolean {
+  const synth = synthesizer()
+  if (!synth) return false
+  return isSpeechActive || synth.speaking || synth.pending
+}
+
 export function registerTextMenuCommands(): () => void {
   const disposeCommands = registerCommands({
+    // Speech — Web Speech synthesis stands in for NSSpeechSynthesizer
+    [Cmd.edit.startSpeaking]: {
+      run: startSpeaking,
+      isEnabled: () => synthesizer() !== null && speechText().trim().length > 0,
+    },
+    [Cmd.edit.stopSpeaking]: {
+      run: stopSpeaking,
+      isEnabled: isSpeaking,
+    },
+
     // Comment
     [Cmd.text.toggleComment]: commentCommand('toggle'),
     [Cmd.text.inlineComment]: commentCommand('inline'),
@@ -323,9 +396,18 @@ export function registerTextMenuCommands(): () => void {
     ...modifiedNormalizationForms.map(normalizationItem),
   ])
 
+  // speech outlives the page unless it is cancelled: a closing window or a
+  // reload would otherwise keep reading the document out loud
+  const cancelSpeech = () => stopSpeaking()
+  window.addEventListener('pagehide', cancelSpeech)
+  window.addEventListener('beforeunload', cancelSpeech)
+
   return () => {
     disposeCommands()
     disposeNormalization()
+    window.removeEventListener('pagehide', cancelSpeech)
+    window.removeEventListener('beforeunload', cancelSpeech)
+    stopSpeaking()
   }
 }
 

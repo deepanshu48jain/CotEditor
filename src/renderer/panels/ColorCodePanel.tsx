@@ -5,6 +5,9 @@ import { Popover, type PopoverAnchorRect } from '@renderer/ui/Popover/Popover'
 import { getActiveView } from '@renderer/editor/activeView'
 import {
   COLOR_FORMAT_LABELS,
+  CSS_COLOR_FORMATS,
+  HEX_COLOR_FORMATS,
+  colorKeyword,
   formatColorCode,
   parseColorCode,
   type ColorFormat,
@@ -79,7 +82,11 @@ function insertColorCode(code: string): void {
   view.focus()
 }
 
-const FORMATS: ColorFormat[] = ['hex', 'hexWithAlpha', 'rgb', 'rgba', 'hsl', 'hsla', 'hwb']
+/** the picker's two groups, as upstream splits hexTypes from cssTypes */
+const FORMAT_GROUPS: Array<{ label: string; formats: readonly ColorFormat[] }> = [
+  { label: 'Hexadecimal', formats: HEX_COLOR_FORMATS },
+  { label: 'Stylesheet', formats: CSS_COLOR_FORMATS },
+]
 
 export function ColorCodePanelHost() {
   const open = useColorPanel((s) => s.open)
@@ -94,6 +101,12 @@ export function ColorCodePanelHost() {
     if (!open) return
     const parsed = parseColorCode(hex)
     if (!parsed) return
+    // a color with no CSS keyword drops back to hexadecimal, and the picker
+    // follows it there (Swift: ColorCodePanelController.colorCode(for:type:))
+    if (format === 'keyword' && colorKeyword(parsed.r, parsed.g, parsed.b) === null) {
+      useColorPanel.setState({ format: 'hex' })
+      return
+    }
     setCode(formatColorCode({ r: parsed.r, g: parsed.g, b: parsed.b, a: alpha }, format))
   }, [open, hex, alpha, format])
 
@@ -129,10 +142,14 @@ export function ColorCodePanelHost() {
             value={format}
             onChange={(e) => useColorPanel.setState({ format: e.target.value as ColorFormat })}
           >
-            {FORMATS.map((f) => (
-              <option key={f} value={f}>
-                {COLOR_FORMAT_LABELS[f]}
-              </option>
+            {FORMAT_GROUPS.map((group) => (
+              <optgroup key={group.label} label={group.label}>
+                {group.formats.map((f) => (
+                  <option key={f} value={f}>
+                    {COLOR_FORMAT_LABELS[f]}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
           <code className={styles.preview}>{code}</code>

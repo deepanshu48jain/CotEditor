@@ -8,8 +8,11 @@ vi.mock('../src/main/documents/DocumentStore', () => ({
   documentStore: {},
   DocumentAlreadyOpenError: class extends Error {},
 }))
+// the CLI delegates its opens to the shared pipeline; the real module drags in
+// the whole main process, so stand it in
+vi.mock('../src/main/ipc/documentHandlers', () => ({ openPathsPerPreference: vi.fn() }))
 
-import { buildOpenPushPayload, type CliRequest } from '../src/main/cli/CliServer'
+import { buildOpenPushPayload, isSameCliPath, type CliRequest } from '../src/main/cli/CliServer'
 
 const result = { meta: { docId: 'd1' }, text: 'hello' }
 
@@ -76,5 +79,25 @@ describe('buildOpenPushPayload — CLI open hints → doc:open-in-window payload
       syntax: 'Markdown',
       readOnly: true,
     })
+  })
+})
+
+describe('isSameCliPath (already-open lookup)', () => {
+  it('ignores case, as the Windows file system does', () => {
+    expect(isSameCliPath('C:\\Proj\\A.txt', 'c:\\proj\\a.txt')).toBe(true)
+  })
+
+  it('treats forward and back slashes alike', () => {
+    expect(isSameCliPath('C:/proj/a.txt', 'C:\\proj\\a.txt')).toBe(true)
+  })
+
+  it('ignores a trailing separator', () => {
+    expect(isSameCliPath('C:\\proj\\', 'C:\\proj')).toBe(true)
+  })
+
+  it('keeps distinct files apart, including a parent directory', () => {
+    expect(isSameCliPath('C:\\proj\\a.txt', 'C:\\proj\\b.txt')).toBe(false)
+    // a directory must never count as "the requested file is already open"
+    expect(isSameCliPath('C:\\proj', 'C:\\proj\\a.txt')).toBe(false)
   })
 })

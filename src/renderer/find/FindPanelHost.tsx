@@ -1,29 +1,23 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { FindPanel } from './FindPanel'
 import { GoToLineDialog } from './GoToLineDialog'
 import { useFindStore, type FindHudKind } from './findStore'
-import { onFindPanelClosed } from './findController'
 import styles from './FindPanel.module.css'
 
 /**
- * Mount exactly once near the app root (beside MenuHost): renders the Find &
- * Replace panel, the Go to Line dialog, and the transient find HUD (the
- * wrapped-search arrow / "N replaced" overlay CotEditor shows over the
- * editor).
+ * Mount exactly once near the app root (beside MenuHost). Everything the find
+ * feature still draws INSIDE a document window: the transient find HUD (the
+ * wrapped-search arrow / "N replaced" overlay CotEditor shows over the editor)
+ * and the Go to Line dialog.
+ *
+ * The Find & Replace panel itself is a separate floating window now
+ * (`FindPanelWindow`, mounted by `panelBootstrap` in the `?panel=find` window),
+ * matching CotEditor's find NSPanel.
  */
 
 export function FindPanelHost() {
-  const panelVisible = useFindStore((s) => s.panelVisible)
-
-  // stop incremental searches and drop their marks when the panel closes
-  useEffect(() => {
-    if (!panelVisible) onFindPanelClosed()
-  }, [panelVisible])
-
   return (
     <>
-      <FindPanel />
       <GoToLineDialog />
       <FindHud />
     </>

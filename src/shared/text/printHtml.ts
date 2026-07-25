@@ -19,6 +19,57 @@ export type PrintInfo =
 
 export type PrintAlignment = 'left' | 'center' | 'right'
 
+/**
+ * `PrintInfoType.allCases` order (Swift: PrintInfoType). The print panel's
+ * header/footer content pop-ups list these in exactly this order.
+ */
+export const PRINT_INFO_TYPES: readonly PrintInfo[] = [
+  'none',
+  'syntaxName',
+  'documentName',
+  'filePath',
+  'printDate',
+  'pageNumber',
+  'lastModifiedDate',
+]
+
+/** Menu titles from PrintAccessory.xcstrings (Swift: PrintInfoType.label). */
+export const PRINT_INFO_LABELS: Record<PrintInfo, string> = {
+  none: 'None',
+  syntaxName: 'Syntax Name',
+  documentName: 'Document Name',
+  filePath: 'File Path',
+  printDate: 'Print Date',
+  pageNumber: 'Page Number',
+  lastModifiedDate: 'Last Modified Date',
+}
+
+/** Tooltips of the alignment segmented control (Swift: AlignmentType.help). */
+export const PRINT_ALIGNMENT_LABELS: Record<PrintAlignment, string> = {
+  left: 'Align Left',
+  center: 'Center',
+  right: 'Align Right',
+}
+
+export type PrintInfoMenuEntry = { kind: 'item'; value: PrintInfo } | { kind: 'separator' }
+
+/**
+ * The header/footer content menu, matching the Swift construction
+ * `[Self.none.menuItem, .separator()] + Self.allCases[1...].map(\.menuItem)`:
+ * None sits alone above a separator, then the remaining six in declaration
+ * order.
+ */
+export function printInfoMenuEntries(): PrintInfoMenuEntry[] {
+  return [
+    { kind: 'item', value: PRINT_INFO_TYPES[0]! },
+    { kind: 'separator' },
+    ...PRINT_INFO_TYPES.slice(1).map((value): PrintInfoMenuEntry => ({ kind: 'item', value })),
+  ]
+}
+
+/** The uncolored choice at the top of the print panel's Color pop-up (Swift: ThemeName.blackAndWhite). */
+export const BLACK_AND_WHITE = 'Black and White'
+
 export interface PrintSpan {
   from: number
   to: number
@@ -250,6 +301,9 @@ export function buildPrintHtml(options: PrintHtmlOptions): string {
           .join('')
       : ''
 
+  // Swift: PrintTextView draws both the body text and the line-number gutter
+  // with `self.theme?.text.color ?? .textColor`, so the gutter is never a
+  // separate gray — in Black and White both fall back to plain black.
   const textColor = colors?.text ?? '#000'
   const background = options.printsBackground && colors ? colors.background : '#fff'
   const invisibleColor = colors?.invisibles ?? '#b0b0b0'
@@ -284,7 +338,7 @@ td.ln {
   text-align: right;
   vertical-align: top;
   padding-right: 8px;
-  color: #999;
+  color: ${textColor};
   user-select: none;
   white-space: nowrap;
   font-size: ${Math.max(7, options.fontSize - 4)}px;

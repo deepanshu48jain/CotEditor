@@ -18,8 +18,14 @@
   white-space: nowrap;
 }
 
+/* upstream renders a plain label with an emphasised value ("Lines: **48**") */
 .countLabel {
-  opacity: 0.72;
+  font-weight: 400;
+}
+
+.countValue {
+  font-weight: 600;
+  color: var(--text-primary, #272727);
 }
 
 .fileInfo {
@@ -35,16 +41,33 @@
   background: var(--separator, rgba(0, 0, 0, 0.12));
 }
 
+/* macOS pop-up button rendered flat: label + up/down chevron pair */
 .picker {
   appearance: none;
   border: none;
   background: transparent;
   font: inherit;
   color: inherit;
-  padding: 1px 4px;
+  padding: 1px 3px 1px 4px;
   border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
 
 .picker:not(:disabled):hover {
   background: var(--control-hover-bg, rgba(0, 0, 0, 0.06));
+}
+
+.pickerLabel {
+  white-space: nowrap;
+}
+
+.pickerChevrons {
+  flex: none;
+  color: var(--text-secondary, #6b6b6b);
+}
+
+.picker:disabled .pickerChevrons {
+  opacity: 0.4;
 }

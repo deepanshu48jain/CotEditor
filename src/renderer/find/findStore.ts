@@ -1,16 +1,26 @@
 import { create } from 'zustand'
 import type { FindOptions } from '@shared/find/types'
 import { getSetting, setSetting } from '@renderer/app/stores/settingsStore'
-import { appendHistory, type FindResultItem } from './findModel'
+import { appendHistory } from './findModel'
 
 /**
- * UI state of the Find & Replace panel. The find *options* deliberately live in
- * the settings store (the same `findUsesRegularExpression` … keys CotEditor
- * keeps in UserDefaults); this store only adds the transient panel state and
- * typed accessors for those settings keys.
+ * DOCUMENT-WINDOW find state. Since the Find & Replace panel became a detached
+ * panel window (macOS: a floating NSPanel shared by every document window),
+ * this store only keeps what the document window itself needs:
+ *
+ *   - the mirrored find/replace strings the engine acts on (kept in sync with
+ *     the panel through `find:field-changed`, and set by every incoming
+ *     `find:perform` request), so the Find menu items work without the panel,
+ *   - the transient HUD (wrap-around arrows, "N replaced"),
+ *   - the Go to Line dialog's visibility.
+ *
+ * The panel's own UI state lives in {@link findPanelStore}; the find *options*
+ * deliberately live in the settings store (the same `findUsesRegularExpression`
+ * … keys CotEditor keeps in UserDefaults), and this module exposes the typed
+ * accessors for them.
  */
 
-/** which action produced the current result badge */
+/** which action produced the current result count */
 export type FindResultAction = 'find' | 'replace'
 
 export interface FindResultSummary {
@@ -26,40 +36,20 @@ export interface FindHud {
   count?: number
 }
 
-export interface PanelPosition {
-  left: number
-  top: number
-}
-
 interface FindStore {
   findString: string
   replaceString: string
-  panelVisible: boolean
   goToLineVisible: boolean
-  /** the Find All result list */
-  resultVisible: boolean
-  resultItems: FindResultItem[]
-  /** the find string the current result list was produced with */
-  resultFindString: string
-  /** feeds the "N found" / "N replaced" field badges */
+  /** the outcome of the last engine run, reported back to the panel */
   lastResult: FindResultSummary | null
-  /** bumps to flash the find field red (the "beep") */
+  /** bumps on a fruitless search (the "beep"); the panel flashes its find field */
   notFoundToken: number
-  /** bumps to focus/select the find field */
-  focusToken: number
   hud: FindHud | null
-  /** dragged panel position; null = the default top-right placement */
-  panelPosition: PanelPosition | null
 
   setFindString: (value: string) => void
   setReplaceString: (value: string) => void
-  showPanel: () => void
-  hidePanel: () => void
   showGoToLine: () => void
   hideGoToLine: () => void
-  setPanelPosition: (position: PanelPosition) => void
-  showResults: (items: FindResultItem[], findString: string) => void
-  hideResults: () => void
   setLastResult: (result: FindResultSummary | null) => void
   flashNotFound: () => void
   showHud: (kind: FindHudKind, count?: number) => void
@@ -70,32 +60,20 @@ interface FindStore {
 export const useFindStore = create<FindStore>((set) => ({
   findString: '',
   replaceString: '',
-  panelVisible: false,
   goToLineVisible: false,
-  resultVisible: false,
-  resultItems: [],
-  resultFindString: '',
   lastResult: null,
   notFoundToken: 0,
-  focusToken: 0,
   hud: null,
-  panelPosition: null,
 
-  // a new find string invalidates the result badge (as in CotEditor)
+  // a new find string invalidates the result count (as in CotEditor)
   setFindString: (value) => set({ findString: value, lastResult: null }),
   setReplaceString: (value) =>
     set((s) => ({
       replaceString: value,
       lastResult: s.lastResult?.action === 'replace' ? null : s.lastResult,
     })),
-  showPanel: () => set((s) => ({ panelVisible: true, focusToken: s.focusToken + 1 })),
-  hidePanel: () => set({ panelVisible: false }),
   showGoToLine: () => set({ goToLineVisible: true }),
   hideGoToLine: () => set({ goToLineVisible: false }),
-  setPanelPosition: (position) => set({ panelPosition: position }),
-  showResults: (items, findString) =>
-    set({ resultVisible: true, resultItems: items, resultFindString: findString }),
-  hideResults: () => set({ resultVisible: false }),
   setLastResult: (result) => set({ lastResult: result }),
   flashNotFound: () => set((s) => ({ notFoundToken: s.notFoundToken + 1 })),
   showHud: (kind, count) =>

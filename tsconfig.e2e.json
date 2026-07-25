@@ -18,6 +18,7 @@
     "playwright.config.ts",
     "src/renderer/commands/menuSpec.ts",
     "src/renderer/commands/types.ts",
-    "src/renderer/commands/commandIds.ts"
+    "src/renderer/commands/commandIds.ts",
+    "src/renderer/commands/commandTitles.ts"
   ]
 }

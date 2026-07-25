@@ -135,7 +135,9 @@ function directionState(direction: WritingDirection): CommandState {
 export function registerFormatViewCommands(): () => void {
   return registerCommands({
     [Cmd.format.showFonts]: {
-      run: () => void cotInvoke(Invoke.appOpenSettings),
+      // no system font panel on Windows: deep-link to Appearance, where the
+      // font pickers live (Swift: orderFrontFontPanel:)
+      run: () => void cotInvoke(Invoke.appOpenSettings, { pane: 'appearance' }),
     },
     [Cmd.format.fontStandard]: {
       run: () => setModeFontType('standard'),

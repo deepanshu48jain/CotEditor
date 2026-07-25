@@ -47,6 +47,7 @@ import { fileDropExtension } from './cm/fileDrop'
 import { findHighlightExtension } from '@renderer/find/findHighlightField'
 import { setActiveView, clearActiveView } from './activeView'
 import { registerPaneView, unregisterPaneView } from './splitStore'
+import { forgetViewStateRestore, tryApplyViewStateRestore } from './viewStateRestore'
 import './cm/editor-decorations.css'
 
 /**
@@ -465,6 +466,10 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
           onOpenLink: openExternal,
           updateListener: (update) => {
             if (update.selectionSet || update.docChanged) emitSelection(update.view)
+            // a restored document's text can land after its pane mounts (session
+            // restore replaces the buffer asynchronously): retry the remembered
+            // caret/scroll as soon as there is a document to place it in
+            if (update.docChanged) tryApplyViewStateRestore(update.view, session.docId)
             if (update.focusChanged && update.view.hasFocus) {
               setActiveView(update.view)
               onFocusRef.current?.()
@@ -482,6 +487,10 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
     })
     viewRef.current = view
     registerPaneView(paneId, view)
+
+    // reopen a session-restored document where it was left (the first pane to
+    // mount consumes the position; later splits inherit it from their source)
+    tryApplyViewStateRestore(view, session.docId)
 
     const unregisterPane = session.registerPane({
       id: paneId,
@@ -581,6 +590,10 @@ export const EditorPane = forwardRef<EditorPaneHandle, EditorPaneProps>(function
       unsubscribeUi()
       unregisterPane()
       unregisterPaneView(paneId)
+      // the document lost its last editor before the remembered position could
+      // be applied (tab switched away, document closed): drop it so capture for
+      // that document is never blocked by a restore that will not happen
+      if (session.paneCount() === 0) forgetViewStateRestore(session.docId)
       clearActiveView(view)
       if (raf !== 0) cancelAnimationFrame(raf)
       view.destroy()

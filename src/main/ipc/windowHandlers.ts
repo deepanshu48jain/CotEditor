@@ -1,12 +1,22 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, screen, shell } from 'electron'
 import type { IpcMainInvokeEvent, Rectangle } from 'electron'
-import { Invoke, type ClipboardWriteRequest, type WindowListItem } from '@shared/ipc/channels'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import {
+  Invoke,
+  type ClipboardWriteRequest,
+  type PendingOpenEntry,
+  type WindowListItem,
+} from '@shared/ipc/channels'
 import { windowManager } from '../windows/WindowManager'
-import { settingsService } from '../userdata/SettingsService'
 
 function senderWindow(event: IpcMainInvokeEvent): BrowserWindow | null {
   return BrowserWindow.fromWebContents(event.sender)
 }
+
+/** the message-box styles a renderer may ask for (Electron's `type` values) */
+type MessageBoxType = 'none' | 'info' | 'error' | 'question' | 'warning'
+const MESSAGE_BOX_TYPES = new Set<MessageBoxType>(['none', 'info', 'error', 'question', 'warning'])
 
 export function registerWindowHandlers(): void {
   ipcMain.handle(Invoke.winMinimize, (event) => {
@@ -115,9 +125,17 @@ export function registerWindowHandlers(): void {
     windowManager.createDocumentWindow()
   })
 
-  ipcMain.handle(Invoke.winPendingOpenPaths, (event): string[] => {
+  // what a freshly created window was asked to open: bare paths, or entries
+  // carrying a detached tab's unsaved text / a read-only open
+  ipcMain.handle(Invoke.winPendingOpenPaths, (event): PendingOpenEntry[] => {
     const win = senderWindow(event)
-    return win ? windowManager.takePendingOpenPaths(win.id) : []
+    return win ? windowManager.takePendingOpen(win.id) : []
+  })
+
+  // `noDocumentOnLaunchOption: none`: the window boots with no scratch document
+  ipcMain.handle(Invoke.winPendingSuppressUntitled, (event): boolean => {
+    const win = senderWindow(event)
+    return win ? windowManager.takePendingSuppressUntitled(win.id) : false
   })
 
   ipcMain.handle(Invoke.winList, (event): WindowListItem[] => {
@@ -161,9 +179,15 @@ export function registerWindowHandlers(): void {
 
   ipcMain.handle(Invoke.appShowMessage, async (event, payload) => {
     const win = senderWindow(event)
-    const { message, detail } = payload as { message?: string; detail?: string }
+    const { message, detail, type } = payload as {
+      message?: string
+      detail?: string
+      type?: MessageBoxType
+    }
     const options = {
-      type: 'info' as const,
+      // callers that report a failure (folder file operations, say) send
+      // 'warning' or 'error' and must not render as a friendly info sheet
+      type: type !== undefined && MESSAGE_BOX_TYPES.has(type) ? type : ('info' as const),
       message: message ?? 'CotEditor',
       detail,
       buttons: ['OK'],
@@ -175,28 +199,6 @@ export function registerWindowHandlers(): void {
 
   ipcMain.handle(Invoke.appBeep, () => {
     shell.beep()
-  })
-
-  ipcMain.handle(Invoke.appPageSetup, async (event) => {
-    const win = senderWindow(event)
-    const options = {
-      type: 'info' as const,
-      message: 'Page setup uses the Windows print dialog.',
-      detail: 'Choose File > Print to select printer, paper, scale, and page options.',
-      buttons: ['OK'],
-      noLink: true,
-    }
-    if (win && !win.isDestroyed()) await dialog.showMessageBox(win, options)
-    else await dialog.showMessageBox(options)
-  })
-
-  ipcMain.handle(Invoke.appPrint, (event) => {
-    const win = senderWindow(event)
-    if (!win || win.isDestroyed()) return
-    win.webContents.print({
-      silent: false,
-      printBackground: settingsService.get('printBackground'),
-    })
   })
 
   ipcMain.handle(Invoke.clipboardReadText, () => clipboard.readText())
@@ -211,6 +213,14 @@ export function registerWindowHandlers(): void {
     return true
   })
 
+  /**
+   * Hand a link to the OS. Web links go to the default browser; a `file:` URL
+   * (the folder preview pane's "Open with Default App") is resolved to a real
+   * path and handed to `shell.openPath`, which launches the registered handler
+   * without ever building a shell command line. Anything else — `javascript:`,
+   * `ms-msdt:`, custom protocols — is dropped, and a path that does not exist
+   * is dropped too, so the renderer can never point this at a made-up target.
+   */
   ipcMain.handle(Invoke.shellOpenExternal, async (_event, payload) => {
     if (typeof payload !== 'string') return
     let url: URL
@@ -221,6 +231,17 @@ export function registerWindowHandlers(): void {
     }
     if (url.protocol === 'http:' || url.protocol === 'https:') {
       await shell.openExternal(url.href)
+      return
+    }
+    if (url.protocol === 'file:') {
+      let path: string
+      try {
+        path = fileURLToPath(url)
+      } catch {
+        return
+      }
+      if (!existsSync(path)) return
+      await shell.openPath(path)
     }
   })
 }

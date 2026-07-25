@@ -5,6 +5,7 @@ import { effectiveAccelerator } from '@renderer/commands/keymap'
 import {
   executeCommand,
   isCommandEnabled,
+  isCommandVisible,
   registeredCommandIds,
 } from '@renderer/commands/registry'
 import styles from './QuickActions.module.css'
@@ -26,7 +27,12 @@ export function QuickActions({ open, onClose }: QuickActionsProps) {
   const entries = useMemo(() => {
     const registered = new Set(registeredCommandIds())
     const needle = normalize(query)
-    return ALL_COMMAND_IDS.filter((id) => registered.has(id) && isCommandEnabled(id))
+    // isCommandVisible mirrors what the menu bar would draw: without it the
+    // autosave-dependent twins (Revert to Saved / Revert To ▸, Duplicate /
+    // Save As…) would both be offered here.
+    return ALL_COMMAND_IDS.filter(
+      (id) => registered.has(id) && isCommandVisible(id) && isCommandEnabled(id),
+    )
       .map((id) => ({
         id,
         title: COMMAND_TITLES[id] ?? id,

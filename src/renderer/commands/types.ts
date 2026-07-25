@@ -17,8 +17,14 @@ export type MenuNode =
   | MenuItemNode
   | MenuSubmenuNode
   | MenuSeparatorNode
+  | MenuHeadingNode
   | MenuDynamicNode
 
+/**
+ * A command entry. Whether it is drawn is decided at resolve time by the
+ * registered handler's `isVisible` (registry.ts), not by the spec: a hidden
+ * item is dropped from the menu along with the separators it leaves behind.
+ */
 export interface MenuItemNode {
   type: 'item'
   /** command id from commandIds.ts */
@@ -35,6 +41,16 @@ export interface MenuSubmenuNode {
 
 export interface MenuSeparatorNode {
   type: 'separator'
+}
+
+/**
+ * A non-interactive group label inside a submenu (Swift: `HeadingMenuItem`,
+ * e.g. the 'Font Type' label in Format ▸ Font and 'Orientation'/'Direction' in
+ * Format ▸ Writing Direction). Drawn small and gray; never selectable.
+ */
+export interface MenuHeadingNode {
+  type: 'heading'
+  title: string
 }
 
 export interface MenuDynamicNode {
@@ -57,7 +73,7 @@ export interface TopLevelMenu {
  * Modifier order: Ctrl, Alt, Shift. Key names: single upper-case char,
  * 'F1'..'F12', 'Escape', 'Enter', 'Backspace', 'Delete', 'Tab', 'Space',
  * 'ArrowUp/Down/Left/Right', 'Plus', 'Minus', 'Comma', 'Period', 'Slash',
- * 'Backslash', 'BracketLeft', 'BracketRight', 'Backquote'.
+ * 'Backslash', 'BracketLeft', 'BracketRight', 'Backquote', 'Quote'.
  */
 export type AcceleratorString = string
 

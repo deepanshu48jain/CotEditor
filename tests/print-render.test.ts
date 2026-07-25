@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { buildPrintHtml, type PrintHtmlOptions } from '../src/shared/text/printHtml'
+import {
+  PRINT_INFO_LABELS,
+  buildPrintHtml,
+  printInfoMenuEntries,
+  type PrintHtmlOptions,
+} from '../src/shared/text/printHtml'
 
 const BASE: PrintHtmlOptions = {
   text: 'const x = 1\nlet y = "two"',
@@ -39,6 +44,29 @@ describe('buildPrintHtml', () => {
     expect(html).toContain('<td class="ln">1</td>')
     expect(html).toContain('<td class="ln">2</td>')
     expect(buildPrintHtml(BASE)).not.toContain('class="ln"')
+  })
+
+  it('draws the line-number gutter in the theme text color, not a fixed gray', () => {
+    // Swift: PrintTextView draws the numbers with
+    // `self.theme?.text.color ?? .textColor` — the same color as the body.
+    const html = buildPrintHtml({
+      ...BASE,
+      printsLineNumbers: true,
+      colors: {
+        text: '#123456',
+        background: '#fefefe',
+        invisibles: '#cccccc',
+        syntax: {},
+      },
+    })
+    expect(html).toMatch(/td\.ln \{[^}]*color: #123456;/)
+    expect(html).not.toContain('color: #999')
+  })
+
+  it('draws the gutter in plain black in Black and White', () => {
+    const html = buildPrintHtml({ ...BASE, printsLineNumbers: true })
+    expect(html).toMatch(/td\.ln \{[^}]*color: #000;/)
+    expect(html).toContain('color: #000')
   })
 
   it('substitutes invisible glyphs when enabled', () => {
@@ -170,5 +198,45 @@ describe('buildPrintHtml', () => {
   it('omits the bands when headers and footers are off', () => {
     const html = buildPrintHtml(BASE)
     expect(html).not.toContain('Printed on')
+  })
+})
+
+describe('printInfoMenuEntries', () => {
+  it('puts None alone above a separator, then the rest in PrintInfoType order', () => {
+    // Swift builds the menu as
+    // `[Self.none.menuItem, .separator()] + Self.allCases[1...].map(\.menuItem)`
+    expect(printInfoMenuEntries()).toEqual([
+      { kind: 'item', value: 'none' },
+      { kind: 'separator' },
+      { kind: 'item', value: 'syntaxName' },
+      { kind: 'item', value: 'documentName' },
+      { kind: 'item', value: 'filePath' },
+      { kind: 'item', value: 'printDate' },
+      { kind: 'item', value: 'pageNumber' },
+      { kind: 'item', value: 'lastModifiedDate' },
+    ])
+  })
+
+  it('has exactly one separator, and it never sits at either end', () => {
+    const entries = printInfoMenuEntries()
+    const separators = entries.filter((entry) => entry.kind === 'separator')
+    expect(separators).toHaveLength(1)
+    expect(entries[0]?.kind).toBe('item')
+    expect(entries.at(-1)?.kind).toBe('item')
+  })
+
+  it('titles every item with its PrintAccessory.xcstrings label', () => {
+    const titles = printInfoMenuEntries()
+      .filter((entry) => entry.kind === 'item')
+      .map((entry) => PRINT_INFO_LABELS[entry.value])
+    expect(titles).toEqual([
+      'None',
+      'Syntax Name',
+      'Document Name',
+      'File Path',
+      'Print Date',
+      'Page Number',
+      'Last Modified Date',
+    ])
   })
 })

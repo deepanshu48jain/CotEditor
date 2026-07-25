@@ -1,7 +1,16 @@
 ; CotEditor for Windows - NSIS additions.
+; - a DPI-aware wizard, so the text stays sharp on scaled displays
 ; - "Open with CotEditor" in the Explorer context menu (all file types, HKCU)
 ; - the cot CLI directory on the user PATH
-; Both are removed again on uninstall.
+; The last two are removed again on uninstall.
+
+; electron-builder never writes a <dpiAware> element into the installer
+; manifest, so Windows treats the wizard as DPI-unaware and bitmap-stretches
+; (i.e. blurs) every page on a scaled display. These directives put the element
+; back. This script is compiled for the uninstaller too (with BUILD_UNINSTALLER
+; defined), so setup, the options page, and uninstall all get it.
+ManifestDPIAware true
+ManifestDPIAwareness "PerMonitorV2,system"
 
 !include "WordFunc.nsh"
 !insertmacro WordReplace

@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, MouseEvent, ReactElement } from 'react'
 import { Invoke } from '@shared/ipc/channels'
-import type { FolderFileOpRequest, FolderOpResult } from '@shared/ipc/channels'
+import type {
+  FolderEntry,
+  FolderEntryContentKind,
+  FolderEntryInfo,
+  FolderFileOpRequest,
+  FolderOpResult,
+} from '@shared/ipc/channels'
 import { cotInvoke } from '@renderer/app/useWindowState'
 import { useMenuHost } from '@renderer/ui/Menu/MenuHost'
 import type { ResolvedMenuEntry } from '@renderer/ui/Menu/model'
@@ -12,29 +18,97 @@ import {
 } from '@renderer/app/stores/fileBrowserStore'
 import { useDocStore } from '@renderer/app/stores/docStore'
 import { closeDocument, openPath } from '@renderer/app/documentCommands'
+import { detachToNewWindow } from '@renderer/app/fileBrowserCommands'
+import { formatByteCount } from '@shared/documents/byteCount'
+import { MiddleTruncatedLabel } from '@renderer/ui/MiddleTruncatedLabel'
+import {
+  displayName,
+  formatModifiedDate,
+  openTargetPath,
+  pathKey,
+  previewKindLabel,
+  previewMediaKind,
+  routeForEntry,
+  toFileUrl,
+} from './previewModel'
 import { FolderFind } from './FolderFind'
 import styles from './FileBrowser.module.css'
 
 /**
  * The left-hand file-browser sidebar (Swift: FileBrowserViewController).
  * Lazy tree over the opened folder: rows come pre-flattened from the store,
- * directories expand in place, files open as tabs, images preview instead.
- * Context menu mirrors upstream: New File/Folder, Rename, Duplicate,
- * Move to Recycle Bin (Trash), Reveal in Explorer (Finder), Copy Path.
+ * directories expand in place, and files are classified by the main process
+ * before they open — plain text goes to the editor, anything else lands in the
+ * preview pane (Swift: PreviewDocument), which is not a document and therefore
+ * never reaches Open Recent.
+ * Context menu mirrors upstream: New File/Folder, Open in New Window, Rename,
+ * Duplicate, Move to Recycle Bin (Trash), Reveal in Explorer (Finder), Copy Path.
  */
 
-const IMAGE_EXTENSIONS = new Set([
-  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.svg', '.ico', '.avif',
-])
-
-function isImagePath(path: string): boolean {
-  const dot = path.lastIndexOf('.')
-  return dot >= 0 && IMAGE_EXTENSIONS.has(path.slice(dot).toLowerCase())
+/** Show a folder child, routing it through the main-process classification. */
+async function openFolderChild(entry: FolderEntry): Promise<void> {
+  const root = useFileBrowserStore.getState().root
+  const kind = (await cotInvoke(Invoke.folderClassifyEntry, {
+    path: openTargetPath(entry),
+  })) as FolderEntryContentKind
+  const route = routeForEntry(entry, kind)
+  if (route.kind === 'preview') {
+    // deliberately no document record: a preview can never reach Open Recent
+    useFileBrowserStore.getState().setPreview(route.path)
+    return
+  }
+  if (route.kind === 'text') {
+    useFileBrowserStore.getState().setPreview(null)
+    await openPath(route.path, root)
+  }
 }
 
-/** case-insensitive Windows path key for matching tree rows to open documents */
-function pathKey(path: string): string {
-  return path.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
+/**
+ * Upstream's `openDocumentAsPlainText(_:)`, i.e. `openDocument(at:asPlainText: true)`,
+ * which skips the Document/PreviewDocument decision entirely. Here that is the
+ * editor route taken without the classification round trip; the main process
+ * still offers its "doesn’t appear to be text data" prompt,
+ * which is where the forced open is confirmed.
+ */
+async function openAsPlainText(path: string): Promise<void> {
+  const root = useFileBrowserStore.getState().root
+  useFileBrowserStore.getState().setPreview(null)
+  await openPath(path, root)
+}
+
+/**
+ * Hand the file to whatever application owns it (upstream: the preview's
+ * "Open with External Editor"). `shell:open-external` resolves the `file://`
+ * URL back to a path and hands it to `shell.openPath`.
+ */
+function openWithDefaultApp(path: string): void {
+  void cotInvoke(Invoke.shellOpenExternal, toFileUrl(path))
+}
+
+/**
+ * Upstream `addFile`/`addFolder`: create the item, then put its row straight
+ * into edit mode so the placeholder name can be typed over.
+ */
+function createInDir(op: 'createFile' | 'createFolder', dir: string): void {
+  const state = useFileBrowserStore.getState()
+  // upstream's addFile/addFolder call `clearFilter()` first, so the new row is
+  // never hidden behind a query that does not match its placeholder name
+  if (state.filter !== '') state.setFilter('')
+  void runFileOp({ op, dir }).then((created) => {
+    if (created) void state.loadDir(dir).then(() => state.startRename(created))
+  })
+}
+
+/**
+ * Where a new item lands (upstream `targetFolderNode(for:)`): the target row
+ * itself when it is a directory, otherwise its parent — and the browsing root
+ * when nothing is selected.
+ */
+function containingDir(row: FileBrowserRow | null): string {
+  const state = useFileBrowserStore.getState()
+  if (row === null) return state.root!
+  if (row.entry.kind === 'directory' && row.dirPath) return row.dirPath
+  return row.entry.path.slice(0, row.entry.path.length - row.entry.name.length - 1)
 }
 
 async function runFileOp(request: FolderFileOpRequest): Promise<string | null> {
@@ -78,17 +152,11 @@ export function FileBrowser() {
   )
 
   const openEntry = useCallback((row: FileBrowserRow) => {
-    const target = row.entry.isAlias && row.entry.aliasTarget ? row.entry.aliasTarget : row.entry.path
     if (row.entry.kind === 'directory') {
       if (row.dirPath) useFileBrowserStore.getState().toggleExpand(row.dirPath)
       return
     }
-    if (isImagePath(target)) {
-      useFileBrowserStore.getState().setPreview(target)
-      return
-    }
-    useFileBrowserStore.getState().setPreview(null)
-    void openPath(target, useFileBrowserStore.getState().root)
+    void openFolderChild(row.entry)
   }, [])
 
   const contextEntries = useCallback(
@@ -96,12 +164,7 @@ export function FileBrowser() {
       const state = useFileBrowserStore.getState()
       const path = row?.entry.path ?? null
       // ops on a directory target its own contents; on a file, its parent
-      const containingDir =
-        row === null
-          ? state.root!
-          : row.entry.kind === 'directory' && row.dirPath
-            ? row.dirPath
-            : row.entry.path.slice(0, row.entry.path.length - row.entry.name.length - 1)
+      const dir = containingDir(row)
 
       const item = (
         id: string,
@@ -111,16 +174,23 @@ export function FileBrowser() {
       ): ResolvedMenuEntry => ({ kind: 'item', id, title, enabled, onSelect })
 
       return [
-        item('fb:newFile', 'New File', () => {
-          void runFileOp({ op: 'createFile', dir: containingDir }).then((created) => {
-            if (created) void state.loadDir(containingDir).then(() => state.startRename(created))
-          })
-        }),
-        item('fb:newFolder', 'New Folder', () => {
-          void runFileOp({ op: 'createFolder', dir: containingDir }).then((created) => {
-            if (created) void state.loadDir(containingDir).then(() => state.startRename(created))
-          })
-        }),
+        item('fb:newFile', 'New File', () => createInDir('createFile', dir)),
+        item('fb:newFolder', 'New Folder', () => createInDir('createFolder', dir)),
+        { kind: 'separator' },
+        // upstream `openInWindow(at:)`: the child LEAVES this folder document and
+        // gets a window of its own, carrying any unsaved buffer with it
+        item(
+          'fb:openInWindow',
+          'Open in New Window',
+          () => void detachToNewWindow(openTargetPath(row!.entry)),
+          row !== null && row.entry.kind === 'file',
+        ),
+        item(
+          'fb:openAsPlainText',
+          'Open as Plain Text',
+          () => void openAsPlainText(openTargetPath(row!.entry)),
+          row !== null && row.entry.kind === 'file',
+        ),
         { kind: 'separator' },
         item('fb:rename', 'Rename…', () => state.startRename(path), path !== null),
         item(
@@ -162,6 +232,43 @@ export function FileBrowser() {
       ]
     },
     [],
+  )
+
+  /**
+   * The sidebar's add affordance (upstream: the footer's circular "+" menu
+   * button, whose menu is exactly New File / New Folder). It is the only
+   * always-visible entry point for creating items now that the port's
+   * non-upstream sidebar header is gone; the row context menu still offers the
+   * same two commands.
+   */
+  const onAddMenu = useCallback(
+    (event: MouseEvent<HTMLElement>) => {
+      const rect = event.currentTarget.getBoundingClientRect()
+      const state = useFileBrowserStore.getState()
+      const target = rows.find((r) => r.entry.path === state.selectedPath) ?? null
+      const dir = containingDir(target)
+      openMenu({
+        entries: [
+          {
+            kind: 'item',
+            id: 'fb:add:newFile',
+            title: 'New File',
+            enabled: true,
+            onSelect: () => createInDir('createFile', dir),
+          },
+          {
+            kind: 'item',
+            id: 'fb:add:newFolder',
+            title: 'New Folder',
+            enabled: true,
+            onSelect: () => createInDir('createFolder', dir),
+          },
+        ],
+        anchorRect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
+        placement: 'below', // the host flips it above when the bottom is short
+      })
+    },
+    [openMenu, rows],
   )
 
   const onRowContextMenu = useCallback(
@@ -261,45 +368,8 @@ export function FileBrowser() {
       role="complementary"
       aria-label="File Browser"
     >
-      <div className={styles.header}>
-        <span className={styles.icon + ' ' + styles.iconFolder}>
-          <FolderIcon />
-        </span>
-        <span className={styles.headerTitle} title={store.root}>
-          {store.rootName}
-        </span>
-        <button
-          type="button"
-          className={
-            store.mode === 'find'
-              ? `${styles.headerButton} ${styles.headerButtonActive}`
-              : styles.headerButton
-          }
-          title="Find in Folder"
-          aria-label="Find in Folder"
-          onClick={() =>
-            useFileBrowserStore.getState().setMode(store.mode === 'find' ? 'files' : 'find')
-          }
-        >
-          ⌕
-        </button>
-        <button
-          type="button"
-          className={styles.headerButton}
-          title="New File"
-          aria-label="New File"
-          onClick={() => {
-            void runFileOp({ op: 'createFile', dir: store.root! }).then((created) => {
-              if (created) {
-                const s = useFileBrowserStore.getState()
-                void s.loadDir(s.root!).then(() => s.startRename(created))
-              }
-            })
-          }}
-        >
-          <NewFileIcon />
-        </button>
-      </div>
+      {/* Upstream's file browser has no header of its own: the folder name is
+          the window title, and the sidebar opens straight onto the tree. */}
       {store.mode === 'find' ? (
         <FolderFind />
       ) : (
@@ -317,8 +387,9 @@ export function FileBrowser() {
             {rootError ? (
               <p className={styles.emptyMessage}>{rootError}</p>
             ) : rootChildren && rows.length === 0 ? (
+              // upstream's centered messageField, shown only while filtering
               <p className={styles.emptyMessage}>
-                {store.filter ? 'No matches' : 'Empty folder'}
+                {store.filter ? 'No Filter Results' : 'Empty folder'}
               </p>
             ) : (
               rows.map((row) => {
@@ -338,19 +409,77 @@ export function FileBrowser() {
               })
             )}
           </div>
-          <div className={styles.filterWrap}>
-            <input
-              type="search"
-              className={styles.filterField}
-              placeholder="Filter"
-              aria-label="Filter files"
-              value={store.filter}
-              onChange={(e) => useFileBrowserStore.getState().setFilter(e.target.value)}
-            />
+          {/* upstream's footer stack: `NSStackView(views: [addButton, filterField])`
+              — the circular "+" menu button leading, the filter field trailing */}
+          <div className={styles.footer}>
+            <button
+              type="button"
+              className={styles.addButton}
+              title="Add"
+              aria-label="Add"
+              aria-haspopup="menu"
+              onClick={onAddMenu}
+            >
+              <PlusIcon />
+            </button>
+            <FilterField />
           </div>
         </>
       )}
       <div className={styles.resizeHandle} onMouseDown={onResizeStart} />
+    </div>
+  )
+}
+
+/**
+ * The footer's filter field (Swift: `FilterSearchField`, defined in
+ * Views/SwiftUI/FilterField.swift and installed by FileBrowserViewController
+ * next to the "+" button). Upstream's is always visible, placeholder "Filter",
+ * `sendsSearchStringImmediately`, with the search-field button drawn as a
+ * filter glyph that highlights while a query is active and the standard clear
+ * button emptying the query (`clearFilter()`, which upstream also calls
+ * whenever an item is added or renamed).
+ *
+ * Upstream debounces by 0.5 s because its filter walks the folder off-disk;
+ * this port filters the already-loaded rows in `visibleRows`, so the query
+ * applies on each keystroke.
+ */
+function FilterField() {
+  const filter = useFileBrowserStore((s) => s.filter)
+  const active = filter !== ''
+
+  return (
+    <div className={active ? `${styles.filterField} ${styles.filterFieldActive}` : styles.filterField}>
+      <span className={styles.filterIcon} aria-hidden="true">
+        <FilterIcon />
+      </span>
+      <input
+        type="text"
+        className={styles.filterInput}
+        placeholder="Filter"
+        aria-label="File browser filter"
+        value={filter}
+        onChange={(e) => useFileBrowserStore.getState().setFilter(e.target.value)}
+        onKeyDown={(e) => {
+          e.stopPropagation()
+          // Escape in a search field empties it (AppKit's cancel behavior)
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            useFileBrowserStore.getState().setFilter('')
+          }
+        }}
+      />
+      {active ? (
+        <button
+          type="button"
+          className={styles.filterClear}
+          title="Clear"
+          aria-label="Clear"
+          onClick={() => useFileBrowserStore.getState().setFilter('')}
+        >
+          <ClearIcon />
+        </button>
+      ) : null}
     </div>
   )
 }
@@ -377,6 +506,8 @@ function TreeRow({ row, selected, renaming, active, dirty, onOpen, onContextMenu
       className={classes.join(' ')}
       style={{ paddingLeft: 4 + depth * 14 }}
       role="treeitem"
+      // the visible label is middle-truncated, so the row carries the full name
+      aria-label={entry.name}
       aria-selected={selected}
       aria-expanded={dirPath ? expanded : undefined}
       onClick={(e) => {
@@ -399,23 +530,32 @@ function TreeRow({ row, selected, renaming, active, dirty, onOpen, onContextMenu
       >
         {entry.kind === 'directory' ? <ChevronIcon /> : null}
       </span>
-      <span
-        className={entry.kind === 'directory' ? `${styles.icon} ${styles.iconFolder}` : styles.icon}
-      >
-        {entry.kind === 'directory' ? <FolderIcon /> : <FileIcon />}
+      <span className={styles.icon}>
+        <RowIcon entry={entry} />
+        {/* upstream marks an alias with `aliasArrowView` — an `arrow.alias.fill`
+            image view centered on the row icon, not a trailing text badge */}
+        {entry.isAlias ? (
+          <span className={styles.aliasArrow} role="img" aria-label="Alias">
+            <AliasArrowIcon />
+          </span>
+        ) : null}
       </span>
       {renaming ? (
         <RenameField entry={entry} />
       ) : (
-        <span className={styles.name} title={entry.path}>
-          {entry.name}
-        </span>
+        // upstream sets .byTruncatingMiddle on the filename field, so a long
+        // name keeps both its head and its extension. The tooltip carries what
+        // the row cannot show: the full path, and an alias's target.
+        <MiddleTruncatedLabel
+          className={styles.name}
+          text={entry.name}
+          title={
+            entry.isAlias && entry.aliasTarget
+              ? `${entry.path} → ${entry.aliasTarget}`
+              : entry.path
+          }
+        />
       )}
-      {entry.isAlias ? (
-        <span className={styles.aliasBadge} title={entry.aliasTarget ?? undefined}>
-          ↗
-        </span>
-      ) : null}
       {dirty ? <span className={styles.dirtyDot} title="Unsaved changes" aria-label="Unsaved changes" /> : null}
     </div>
   )
@@ -459,16 +599,27 @@ function RenameField({ entry }: { entry: { name: string; path: string } }) {
   )
 }
 
-/** Image preview pane shown in the editor area for picture selections. */
+/**
+ * Quick-Look-style preview shown in the editor area for a folder child that is
+ * not plain text (Swift: PreviewDocument). It is read-only and, crucially, is
+ * NOT a document — no document record exists for it, so it never lands in Open
+ * Recent, matching upstream's DataDocument-based preview.
+ *
+ * Images arrive as a data URL from the main process; audio, video and PDF are
+ * loaded straight from their `file://` URL and fall back to the metadata card
+ * when the platform refuses to render them.
+ */
 export function FilePreview({ path }: { path: string }) {
+  const media = previewMediaKind(path)
+  const name = displayName(path)
   const [dataUrl, setDataUrl] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
-  const name = path.split(/[\\/]/).pop() ?? path
 
   useEffect(() => {
-    let canceled = false
     setDataUrl(null)
     setFailed(false)
+    if (previewMediaKind(path) !== 'image') return
+    let canceled = false
     void cotInvoke(Invoke.folderReadImage, { path }).then((url) => {
       if (canceled) return
       if (typeof url === 'string') setDataUrl(url)
@@ -479,17 +630,92 @@ export function FilePreview({ path }: { path: string }) {
     }
   }, [path])
 
+  const fileUrl = toFileUrl(path)
+
+  let body: ReactElement
+  if (failed) {
+    body = <PreviewInfoCard path={path} />
+  } else if (media === 'image') {
+    body = dataUrl ? (
+      <img className={styles.previewImage} src={dataUrl} alt={name} />
+    ) : (
+      <p className={styles.previewNote}>Loading…</p>
+    )
+  } else if (media === 'audio') {
+    body = (
+      <audio className={styles.previewMedia} src={fileUrl} controls onError={() => setFailed(true)}>
+        <track kind="captions" />
+      </audio>
+    )
+  } else if (media === 'video') {
+    body = (
+      <video className={styles.previewVideo} src={fileUrl} controls onError={() => setFailed(true)}>
+        <track kind="captions" />
+      </video>
+    )
+  } else if (media === 'pdf') {
+    body = <iframe className={styles.previewFrame} src={fileUrl} title={name} />
+  } else {
+    body = <PreviewInfoCard path={path} />
+  }
+
   return (
-    <div className={styles.preview} role="img" aria-label={name}>
-      {dataUrl ? (
-        <img className={styles.previewImage} src={dataUrl} alt={name} />
-      ) : (
-        <p>{failed ? 'The image could not be loaded.' : 'Loading…'}</p>
-      )}
-      <span className={styles.previewName} title={path}>
-        {name}
-      </span>
+    <div className={styles.preview} role="document" aria-label={name}>
+      <div className={styles.previewBody}>{body}</div>
+      <MiddleTruncatedLabel className={styles.previewName} text={name} title={path} />
+      <div className={styles.previewActions}>
+        <button type="button" className={styles.previewButton} onClick={() => openWithDefaultApp(path)}>
+          Open with Default App
+        </button>
+        <button
+          type="button"
+          className={styles.previewButton}
+          onClick={() => void runFileOp({ op: 'reveal', path })}
+        >
+          Reveal in Explorer
+        </button>
+        <button
+          type="button"
+          className={styles.previewButton}
+          onClick={() => void openAsPlainText(path)}
+        >
+          Open as Plain Text
+        </button>
+      </div>
     </div>
+  )
+}
+
+/** what upstream shows when a preview has no renderable content: the file's facts */
+function PreviewInfoCard({ path }: { path: string }) {
+  const [info, setInfo] = useState<FolderEntryInfo | null>(null)
+
+  useEffect(() => {
+    setInfo(null)
+    let canceled = false
+    void cotInvoke(Invoke.folderEntryInfo, { path }).then((result) => {
+      if (!canceled) setInfo((result as FolderEntryInfo | null) ?? null)
+    })
+    return () => {
+      canceled = true
+    }
+  }, [path])
+
+  return (
+    <dl className={styles.previewInfo}>
+      <dt>Name</dt>
+      <dd>{displayName(path)}</dd>
+      <dt>Kind</dt>
+      <dd>{previewKindLabel(path)}</dd>
+      <dt>Size</dt>
+      <dd>{info ? formatByteCount(info.size) : '—'}</dd>
+      <dt>Modified</dt>
+      <dd>{formatModifiedDate(info?.modifiedAt ?? null)}</dd>
+      <dt>Where</dt>
+      <dd title={path}>{path.slice(0, path.length - displayName(path).length - 1) || path}</dd>
+      <dt>Preview</dt>
+      <dd>Not available. Use Open with Default App or Open as Plain Text.</dd>
+    </dl>
   )
 }
 
@@ -537,17 +763,176 @@ function FileIcon(): ReactElement {
   )
 }
 
-function NewFileIcon(): ReactElement {
+/**
+ * The row icon, following upstream's `File.Kind.symbolName` switch: `folder`,
+ * `photo`, `film`, `music.note` and `document` for everything else. The kind
+ * comes from the same extension table the preview pane routes with.
+ */
+function RowIcon({ entry }: { entry: FolderEntry }): ReactElement {
+  if (entry.kind === 'directory') return <FolderIcon />
+  switch (previewMediaKind(entry.path)) {
+    case 'image':
+      return <ImageIcon />
+    case 'video':
+      return <MovieIcon />
+    case 'audio':
+      return <AudioIcon />
+    default:
+      return <FileIcon />
+  }
+}
+
+/** upstream's `photo`: a framed picture with a horizon and a sun */
+function ImageIcon(): ReactElement {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+      <rect
+        x="1.5"
+        y="3"
+        width="13"
+        height="10"
+        rx="1.5"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        fill="none"
+      />
+      <circle cx="5.4" cy="6.4" r="1.05" fill="currentColor" />
       <path
-        d="M4 1.5h5L12.5 5v9.5H4z"
+        d="M2.2 12l3.3-3.4 2.1 2.1 2.6-2.9 3.5 4.2"
         stroke="currentColor"
         strokeWidth="1.1"
         strokeLinejoin="round"
         fill="none"
       />
-      <path d="M6 9.5h4.5M8.25 7.25v4.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" fill="none" />
+    </svg>
+  )
+}
+
+/** upstream's `film` */
+function MovieIcon(): ReactElement {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+      <rect
+        x="1.5"
+        y="3"
+        width="13"
+        height="10"
+        rx="1.5"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        fill="none"
+      />
+      <path
+        d="M4.6 3v10M11.4 3v10M1.5 8h13"
+        stroke="currentColor"
+        strokeWidth="1"
+        fill="none"
+      />
+    </svg>
+  )
+}
+
+/** upstream's `music.note` */
+function AudioIcon(): ReactElement {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M6.5 11.5V3.6l6-1.3v7.6"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        strokeLinejoin="round"
+        fill="none"
+      />
+      <circle cx="4.9" cy="11.7" r="1.7" stroke="currentColor" strokeWidth="1.1" fill="none" />
+      <circle cx="10.9" cy="10.3" r="1.7" stroke="currentColor" strokeWidth="1.1" fill="none" />
+    </svg>
+  )
+}
+
+/**
+ * The alias badge (upstream: `arrow.alias.fill`, drawn with the palette
+ * [labelColor, controlBackgroundColor]). The two-color palette is what makes
+ * the arrow readable on top of the icon, so the glyph is stroked twice: once
+ * thickly in the background color as a halo, once in the label color.
+ */
+function AliasArrowIcon(): ReactElement {
+  const paths = (
+    <>
+      <path d="M2.3 8.6c0-3.2 2-5 5-5.3" />
+      <path d="M5.6 1.1 8.4 3.3 5.7 5.5" />
+    </>
+  )
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+      <g
+        stroke="var(--sidebar-alias-halo)"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      >
+        {paths}
+      </g>
+      <g
+        stroke="var(--sidebar-alias-arrow)"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      >
+        {paths}
+      </g>
+    </svg>
+  )
+}
+
+/**
+ * The filter field's leading glyph: upstream swaps the search field's magnifier
+ * for `line.3.horizontal.decrease.circle`, filled and accent-tinted while a
+ * query is active (the fill is done in CSS by tinting this glyph).
+ */
+function FilterIcon(): ReactElement {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+      <circle cx="6" cy="6" r="5" stroke="currentColor" strokeWidth="1.1" fill="none" />
+      <path
+        d="M3.4 4.2h5.2M4.2 6h3.6M5 7.8h2"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        strokeLinecap="round"
+        fill="none"
+      />
+    </svg>
+  )
+}
+
+/** the search field's clear button (AppKit's cancel button) */
+function ClearIcon(): ReactElement {
+  return (
+    <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
+      <circle cx="6" cy="6" r="5" fill="currentColor" />
+      <path
+        d="M4.2 4.2 7.8 7.8M7.8 4.2 4.2 7.8"
+        stroke="var(--chrome-bg, #ececec)"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        fill="none"
+      />
+    </svg>
+  )
+}
+
+/** the footer add button's glyph (upstream: the `plus` symbol) */
+function PlusIcon(): ReactElement {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+      <path
+        d="M6 1.6v8.8M1.6 6h8.8"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        fill="none"
+      />
     </svg>
   )
 }

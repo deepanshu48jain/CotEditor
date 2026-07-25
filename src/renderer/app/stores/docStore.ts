@@ -32,6 +32,8 @@ interface DocState {
   setActive: (docId: string) => void
   markMetaDirty: (docId: string, dirty: boolean) => void
   removeDocument: (docId: string) => void
+  /** reorder the tab strip (drag to reorder in the tab bar) */
+  moveDocument: (from: number, to: number) => void
 }
 
 export const useDocStore = create<DocState>((set, get) => ({
@@ -94,6 +96,21 @@ export const useDocStore = create<DocState>((set, get) => ({
         activeDocId = docIds[Math.min(index, docIds.length - 1)] ?? null
       }
       return { docIds, metas, metaDirty, contentDirty, activeDocId }
+    })
+  },
+
+  moveDocument: (from, to) => {
+    set((s) => {
+      const last = s.docIds.length - 1
+      if (last < 1) return s
+      const source = Math.trunc(from)
+      // clamp rather than reject: a drag past the ends lands on the end tab
+      const target = Math.min(last, Math.max(0, Math.trunc(to)))
+      if (source < 0 || source > last || source === target) return s
+      const docIds = [...s.docIds]
+      const [moved] = docIds.splice(source, 1)
+      docIds.splice(target, 0, moved!)
+      return { docIds }
     })
   },
 }))

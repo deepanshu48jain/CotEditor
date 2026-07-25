@@ -23,9 +23,14 @@ import type {
   FolderOpResult,
   FolderReadResult,
 } from '@shared/ipc/channels'
+import { settingsService } from '../userdata/SettingsService'
+import { syntaxManager } from '../userdata/SyntaxManager'
 
 /** guard against pathological directories; the sidebar shows the first N entries */
 export const MAX_DIR_ENTRIES = 10_000
+
+/** longest name NTFS accepts for a single path component */
+export const MAX_NAME_LENGTH = 255
 
 /** events for the same directory within this window collapse into one refresh push */
 const CHANGE_DEBOUNCE_MS = 150
@@ -128,6 +133,22 @@ async function availableName(dir: string, base: string, ext: string): Promise<st
   }
 }
 
+/**
+ * Extension for a newly created file: the first one of the default syntax
+ * (Swift: `DirectoryDocument.addFile` naming the new file after
+ * `UserDefaults.standard[.syntax]`), falling back to `txt` when that syntax is
+ * unknown or claims no extensions.
+ */
+function defaultFileExtension(): string {
+  try {
+    const first = syntaxManager.get(settingsService.get('syntax'))?.extensions[0]?.trim()
+    if (first) return first.replace(/^\./, '')
+  } catch {
+    // an unreadable syntax library must not stop the user creating a file
+  }
+  return 'txt'
+}
+
 /** "name.ext" -> "name copy.ext", "name copy 2.ext", … (upstream duplicate naming) */
 async function duplicateName(dir: string, name: string, isDirectory: boolean): Promise<string> {
   const ext = isDirectory ? '' : extname(name)
@@ -143,7 +164,7 @@ export async function performFileOp(request: FolderFileOpRequest): Promise<Folde
   try {
     switch (request.op) {
       case 'createFile': {
-        const name = await availableName(request.dir, 'Untitled', '.txt')
+        const name = await availableName(request.dir, 'Untitled', `.${defaultFileExtension()}`)
         const path = join(request.dir, name)
         await writeFile(path, '', { flag: 'wx' })
         return { ok: true, path }
@@ -155,9 +176,13 @@ export async function performFileOp(request: FolderFileOpRequest): Promise<Folde
         return { ok: true, path }
       }
       case 'rename': {
+        // upstream's InvalidNameError cases: empty, separator/colon, and too long
         const newName = request.newName.trim()
-        if (!newName || /[\\/:*?"<>|]/.test(newName)) {
+        if (!newName || /[\\/:*?"<>|]/.test(newName) || /[\r\n]/.test(newName)) {
           return { ok: false, error: 'Invalid name.' }
+        }
+        if (newName.length > MAX_NAME_LENGTH) {
+          return { ok: false, error: `The name must be ${MAX_NAME_LENGTH} characters or fewer.` }
         }
         const target = join(dirname(request.path), newName)
         if (normalizePath(target) !== normalizePath(request.path) && existsSync(target)) {

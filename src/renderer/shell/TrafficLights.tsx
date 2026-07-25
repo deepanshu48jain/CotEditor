@@ -42,29 +42,43 @@ const glyphZoom = (
   </svg>
 )
 
-export function TrafficLights() {
+export interface TrafficLightsProps {
+  /** override the close action — panels hide themselves rather than close */
+  onClose?: () => void
+  /**
+   * Lights to draw greyed out and inert. macOS utility panels (the find panel
+   * among them) can only be closed, so they disable minimize and zoom.
+   */
+  disabled?: { minimize?: boolean; zoom?: boolean }
+}
+
+export function TrafficLights({ onClose, disabled }: TrafficLightsProps = {}) {
+  const minimizeOff = disabled?.minimize === true
+  const zoomOff = disabled?.zoom === true
   return (
     <div className={styles.group}>
       <button
         type="button"
         className={cx(styles.light, styles.close)}
         aria-label="Close"
-        onClick={() => void cotInvoke(Invoke.winClose)}
+        onClick={onClose ?? (() => void cotInvoke(Invoke.winClose))}
       >
         {glyphClose}
       </button>
       <button
         type="button"
-        className={cx(styles.light, styles.minimize)}
+        className={cx(styles.light, styles.minimize, minimizeOff ? styles.disabled : undefined)}
         aria-label="Minimize"
+        disabled={minimizeOff}
         onClick={() => void cotInvoke(Invoke.winMinimize)}
       >
         {glyphMinimize}
       </button>
       <button
         type="button"
-        className={cx(styles.light, styles.zoom)}
+        className={cx(styles.light, styles.zoom, zoomOff ? styles.disabled : undefined)}
         aria-label="Zoom"
+        disabled={zoomOff}
         onClick={() => void cotInvoke(Invoke.winToggleMaximize)}
       >
         {glyphZoom}

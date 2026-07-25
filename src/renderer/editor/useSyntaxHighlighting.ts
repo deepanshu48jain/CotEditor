@@ -30,6 +30,13 @@ export interface UseSyntaxHighlighting {
   highlightExtension: Extension
   /** the current document outline (jump bar) */
   outline: OutlineItem[]
+  /**
+   * `true` once outline extraction has been running longer than a moment, so
+   * the navigation bar can say so rather than look empty (Swift: NavigationBar's
+   * `isLongExtraction`). Already debounced: it never flickers on for the normal
+   * sub-second re-parse after a keystroke.
+   */
+  isExtractingOutline: boolean
   /** the active syntax, read live (for smart-indent / auto-pairs / completion) */
   getSyntax: () => Syntax | null
   /** resolved syntax value for extensions that must reconfigure when it changes */
@@ -37,6 +44,9 @@ export interface UseSyntaxHighlighting {
   /** force an immediate re-parse (e.g. after a manual syntax change) */
   reparse: () => void
 }
+
+/** how long extraction must run before the navigation bar announces it */
+const LONG_EXTRACTION_MS = 1000
 
 export function useSyntaxHighlighting(
   session: DocumentSession | null,
@@ -47,6 +57,35 @@ export function useSyntaxHighlighting(
   /** current syntax, read lazily by the controller at parse time */
   const syntaxRef = useRef<Syntax | null>(null)
 
+  // Outline extraction is worker-backed and debounced, so it is genuinely
+  // pending for a while on large documents. Keep the pending flag in a timer
+  // rather than in state: only crossing the one-second mark re-renders, so
+  // typing (which invalidates the outline on every keystroke) costs nothing.
+  const [isExtractingOutline, setExtractingOutline] = useState(false)
+  const longExtractionTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const onOutlineExtracting = useCallback((extracting: boolean): void => {
+    if (extracting) {
+      if (longExtractionTimer.current !== null) return // already timing this run
+      longExtractionTimer.current = setTimeout(() => {
+        longExtractionTimer.current = null
+        setExtractingOutline(true)
+      }, LONG_EXTRACTION_MS)
+      return
+    }
+    if (longExtractionTimer.current !== null) {
+      clearTimeout(longExtractionTimer.current)
+      longExtractionTimer.current = null
+    }
+    setExtractingOutline(false)
+  }, [])
+  useEffect(
+    () => () => {
+      if (longExtractionTimer.current !== null) clearTimeout(longExtractionTimer.current)
+      longExtractionTimer.current = null
+    },
+    [],
+  )
+
   // ensure the theme CSS vars + `cm-cot-*` stylesheet exist (idempotent)
   useEffect(() => {
     useSyntaxThemeStore.getState().init()
@@ -54,8 +93,11 @@ export function useSyntaxHighlighting(
 
   const controller = useMemo(() => {
     if (!session) return null
-    return new SyntaxController(session, () => syntaxRef.current, { onOutline: setOutline })
-  }, [session])
+    return new SyntaxController(session, () => syntaxRef.current, {
+      onOutline: setOutline,
+      onOutlineExtracting,
+    })
+  }, [session, onOutlineExtracting])
 
   useEffect(() => {
     if (!controller) return
@@ -121,5 +163,5 @@ export function useSyntaxHighlighting(
   const reparse = useCallback(() => controller?.reparse(), [controller])
   const getSyntax = useCallback(() => syntaxRef.current, [])
 
-  return { highlightExtension, outline, getSyntax, syntax, reparse }
+  return { highlightExtension, outline, isExtractingOutline, getSyntax, syntax, reparse }
 }

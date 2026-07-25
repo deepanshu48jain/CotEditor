@@ -22,7 +22,13 @@ export const Cmd = {
     close: 'file.close',
     save: 'file.save',
     saveAs: 'file.saveAs',
+    duplicate: 'file.duplicate',
+    rename: 'file.rename',
+    moveTo: 'file.moveTo',
     revert: 'file.revert',
+    /** the Revert To ▸ child; same behavior as `revert`, own menu visibility */
+    revertToSaved: 'file.revertToSaved',
+    browseVersions: 'file.browseVersions',
     showInExplorer: 'file.showInExplorer',
     copyPath: 'file.copyPath',
     share: 'file.share',
@@ -55,6 +61,8 @@ export const Cmd = {
     straightenQuotes: 'edit.straightenQuotes',
     replaceDashes: 'edit.replaceDashes',
     replaceText: 'edit.replaceText',
+    startSpeaking: 'edit.startSpeaking',
+    stopSpeaking: 'edit.stopSpeaking',
   },
   format: {
     resetSyntaxAnalysis: 'format.resetSyntaxAnalysis',
@@ -153,7 +161,6 @@ export const Cmd = {
     useSelectionForFind: 'find.useSelectionForFind',
     useSelectionForReplace: 'find.useSelectionForReplace',
     jumpToSelection: 'find.jumpToSelection',
-    findInFolder: 'find.findInFolder',
     replace: 'find.replace',
     replaceAndFindNext: 'find.replaceAndFindNext',
     replaceAll: 'find.replaceAll',
@@ -168,7 +175,6 @@ export const Cmd = {
   },
   scripts: {
     openFolder: 'scripts.openFolder',
-    reload: 'scripts.reload',
   },
   window: {
     minimize: 'window.minimize',

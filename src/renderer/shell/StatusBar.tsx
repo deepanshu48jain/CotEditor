@@ -63,6 +63,25 @@ export function formatByteCount(bytes: number): string {
   return `${formatted} ${units[unitIndex]}`
 }
 
+/**
+ * The up/down chevron pair macOS draws on a pop-up button, matching the
+ * toolbar's syntax picker (Toolbar.tsx) at status-bar scale.
+ */
+function PickerChevrons() {
+  return (
+    <svg className={styles.pickerChevrons} width="7" height="10" viewBox="0 0 9 13" aria-hidden="true">
+      <path
+        d="M2 4.5L4.5 2L7 4.5M2 8.5L4.5 11L7 8.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+    </svg>
+  )
+}
+
 export function StatusBar({ counts = null, meta = null, onEncodingClick, onLineEndingClick }: StatusBarProps) {
   const settings = useSettingsStore((s) => s.settings)
 
@@ -81,7 +100,7 @@ export function StatusBar({ counts = null, meta = null, onEncodingClick, onLineE
         {items.map(([label, value]) => (
           <span key={label} className={styles.count}>
             <span className={styles.countLabel}>{label}: </span>
-            {value}
+            <span className={styles.countValue}>{value}</span>
           </span>
         ))}
       </div>
@@ -96,7 +115,10 @@ export function StatusBar({ counts = null, meta = null, onEncodingClick, onLineE
           onClick={(e) => onEncodingClick?.(e.currentTarget.getBoundingClientRect())}
           title="Text Encoding"
         >
-          {meta ? (ENCODING_DISPLAY_NAMES[meta.encoding] ?? meta.encoding.toUpperCase()) : '–'}
+          <span className={styles.pickerLabel}>
+            {meta ? (ENCODING_DISPLAY_NAMES[meta.encoding] ?? meta.encoding.toUpperCase()) : '–'}
+          </span>
+          <PickerChevrons />
         </button>
         <span className={styles.divider} />
         <button
@@ -106,7 +128,8 @@ export function StatusBar({ counts = null, meta = null, onEncodingClick, onLineE
           onClick={(e) => onLineEndingClick?.(e.currentTarget.getBoundingClientRect())}
           title="Line Endings"
         >
-          {meta ? LINE_ENDING_LABELS[meta.lineEnding] : '–'}
+          <span className={styles.pickerLabel}>{meta ? LINE_ENDING_LABELS[meta.lineEnding] : '–'}</span>
+          <PickerChevrons />
         </button>
       </div>
     </div>

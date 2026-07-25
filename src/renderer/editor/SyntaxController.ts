@@ -85,6 +85,13 @@ export interface SyntaxControllerOptions {
   onSpans?: (spans: MergedHighlight[]) => void
   /** receives the document outline items */
   onOutline?: (items: OutlineItem[]) => void
+  /**
+   * `true` when the outline goes stale and extraction is (re)scheduled, `false`
+   * once items are delivered. Mirrors upstream's `outlineItems: [OutlineItem]?`
+   * dropping to nil while the parser runs, which is what lets the navigation bar
+   * tell "no outline" apart from "not parsed yet".
+   */
+  onOutlineExtracting?: (extracting: boolean) => void
   /** viewport source, consulted only for documents larger than the cutoff */
   getViewport?: () => { from: number; to: number } | null
 }
@@ -180,8 +187,13 @@ export class SyntaxController {
         this.scheduleOutline(0)
         return
       }
-      this.options.onOutline?.(reply.outline)
+      this.deliverOutline(reply.outline)
     }
+  }
+
+  private deliverOutline(items: OutlineItem[]): void {
+    this.options.onOutlineExtracting?.(false)
+    this.options.onOutline?.(items)
   }
 
   /**
@@ -348,6 +360,8 @@ export class SyntaxController {
   }
 
   private scheduleOutline(delay = OUTLINE_DEBOUNCE_MS): void {
+    // the outline is stale from this moment, not from when the worker is posted
+    this.options.onOutlineExtracting?.(true)
     if (this.outlineTimer !== null) clearTimeout(this.outlineTimer)
     this.outlineTimer = setTimeout(() => {
       this.outlineTimer = null
@@ -477,7 +491,7 @@ export class SyntaxController {
     const syntax = this.resolveSyntax()
     if (syntax === null) {
       this.pendingOutlineSeq = null
-      this.options.onOutline?.([])
+      this.deliverOutline([])
       return
     }
     const text = this.session.getText()
@@ -559,6 +573,7 @@ export class SyntaxController {
     this.views.clear()
     this.pendingHighlightSeq = null
     this.pendingOutlineSeq = null
+    this.options.onOutlineExtracting?.(false)
     if (this.worker !== null) {
       this.worker.removeEventListener('message', this.onMessage)
       this.worker.terminate()

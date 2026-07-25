@@ -57,14 +57,14 @@ export function registerSnippetCommands(): () => void {
         id: Cmd.text.editSnippets,
         title: 'Edit Snippets…',
         enabled: true,
-        onSelect: () => void cotInvoke(Invoke.appOpenSettings),
+        onSelect: () => void cotInvoke(Invoke.appOpenSettings, { pane: 'snippets' }),
       },
     ]
   })
 
   const disposeCommands = registerCommands({
     [Cmd.text.editSnippets]: {
-      run: () => void cotInvoke(Invoke.appOpenSettings),
+      run: () => void cotInvoke(Invoke.appOpenSettings, { pane: 'snippets' }),
     },
   })
 

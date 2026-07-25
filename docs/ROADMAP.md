@@ -3,7 +3,12 @@
 > Historical record: all phases below are complete. For the active optional,
 > polish, and housekeeping backlog, see `docs/REMAINING.md`.
 
-Target: full feature/UI/UX parity with upstream CotEditor 7.0.6 (+ tracked 7.1 items), Windows-adapted per `docs/parity-audit.md`.
+Target: full feature/UI/UX parity with upstream CotEditor, Windows-adapted per `docs/parity-audit.md`.
+
+Tracking target (as of 2026-07-25): upstream's **`main`** branch — the only branch
+the repository now has (`develop` is gone). `main` carries the unreleased 7.0.8
+maintenance work and the unreleased 7.1.0 feature work; the latest *shipped*
+release is **7.0.7** (2026-07-12).
 
 Workflow: phases execute in order, autonomously. After each phase: `npm run typecheck` + `npm test` green, relevant e2e extended, `docs/parity-audit.md` rows updated, one commit per phase (`Phase N: <summary>`), this file's status updated. This file is the durable state across context compaction — keep it current.
 
@@ -62,7 +67,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 **Goal:** No dead menu items — close the command long-tail.
 
 **Work items:**
-- Unicode input panel (type by code point); Insert/Edit Color Code (`src/shared/text/colorCode.ts`: hex/rgb/hsl/oklch + picker popover).
+- Unicode input panel (type by code point); Insert/Edit Color Code (`src/shared/text/colorCode.ts`: hex/rgb/hsl/hwb/keyword + picker popover).
 - Select Enclosing Symbols, Split Selection by Lines, Select Column Up/Down/Left/Right (`textCommands.ts` + `multiCursor.ts`).
 - Copy as Rich Text (highlighted HTML + theme colors via `navigator.clipboard.write`); Paste Exactly.
 - Allow/Prevent Editing (per-doc read-only flag + CM readOnly compartment + StatusBar padlock).
@@ -103,6 +108,8 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 **Completion note:** Implemented with a simpler architecture than planned: instead of a separate `print.html` renderer entry, the pure builder `src/shared/text/printHtml.ts` produces a complete static HTML document (line-number gutter; invisible-glyph substitution; per-term-type theme colors from whole-document highlight spans read out of the CM `highlightField`; B&W mode). Chromium CSS paged-media margin boxes repeat the custom headers/footers and resolve Page Number fields with `counter(page)`. `printCommands.ts` collects options from the Print settings (new `printsLineNumbers`/`printsInvisibles` keys + pane checkboxes), resolves the print theme (named / active / Black-and-White), and `printHandlers.ts` loads the HTML into a hidden BrowserWindow → system print dialog. 8 unit tests; 528 unit / smoke e2e green.
 
+*Superseded by the 1.21.0 parity pass:* the Print settings pane was removed. The same options are now collected by a dialog the Print command raises, matching upstream's print accessory view; the layout builder is unchanged.
+
 ---
 
 ## Phase 12 — Autosave, Session Restore, Window Persistence (M) — **done**
@@ -129,6 +136,8 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 **Tests:** `tests/script-model.test.ts`; `e2e/scripts.spec.ts` (script run + console + real CLI pipe round-trip).
 
 **Completion note:** Implemented. **Scripting host**: `src/shared/scripting/model.ts` parses filename conventions ("NN)" order prefix, ".@d" shortcut extensions with Cmd→Ctrl/Opt→Alt mapping) and the `%%%{CotEditorXInput/XOutput=…}%%%` directives incl. 7.0's CurrentLine/ReplaceCurrentLine; `ScriptService` scans `<userData>/Scripts/` (subfolders → submenus), picks the interpreter by extension (.ps1 → `powershell -ExecutionPolicy Bypass -File`, .py/.js/.rb/.pl/.php/.sh/.bat/.exe) or shebang, runs with stdin input, 60s timeout, 8 MB output cap. **Renderer**: new top-level Scripts menu (dynamic tree + Open Scripts Folder/Reload), input collection (selection/all text/current line) and output application (replace selection/all/current line, insert after, append, new document, clipboard, discard), script shortcuts via a capture listener. **Console**: `ScriptConsole.tsx` bottom strip (Window > Console) with per-run stdout/stderr entries, auto-opens on failure/unconsumed output — replaces the stub. **CLI**: `resources/cli/cot.js` + `cot.cmd` (args: files, `-w/--wait` until close, `-n`, `-s`, `-l/-c`, `--goto`, `-` stdin piping) over named pipe `\\.\pipe\coteditor-cli-<user>` served by `CliServer` (wait resolution hooked into docClose). **Single instance**: `requestSingleInstanceLock` + second-instance/cold-start argv file opens (skipped under e2e profiles). 9 unit + 3 e2e (542 unit / 40 e2e green).
+
+*Superseded by the 1.21.0 parity pass:* the menu is titled **Script** (singular, as upstream), and `Reload Scripts` was removed — the scripts folder is watched, so the menu refreshes itself. The `cot` CLI now routes through the unified open pipeline.
 
 ---
 
@@ -159,7 +168,7 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 **Tests:** vitest for association generator; packaged-build smoke; manual installer checklist. Code signing: free self-signed Authenticode pipeline added post-roadmap (see completion note addendum).
 
-**Completion note:** Implemented and validated with a real build. `electron-builder.config.cjs` (NSIS x64, per-user default with dir choice, `resources/` as extraResources, `dist/CotEditor-Setup-1.18.0.exe` builds clean): file associations are derived at build time from the 70 syntax packages' file maps (140+ extensions, executables excluded, `role: Editor` so we never steal defaults; pure logic mirrored + tested in `src/shared/syntax/fileAssociations.ts`). `build/installer.nsh` adds the Explorer "Open with CotEditor" HKCU context menu and appends the cot CLI dir to the user PATH idempotently (WordReplace), both undone on uninstall; `cot.cmd` runs `cot.js` under the packaged app via `ELECTRON_RUN_AS_NODE` with a system-node fallback for dev. Original app icon (`build/icon.png`, the owner's AI-generated pen artwork, converted to `.ico` by electron-builder — superseded the earlier programmatic icon; no upstream CC BY-NC-ND artwork). Jump list (recent category + New Document task) refreshes from `RecentFiles` in packaged builds. Second-instance/cold-start argv opens landed in Phase 13. `e2e/packaged.spec.ts` smoke-tests the packaged exe (launch, edit, 70 syntaxes + 13 themes resolve from `process.resourcesPath`) and self-skips when dist is absent. Code signing was out of scope at phase completion (superseded — see the addendum below). 4 unit + 1 packaged e2e (the suite has since grown to 715+ unit tests).
+**Completion note:** Implemented and validated with a real build. `electron-builder.config.cjs` (NSIS x64, per-user default with dir choice, `resources/` as extraResources, `dist/CotEditor-Setup-1.21.0.exe` builds clean): file associations are derived at build time from the 70 syntax packages' file maps (140+ extensions, executables excluded, `role: Editor` so we never steal defaults; pure logic mirrored + tested in `src/shared/syntax/fileAssociations.ts`). `build/installer.nsh` adds the Explorer "Open with CotEditor" HKCU context menu and appends the cot CLI dir to the user PATH idempotently (WordReplace), both undone on uninstall; `cot.cmd` runs `cot.js` under the packaged app via `ELECTRON_RUN_AS_NODE` with a system-node fallback for dev. Original app icon (`build/icon.png`, the owner's AI-generated pen artwork, converted to `.ico` by electron-builder — superseded the earlier programmatic icon; no upstream CC BY-NC-ND artwork). Jump list (recent category + New Document task) refreshes from `RecentFiles` in packaged builds. Second-instance/cold-start argv opens landed in Phase 13. `e2e/packaged.spec.ts` smoke-tests the packaged exe (launch, edit, 70 syntaxes + 13 themes resolve from `process.resourcesPath`) and self-skips when dist is absent. Code signing was out of scope at phase completion (superseded — see the addendum below). 4 unit + 1 packaged e2e (the suite has since grown to 715+ unit tests).
 
 **Addendum (2026-07): free Authenticode signing.** Every packaged binary (app exe, uninstaller, installer) is now signed with a local self-signed RSA-3072/SHA-256 code-signing certificate — no CA purchase. `npm run signing:cert` (scripts/generate-signing-cert.ps1) mints and exports it to git-ignored `build/signing/`; `npm run signing:trust` (scripts/trust-signing-cert.ps1) imports the public cert into CurrentUser TrustedPublisher + Root (one dialog, once) so signatures validate as fully trusted. electron-builder wires it via conditional `win.signtoolOptions` (RFC-3161 timestamped, so signatures outlive the cert) — skipped when no PFX exists or `COTEDITOR_SIGN_DISABLE=1`; a real CA cert drops in via `COTEDITOR_SIGN_PFX`/`COTEDITOR_SIGN_PASSWORD`. SmartScreen was never a signing problem for local builds: it only screens Mark-of-the-Web (downloaded) files, and the per-user install (`RequestExecutionLevel user`) never prompts UAC.
 
@@ -176,6 +185,8 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 
 **Completion note:** Implemented. **Find in Folder** (7.1): `src/main/find/folderSearch.ts` walks the browsed root on the main event loop (yielding every few files; skips node_modules/.git-class dirs, binary extensions unless enabled, >4 MB files; NUL-sniff + BOM/UTF-8-strict/windows-1252 decode), matches via the shared `TextFind`, and streams grouped batches (`folder-search:results`/`done`, 5k match cap, cancel/supersede safe); the sidebar gained a Find mode (`FolderFind.tsx` — pattern field, regex/case toggles bound to the `folderFind*` settings, live status, per-file collapsible match lists, click → open + select range), reachable via the ⌕ header toggle, View > Sidebar > Folder Find, and the new Find > Find in Folder… (Alt+Ctrl+F). **Document history** (7.1): visited-doc stack in `docStore` with skip-closed back/forward + toolbar chevron buttons. **Draft names** (7.1): untitled tab titles derive from the first content line. **About/What's New**: in-window overlay panels replace the message box and external-URL command; What's New auto-shows once per port version after updates (`lastWhatsNewVersion` setting). Settings window was already resizable; hidden-syntax customization landed in Phase 10. Deferred: drag-drop import onto settings lists (import buttons exist). 43 e2e green.
 
+*Superseded by the 1.21.0 parity pass:* the `Find > Find in Folder…` menu item was removed (upstream has no such command — Folder Find is reached from the sidebar), and the search's 4 MB file ceiling was raised to upstream's 1 GiB via a streaming scanner.
+
 ---
 
 ## Phase 17 — Polish, Parity QA, Performance (L) — **done**
@@ -190,3 +201,114 @@ Workflow: phases execute in order, autonomously. After each phase: `npm run type
 **Completion note:** Done. The **full menu walk** (`e2e/menu-walk.spec.ts`) was the highest-value item — it caught 40 dead commands (the whole Text menu + outline navigation) that are now wired via `textMenuCommands.ts`, and it stands as a permanent guard. **Shortcut audit** landed as unit assertions in `tests/menu-spec.test.ts` (no duplicate accelerators after modifier-order normalization; no Windows-reserved shortcuts). **Performance**: `scripts/benchmark-large-file.ts` (`npm run benchmark`) on a synthetic 5 MB / 172k-line file — regex highlight ~1.9 s, tree-sitter classify ~8 s, textual find-all ~2.3 s, regex find-all ~0.1 s, sort-all ~1.1 s; the tree-sitter cutoff was tuned down to 2 MB so worst-case worker latency stays reasonable and large files use the faster regex engine. **README** added (build/run/package/limitations). Final `parity-audit.md` sweep moved the remaining Partial rows (document lifecycle, settings window, tabs/split, toolbar/status bars, default-extension-by-syntax) to Implemented. **Deferred (needs human sign-off, not code):** pixel-level visual-baseline screenshots vs coteditor.com — the light/dark editor surfaces are themed and functional but baseline approval is a manual step. Full suites green: 554 unit / 45 e2e.
 
 **Addendum (2026-07): visual baselines approved and enforced.** The deferred item is closed. `e2e/visual.spec.ts` stages the five coteditor.com screenshot scenes (light editor + Find & Replace on the reconstructed `editor.svg`, dark editor with Anura (Dark), file browser over a CotEditor-repo fixture with tree-sitter Markdown, character inspector + color editor on `releasenotes.css`, Settings General) from committed fixtures in `e2e/fixtures/visual/`. The side-by-side review round was user-approved ("approve all"); baselines recorded in `e2e/visual.spec.ts-snapshots/` and asserted with `COT_VISUAL_BASELINE=1` (2% pixel tolerance, caret hidden) — pixel drift on these surfaces now fails the suite. The comparison itself surfaced and fixed three defects: file-browser folders-first sort, human-labeled settings dropdowns, and TabBar ARIA roles.
+
+---
+
+## Parity Pass 1.21.0 (2026-07-25)
+
+This project keeps no separate CHANGELOG; this section is the release record.
+
+A four-wave re-diff of the whole port against upstream `main` after the
+phase work was finished. Version 1.18.0 → **1.21.0**. Feature-by-feature
+status lives in `docs/parity-audit.md` ("Parity Pass 1.21.0"); the honest
+gap list lives in `docs/REMAINING.md`.
+
+**Tracking correction.** Upstream's `develop` branch no longer exists. The
+single active branch is `main`, carrying both the unreleased 7.0.8
+maintenance work and the unreleased 7.1.0 feature work; the latest shipped
+release is 7.0.7 (2026-07-12). Docs that named 7.0.6 or `develop` were
+corrected.
+
+**Document and window lifecycle** — the largest piece. A new `windowTabbing`
+setting mirrors `NSWindow.UserTabbingPreference` (-1 respect system / 0 manual
+/ 1 always / 2 in full screen, default -1); Windows has no system preference,
+so -1 resolves to macOS's factory in-full-screen semantics and **File ▸ New
+opens a new window**, while New Window and New Tab force their form and a
+multi-file open fills one new window with tabs. The launch untitled document
+is now *transient*: opening a file claims and replaces it instead of leaving a
+stray Untitled behind (upstream `DocumentController`), and a forced new-window
+open deliberately skips the claim. Concurrent opens serialize through a single
+promise chain, this port's `deferredDocuments`. Ctrl+Q became a real app quit
+that reviews windows one at a time and aborts entirely if any is cancelled —
+though under the shipped defaults (autosave in place + keep windows) the review
+is skipped and work autosaves, as upstream does. `noDocumentOnLaunchOption` was
+a dead setting and now drives launch behavior. Session schema went to **v3**:
+per-window bounds, always-on-top and opacity; per-window-class frame slots
+(document/folder/settings) with cascade; and per-file caret and scroll restore.
+v1 and v2 session files migrate on load.
+
+**File menu and documents.** Duplicate, Rename…, Move To… and Revert To ▸
+(Revert to Saved, Browse All Versions…) landed with upstream's autosave-driven
+visibility — Save As… and the flat Revert to Saved hide when Autosave-in-place
+is on, and the autosave-era commands appear in their place. A local Versions
+store snapshots every save into `<userData>/Versions/` (50 revisions per
+document, 90-day sweep of orphaned histories) and backs Browse All Versions…;
+it is a stand-in for the macOS system Versions browser, not an integration with
+it. Crash-safe autosave backups are now written unconditionally, matching
+upstream, so a crash cannot lose work even with autosave off.
+
+**Find & Replace became a detached floating panel window** — a real frameless,
+always-on-top `BrowserWindow` rather than the previous in-window overlay. It
+owns the fields, an options gear menu that absorbed the former Find settings
+pane, and the Find All results, and it always targets the frontmost *document*
+window. Closing only hides it, so its state and position survive. The
+"in-window find panel" deviation is resolved and removed from the docs.
+Multiple Replace remains a floating in-window panel.
+
+**Settings restructured to upstream's exact nine panes** — General, Appearance,
+Window, Edit, Mode, Format, Snippets, Key Bindings, Donation. Syntax management
+moved into Format (the definition editor opens as a sheet), the theme editor
+into Appearance, File Drop became a Snippets tab. The Print, Find, Multiple
+Replace, and About panes were removed: print options are a dialog raised by the
+Print command, find options live in the panel's gear menu, and the other two
+have their own UI. Deep links to the retired panes redirect. The window is
+resizable and remembers its size.
+
+**Folder windows.** Non-text children now open in a read-only preview pane
+(image / audio / video / PDF / metadata card) with Open with Default App,
+Reveal in Explorer, and Open as Plain Text; they create no document record and
+never reach Open Recent — this port's `PreviewDocument` equivalent. Sidebar
+Open in New Window now truly *detaches* the child, carrying its unsaved text,
+matching `DirectoryDocument.openInWindow(at:)`. New files are named
+`Untitled.<defaultSyntaxExtension>`.
+
+**Folder Find.** Named saved scopes (record-keyed, with save/rename/delete/
+duplicate and a context menu), skipped and unreadable counts, a beep on an
+invalid scope pattern, reliable jump-to-matched-line, live match remapping as
+documents are edited, and cancel-on-edit. The file-size ceiling rose from 4 MiB
+to upstream's **1 GiB** via a streaming scanner (1 MiB chunked reads with
+overlapping, line-aligned windows).
+
+**Menus.** A systematic diff against upstream's `Main.storyboard`: added the
+Format ▸ Font "Font Type" heading and the Writing Direction
+"Orientation"/"Direction" headings, surround-selection accelerators (Ctrl+',
+Ctrl+Shift+', Ctrl+Shift+9 for upstream's ⌘' ⌘" ⌘(), and Edit ▸ Speech ▸ Start
+/ Stop Speaking over the Web Speech API. Renamed Scripts → **Script**
+(singular). **Removed** `Find ▸ Find in Folder…` and `Script ▸ Reload Scripts`,
+neither of which upstream has — the scripts folder is watched, so the menu
+refreshes itself.
+
+**Color code.** All 148 CSS named colors (upstream `cssKeyword`) in upstream's
+declaration order, which is load-bearing: nine colors have two spellings and
+both sides serialize back to the first match. Added the missing
+`shortHexWithAlpha` and `hwbWithAlpha` formats and corrected the picker labels,
+reaching all 11 of `WFColorCode.ColorCodeType`. `oklch()`, `lab()` and
+`color()` remain deliberately unparsed because upstream has no type for them —
+a previous doc entry that listed `oklch()` as a *gap* was simply wrong and has
+been corrected rather than carried forward.
+
+**Dialogs.** The close/save prompt, the large-file and binary "Open" alerts,
+and the encoding-change dialog adopted upstream's exact wording and button
+order. Added the missing save-time lossy-encoding alert (Save Available Text /
+Review Incompatible Characters / Cancel), where Review opens the Inspector's
+Warnings pane instead of saving.
+
+**CLI.** `cot` now delegates to the unified open pipeline, so it honors the
+tabbing preference and transient replacement. This resolved the documented
+cross-window `cot --line` limitation: an already-open file is focused wherever
+it lives and its own window receives the open push, so goto, syntax and
+read-only hints apply. That limitation has been removed from the docs.
+
+**Tab bar.** Live pointer drag-to-reorder plus overflow handling — a
+horizontally scrolling strip and an "All Tabs" chevron menu.
+Drag-out-to-new-window was **not** implemented and is recorded as a known gap.

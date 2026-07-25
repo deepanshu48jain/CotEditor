@@ -1,4 +1,4 @@
-import { Invoke } from '@shared/ipc/channels'
+import { Invoke, Push } from '@shared/ipc/channels'
 import type { ConvertCheck, EncodingMenuItem, ReinterpretResult } from '@shared/ipc/channels'
 import { ENCODING_DISPLAY_NAMES } from '@shared/settings/defaults'
 import { registerDynamicMenu } from '@renderer/commands/resolveMenu'
@@ -116,6 +116,15 @@ export async function changeDocumentEncoding(docId: string, encoding: string): P
 export function registerEncodingCommands(): () => void {
   refreshEncodings()
 
+  // "Review Incompatible Characters" in the save-time lossy alert: main asks
+  // this window to open the Warnings pane (Swift: showWarningInspector)
+  const bridge = (
+    window as unknown as { cot: { on: (ch: string, cb: (p: unknown) => void) => () => void } }
+  ).cot
+  const unsubShowWarnings = bridge.on(Push.docShowWarnings, () => {
+    useInspectorStore.getState().show('warnings')
+  })
+
   // refresh whenever the user reorders/edits their encoding priority list
   const unsubscribe = useSettingsStore.subscribe((state, prev) => {
     if (state.settings.encodingList !== prev.settings.encodingList) refreshEncodings()
@@ -150,6 +159,7 @@ export function registerEncodingCommands(): () => void {
 
   return () => {
     unsubscribe()
+    unsubShowWarnings()
     disposeMenu()
   }
 }

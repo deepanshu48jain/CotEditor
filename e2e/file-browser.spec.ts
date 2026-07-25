@@ -37,6 +37,15 @@ test('opening a folder shows the sidebar tree with hidden files filtered', async
   await expect(sidebar.getByRole('treeitem', { name: /notes\.md/ })).toBeVisible()
   await expect(sidebar.getByRole('treeitem', { name: /src/ })).toBeVisible()
   await expect(sidebar.getByRole('treeitem', { name: /\.hidden/ })).toHaveCount(0)
+
+  // upstream's file browser has no header view and no folder-name row: the
+  // sidebar opens straight onto the tree, and its footer is exactly the "+"
+  // button followed by the always-visible filter field
+  await expect(sidebar.getByRole('button', { name: 'Find in Folder' })).toHaveCount(0)
+  await expect(sidebar.getByRole('button', { name: 'New File' })).toHaveCount(0)
+  await expect(sidebar.getByRole('button', { name: 'Add' })).toBeVisible()
+  await expect(sidebar.getByLabel('File browser filter')).toBeVisible()
+  await expect(sidebar.getByLabel('File browser filter')).toHaveAttribute('placeholder', 'Filter')
   await app.close()
 })
 
@@ -118,6 +127,9 @@ test('renaming or trashing an open folder file keeps its document lifecycle sync
 })
 
 test('filter narrows the tree to matching names', async () => {
+  // upstream's footer FilterSearchField (always visible, placeholder "Filter",
+  // to the right of the "+" button): typing filters the tree, the clear button
+  // restores it, and an empty result shows the "No Filter Results" message.
   const dir = makeFixtureFolder()
   const app = await launchApp()
   const window = await app.firstWindow()
@@ -125,11 +137,41 @@ test('filter narrows the tree to matching names', async () => {
   await openFolder(window, dir)
 
   const sidebar = window.getByRole('complementary', { name: 'File Browser' })
-  await sidebar.getByLabel('Filter files').fill('readme')
+  const filter = sidebar.getByLabel('File browser filter')
+  await filter.fill('readme')
   await expect(sidebar.getByRole('treeitem', { name: /readme\.txt/ })).toBeVisible()
   await expect(sidebar.getByRole('treeitem', { name: /notes\.md/ })).toHaveCount(0)
-  await sidebar.getByLabel('Filter files').fill('')
+
+  await filter.fill('nothing matches this')
+  await expect(sidebar.getByText('No Filter Results')).toBeVisible()
+
+  // the search field's clear button empties the query
+  await sidebar.getByRole('button', { name: 'Clear' }).click()
+  await expect(filter).toHaveValue('')
   await expect(sidebar.getByRole('treeitem', { name: /notes\.md/ })).toBeVisible()
+  await app.close()
+})
+
+test('the footer + button adds an item to the browsed folder', async () => {
+  // upstream's only always-visible add affordance is the footer's "+" menu
+  // button, whose menu is exactly New File / New Folder; the created item is
+  // selected with its name in edit mode (`select(node:edit: true)`).
+  const dir = makeFixtureFolder()
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  await window.locator('.cm-content').waitFor()
+  await openFolder(window, dir)
+
+  const sidebar = window.getByRole('complementary', { name: 'File Browser' })
+  await sidebar.getByRole('button', { name: 'Add' }).click()
+  await expect(window.getByRole('menuitem', { name: 'New Folder' })).toBeVisible()
+  await window.getByRole('menuitem', { name: 'New File' }).click()
+
+  await expect(sidebar.getByRole('treeitem', { name: /Untitled\.txt/ })).toBeVisible({
+    timeout: 10_000,
+  })
+  expect(existsSync(join(dir, 'Untitled.txt'))).toBe(true)
+  await expect(sidebar.getByRole('textbox', { name: 'Rename' })).toBeVisible()
   await app.close()
 })
 
@@ -197,9 +239,14 @@ test('Find in Folder streams grouped matches and opens one', async () => {
   await window.locator('.cm-content').waitFor()
   await openFolder(window, dir)
 
-  // switch the sidebar into find mode via the Find menu
-  await window.getByRole('menuitem', { name: 'Find', exact: true }).click()
-  await window.getByRole('menuitem', { name: 'Find in Folder' }).click()
+  // switch the sidebar into find mode via View ▸ Sidebar ▸ Folder Find — the
+  // only route now that the port's non-upstream sidebar header is gone
+  // (upstream has no Find ▸ Find in Folder item either)
+  // (the Sidebar entries track which pane is showing, so they are checkable,
+  // and their accessible name carries the Alt+Ctrl+2 accelerator)
+  await window.getByRole('menuitem', { name: 'View', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Sidebar', exact: true }).click()
+  await window.getByRole('menuitemcheckbox', { name: /^Folder Find/ }).click()
 
   const field = window.getByLabel('Folder search pattern')
   await field.fill('hello')
@@ -209,7 +256,10 @@ test('Find in Folder streams grouped matches and opens one', async () => {
   await expect(results.getByRole('treeitem', { name: /readme\.txt/ })).toBeVisible({
     timeout: 10_000,
   })
-  await expect(window.getByText(/1 matches in 1 files/)).toBeVisible()
+  // the metrics bar counts the MATCHING files (upstream's "N matches in M
+  // files"): readme.txt alone holds the hit, though notes.md and src/main.js
+  // were scanned too, and .hidden was passed over
+  await expect(window.getByText(/1 match in 1 file · 1 skipped/)).toBeVisible()
 
   // clicking the match opens the file at the range
   await results.getByRole('treeitem', { name: /hello from the browser/ }).click()
@@ -442,6 +492,83 @@ test('a folder window and a document window each restore as their own window', a
   await expect(restoredDoc!.locator('.cm-content').first()).toContainText('loose window content')
 
   await second.close()
+})
+
+test('a non-text child opens in the preview pane and never becomes a document', async () => {
+  // upstream parity: a folder child that is not plain text opens as a
+  // PreviewDocument — shown in the editor area, but no document record, so it
+  // never reaches Open Recent.
+  const dir = makeFixtureFolder()
+  writeFileSync(
+    join(dir, 'pixel.png'),
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  )
+
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  await window.locator('.cm-content').waitFor()
+  await openFolder(window, dir)
+
+  const sidebar = window.getByRole('complementary', { name: 'File Browser' })
+  await sidebar.getByRole('treeitem', { name: /pixel\.png/ }).click()
+
+  // the preview pane takes the editor area …
+  await expect(window.getByRole('document', { name: 'pixel.png' })).toBeVisible({ timeout: 10_000 })
+  // … without creating a document (no tab, nothing in Open Recent)
+  await expect(window.getByRole('tab', { name: /pixel\.png/ })).toHaveCount(0)
+  await window.getByRole('menuitem', { name: 'File', exact: true }).click()
+  await window.getByRole('menuitem', { name: 'Open Recent', exact: true }).hover()
+  await expect(window.getByRole('menuitem', { name: /pixel\.png/ })).toHaveCount(0)
+  await window.keyboard.press('Escape')
+
+  // clicking a text child swaps the preview back out for the editor
+  await sidebar.getByRole('treeitem', { name: /readme\.txt/ }).click()
+  await expect(window.locator('.cm-content').first()).toContainText('hello from the browser')
+  await expect(window.getByRole('document', { name: 'pixel.png' })).toHaveCount(0)
+  await app.close()
+})
+
+test('sidebar ▸ Open in New Window detaches the child, carrying its unsaved text', async () => {
+  // upstream `openInWindow(at:)`: the child LEAVES the folder document for a
+  // window of its own, and any unsaved buffer travels with it.
+  const dir = makeFixtureFolder()
+  const app = await launchApp()
+  const docWindow = await app.firstWindow()
+  await docWindow.locator('.cm-content').waitFor()
+
+  const folderPromise = app.waitForEvent('window')
+  await docWindow.evaluate((folderPath) => {
+    const cot = (globalThis as unknown as { cot: { invoke: (c: string, p?: unknown) => Promise<unknown> } }).cot
+    return cot.invoke('folder:new-window', { path: folderPath })
+  }, dir)
+  const folderWindow = await folderPromise
+  const sidebar = folderWindow.getByRole('complementary', { name: 'File Browser' })
+  await expect(sidebar).toBeVisible({ timeout: 10_000 })
+
+  await sidebar.getByRole('treeitem', { name: /readme\.txt/ }).click()
+  const editor = folderWindow.locator('.cm-content').first()
+  await expect(editor).toContainText('hello from the browser')
+  await editor.click()
+  await folderWindow.keyboard.press('Control+End')
+  await folderWindow.keyboard.type('edited but never saved')
+  await expect(editor).toContainText('edited but never saved')
+
+  const detachedPromise = app.waitForEvent('window')
+  await sidebar.getByRole('treeitem', { name: /readme\.txt/ }).click({ button: 'right' })
+  await folderWindow.getByRole('menuitem', { name: 'Open in New Window' }).click()
+  const detached = await detachedPromise
+
+  // the unsaved buffer travelled to the new window …
+  await expect(detached.locator('.cm-content').first()).toContainText('edited but never saved', {
+    timeout: 15_000,
+  })
+  await expect(detached.getByRole('complementary', { name: 'File Browser' })).toHaveCount(0)
+  // … and the file on disk is untouched
+  await expect(detached).toHaveTitle(/readme\.txt/)
+  await app.close()
 })
 
 test('the zoom button fills the work area and restores the prior frame', async () => {

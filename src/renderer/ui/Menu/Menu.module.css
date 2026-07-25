@@ -6,7 +6,9 @@
   -webkit-app-region: no-drag;
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  /* above the modal dialogs (1100): a pop-up opened from inside a dialog has to
+     overlay it, or the dialog's own backdrop swallows the clicks on its items */
+  z-index: 1200;
   pointer-events: none;
 }
 
@@ -110,5 +112,6 @@
   top: 0;
   width: max-content;
   visibility: hidden;
-  z-index: 1000;
+  /* body-portalled, so it needs the layer's stacking level in its own right */
+  z-index: 1200;
 }

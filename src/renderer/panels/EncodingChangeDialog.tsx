@@ -94,13 +94,14 @@ function contentFor(request: EncodingDialogRequest): DialogContent {
       }
     case 'lossy':
       return {
-        title: `The document contains characters incompatible with “${name}”.`,
+        // Swift: LossyEncodingError.description — the period is inside the quotes
+        title: `The document contains characters incompatible with “${name}.”`,
         message:
           'Incompatible characters are either substituted or removed in saving. Do you want to change the text encoding and review the incompatible characters?',
         incompatibles: request.incompatibles,
         buttons: [
           { id: 'cancel', label: 'Cancel' },
-          { id: 'changeAnyway', label: 'Change Anyway', variant: 'primary' },
+          { id: 'changeAnyway', label: 'Change Encoding', variant: 'primary' },
         ],
         cancelId: 'cancel',
       }

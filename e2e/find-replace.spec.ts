@@ -1,7 +1,13 @@
 import { test, expect } from '@playwright/test'
-import { launchApp } from './helpers'
+import { fillFindField, launchApp, openFindPanel } from './helpers'
 
-test('Ctrl+F opens the find panel and Find All lists matches', async () => {
+/**
+ * Find & Replace is a SEPARATE, always-on-top panel window now (upstream's
+ * floating find NSPanel), so every assertion below runs against the panel page
+ * while the effect is checked in the document page.
+ */
+
+test('Ctrl+F opens the find panel window and Find All lists matches', async () => {
   const app = await launchApp()
   const window = await app.firstWindow()
   const editor = window.locator('.cm-content')
@@ -9,15 +15,15 @@ test('Ctrl+F opens the find panel and Find All lists matches', async () => {
   await editor.click()
   await window.keyboard.type('alpha beta\nalpha gamma\ndelta alpha')
 
-  await window.keyboard.press('Control+f')
-  const panel = window.getByRole('dialog', { name: 'Find & Replace' })
-  await expect(panel).toBeVisible()
+  const panel = await openFindPanel(app, window)
+  expect(app.windows().length).toBeGreaterThanOrEqual(2)
 
-  await panel.getByPlaceholder('Find').fill('alpha')
+  await fillFindField(panel, 'alpha')
   await panel.getByRole('button', { name: 'Find All', exact: true }).click()
 
   await expect(panel.getByText('Found 3 matches')).toBeVisible()
-  await expect(panel.getByText('3 found')).toBeVisible()
+  // the count shows once, as the badge inside the find field
+  await expect(panel.getByText('3 matches', { exact: true })).toHaveCount(1)
   // result rows carry 1-based line numbers
   const rows = panel.locator('tbody tr')
   await expect(rows).toHaveCount(3)
@@ -27,11 +33,17 @@ test('Ctrl+F opens the find panel and Find All lists matches', async () => {
   await rows.nth(1).click()
   await expect(window.locator('.cm-cot-find-current')).toHaveCount(1)
 
-  // Esc closes the result list first, then the panel
-  await panel.getByPlaceholder('Find').press('Escape')
+  // Esc closes the result list first, then the panel window
+  await panel.getByPlaceholder('Find', { exact: true }).press('Escape')
   await expect(panel.getByText('Found 3 matches')).toBeHidden()
-  await panel.getByPlaceholder('Find').press('Escape')
-  await expect(panel).toBeHidden()
+  await panel.getByPlaceholder('Find', { exact: true }).press('Escape')
+  await expect
+    .poll(() =>
+      app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().filter((w) => w.isVisible()).length,
+      ),
+    )
+    .toBe(1)
   await app.close()
 })
 
@@ -43,14 +55,13 @@ test('Replace All replaces every match in a single undo step', async () => {
   await editor.click()
   await window.keyboard.type('apple banana apple')
 
-  await window.keyboard.press('Control+f')
-  const panel = window.getByRole('dialog', { name: 'Find & Replace' })
-  await panel.getByPlaceholder('Find').fill('apple')
+  const panel = await openFindPanel(app, window)
+  await fillFindField(panel, 'apple')
   await panel.getByPlaceholder('Replace with').fill('kiwi')
   await panel.getByRole('button', { name: 'Replace All' }).click()
 
   await expect(editor).toContainText('kiwi banana kiwi')
-  await expect(panel.getByText('2 replaced')).toBeVisible()
+  await expect(panel.getByText('2 replaced').first()).toBeVisible()
 
   // one Ctrl+Z in the editor restores the pre-replace text entirely
   await editor.click()

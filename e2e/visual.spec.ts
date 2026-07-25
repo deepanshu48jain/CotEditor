@@ -3,12 +3,16 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { launchApp } from './helpers'
+import { fillFindField, launchApp, openFindPanel } from './helpers'
 
 /**
  * Visual parity scenes mirroring the screenshots on coteditor.com
  * (img/screenshots/*.png): light editor + Find & Replace, dark editor, file
  * browser, character inspector + color panel, and the Settings window.
+ *
+ * Find & Replace is its own always-on-top window now, so the reference shot's
+ * single frame becomes two scenes: `light-editor-find` (the document window
+ * with the matches highlighted) and `find-panel` (the floating panel itself).
  *
  * Two modes:
  * - default: writes review PNGs to COT_VISUAL_DIR (or test-results/visual)
@@ -31,6 +35,41 @@ async function capture(window: Page, name: string): Promise<void> {
     mkdirSync(reviewDir, { recursive: true })
     await window.screenshot({ path: join(reviewDir, `${name}.png`) })
   }
+}
+
+/**
+ * Wait until the print preview's PDF viewer has actually painted its page.
+ *
+ * The viewer is a separate process behind a cross-origin frame, so nothing in
+ * the DOM says "painted" — and its backdrop is dark, so a screenshot taken too
+ * early is a black rectangle rather than a sheet of paper. Sampling the frame's
+ * own pixels is the only honest signal; a cold viewer takes several seconds.
+ */
+async function waitForPreviewPaint(app: ElectronApplication, window: Page): Promise<void> {
+  const box = await window.locator('iframe[title="Print preview"]').boundingBox()
+  if (!box) throw new Error('the print preview frame is not laid out')
+  await expect
+    .poll(
+      () =>
+        app.evaluate(async ({ BrowserWindow }, rect) => {
+          const win = BrowserWindow.getAllWindows().find((w) => w.isVisible())
+          if (!win) return 0
+          const shot = await win.webContents.capturePage({
+            x: Math.round(rect.x),
+            y: Math.round(rect.y),
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+          })
+          const pixels = shot.toBitmap()
+          let total = 0
+          // BGRA; sample sparsely, the page is either lit or it is not
+          for (let i = 0; i < pixels.length; i += 4 * 97) total += pixels[i]!
+          return total / Math.max(1, Math.ceil(pixels.length / (4 * 97)))
+        }, box),
+      { timeout: 30_000, intervals: [250], message: 'the preview page paints' },
+    )
+    .toBeGreaterThan(150)
+  await window.waitForTimeout(300)
 }
 
 async function resize(app: ElectronApplication, width: number, height: number): Promise<void> {
@@ -121,18 +160,17 @@ test('light editor with Find & Replace', async () => {
   await activateTab(window, /editor\.svg/)
   await window.locator('.cm-line', { hasText: '<defs>' }).first().click()
 
-  await window.keyboard.press('Control+f')
-  const panel = window.getByRole('dialog', { name: 'Find & Replace' })
-  await expect(panel).toBeVisible()
-  await panel.getByPlaceholder('Find').fill('stroke-width="(\\d+)"')
-  await panel.getByPlaceholder('Replace').fill('$1px')
+  // the find panel is a window of its own now
+  const panel = await openFindPanel(app, window)
   await panel.getByText('Regular Expression', { exact: true }).click()
   await panel.getByText('Ignore Case', { exact: true }).click()
+  await fillFindField(panel, 'stroke-width="(\\d+)"')
+  await panel.getByPlaceholder('Replace with').fill('$1px')
+  await panel.getByRole('button', { name: 'Find All', exact: true }).click()
+  await expect(panel.getByText('Found 4 matches')).toBeVisible()
 
   // the live search scrolls to the first match asynchronously — wait for it
-  // to settle, then wheel back to the top like the reference (over the
-  // editor, left of the panel — the panel stays open) and pin the position
-  await expect(panel.getByText('4 found')).toBeVisible()
+  // to settle, then wheel back to the top like the reference and pin it
   await window.waitForTimeout(400)
   await window.mouse.move(100, 450)
   await window.mouse.wheel(0, -2000)
@@ -141,6 +179,14 @@ test('light editor with Find & Replace', async () => {
     .toBeLessThan(5)
 
   await capture(window, 'light-editor-find')
+  // and the floating panel, sized to the reference's find area
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows().find((w) => w.isAlwaysOnTop())
+    win?.setContentSize(480, 340)
+    win?.center()
+  })
+  await panel.waitForTimeout(300)
+  await capture(panel, 'find-panel')
   await app.close()
 })
 
@@ -238,14 +284,27 @@ async function stageReleaseNotes(app: ElectronApplication, window: Page): Promis
   await window.locator('.cm-content').first().click() // focus the pane (commands track the active view)
 }
 
-/** select `query` in the editor via the find panel, then close the panel */
-async function selectViaFind(window: Page, query: string): Promise<void> {
-  await window.keyboard.press('Control+f')
-  const panel = window.getByRole('dialog', { name: 'Find & Replace' })
-  await panel.getByPlaceholder('Find').fill(query)
-  await panel.getByPlaceholder('Find').press('Enter')
-  await window.keyboard.press('Escape')
-  await expect(panel).toBeHidden()
+/** select `query` in the editor via the find panel window, then hide the panel */
+async function selectViaFind(
+  app: ElectronApplication,
+  window: Page,
+  query: string,
+): Promise<void> {
+  const panel = await openFindPanel(app, window)
+  await fillFindField(panel, query)
+  const field = panel.getByPlaceholder('Find', { exact: true })
+  await field.press('Enter')
+  await expect(window.locator('.cm-cot-find-current')).toHaveCount(1)
+  await field.press('Escape')
+  // the panel window hides; only the document window is left on screen
+  await expect
+    .poll(() =>
+      app.evaluate(
+        ({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => w.isVisible()).length,
+      ),
+    )
+    .toBe(1)
+  // …leaving the match selected in the editor for the command under test
 }
 
 test('character inspector popover', async () => {
@@ -256,7 +315,7 @@ test('character inspector popover', async () => {
   await forceLightAppearance(app)
 
   await stageReleaseNotes(app, window)
-  await selectViaFind(window, '💬')
+  await selectViaFind(app, window, '💬')
   await clickMenu(window, 'Text', 'Inspect Character')
   await window.getByText('SPEECH BALLOON').waitFor({ timeout: 10_000 })
 
@@ -272,7 +331,7 @@ test('color code panel', async () => {
   await forceLightAppearance(app)
 
   await stageReleaseNotes(app, window)
-  await selectViaFind(window, 'hsl(70,60%,70%)')
+  await selectViaFind(app, window, 'hsl(70,60%,70%)')
   await clickMenu(window, 'Text', /Edit Color Code/)
   await window.getByRole('button', { name: 'Insert' }).waitFor({ timeout: 10_000 })
 
@@ -290,8 +349,8 @@ test('settings window, General pane', async () => {
   await window.getByRole('menuitem', { name: 'CotEditor', exact: true }).click()
   await window.getByRole('menuitem', { name: 'Settings' }).click()
   const settings = await settingsPromise
-  await settings.getByRole('button', { name: 'General' }).first().waitFor()
-  await settings.getByRole('button', { name: 'General' }).first().click()
+  await settings.getByRole('tab', { name: 'General' }).first().waitFor()
+  await settings.getByRole('tab', { name: 'General' }).first().click()
   await app.evaluate(({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()
       .find((w) => w.getTitle().includes('Settings') || w.getTitle().includes('General'))
@@ -301,5 +360,34 @@ test('settings window, General pane', async () => {
   await settings.waitForTimeout(300)
 
   await capture(settings, 'settings-general')
+  await app.close()
+})
+
+test('print panel with preview', async () => {
+  const app = await launchApp()
+  const window = await app.firstWindow()
+  const editor = window.locator('.cm-content')
+  await editor.waitFor()
+  await forceLightAppearance(app)
+  await resize(app, 1040, 720)
+
+  await editor.click()
+  await window.keyboard.insertText('alpha one\nbeta two\ngamma three\n')
+
+  await clickMenu(window, 'File', /^Print…/)
+  await window.getByRole('dialog', { name: 'Print' }).waitFor({ timeout: 15_000 })
+
+  // the secondary header defaults to Print Date, which would bake a changing
+  // timestamp into the page and make this baseline drift; the remaining fields
+  // (File Path, Page Number) are stable
+  await window.getByRole('button', { name: 'Content', exact: true }).first().click()
+  await window.getByRole('menuitemcheckbox', { name: 'None', exact: true }).click()
+
+  // the page count comes from our own parse of the PDF, so it appears well
+  // before Chromium's viewer has painted the sheet
+  await window.getByText(/^\d+ of \d+$/).waitFor({ timeout: 20_000 })
+  await waitForPreviewPaint(app, window)
+
+  await capture(window, 'print-panel')
   await app.close()
 })

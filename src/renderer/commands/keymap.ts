@@ -21,6 +21,7 @@ const CODE_TO_KEY: Record<string, string> = {
   BracketLeft: 'BracketLeft',
   BracketRight: 'BracketRight',
   Backquote: 'Backquote',
+  Quote: 'Quote',
   Escape: 'Escape',
   Enter: 'Enter',
   NumpadEnter: 'Enter',

@@ -3,6 +3,11 @@
   /* native form controls and scrollbars follow the chrome appearance */
   color-scheme: light;
 
+  /* chrome monospace stack; without this, `var(--mono-font, monospace)` fell
+     back to Courier New on Windows. Appearance-independent, but defined in both
+     blocks so the dark block stays a complete token set. */
+  --mono-font: 'Cascadia Mono', Consolas, 'Segoe UI Mono', monospace;
+
   --chrome-bg: #ececec;
   --window-bg: #f4f4f4;
   --toolbar-bg: #f5f2f2;
@@ -47,10 +52,53 @@
   --shadow-window: 0 18px 50px rgba(0, 0, 0, 0.35);
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.2);
   --shadow-menu: 0 6px 18px rgba(0, 0, 0, 0.22);
+
+  /* window tab bar: a recessed band holding raised, rounded tab pills */
+  --tabbar-bg: #e2dfdf;
+  --tab-active-bg: #f7f5f5;
+  --tab-hover-bg: rgba(0, 0, 0, 0.05);
+  --tab-active-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+
+  /* settings window: the pane tab strip under the title bar */
+  --settings-tabstrip-bg: #f0eeee;
+  --settings-tab-icon: #6c6768;
+  --settings-tab-selected-bg: rgba(0, 0, 0, 0.09);
+
+  /* AppKit segmented control (Snippets: Command / File Drop) */
+  --segmented-bg: rgba(0, 0, 0, 0.05);
+  --segmented-selected-bg: #ffffff;
+
+  /* group box: a titled, recessed frame (Swift: GroupBox) */
+  --groupbox-bg: rgba(0, 0, 0, 0.03);
+
+  /* the green check of a satisfied status row (Swift: StatusImage, .available) */
+  --status-ok: #2ea043;
+
+  /* a traffic light for an action the window does not offer: utility panels
+     (the find panel) can only be closed, so minimize/zoom stay neutral discs */
+  --traffic-light-disabled: #dddddd;
+  --traffic-light-disabled-border: #c9c9c9;
+
+  /* file-browser sidebar rows: monochrome icons (upstream tints one only for a
+     Finder tag), a soft rounded selection tint, and an accent-tinted row for
+     the folder child currently shown in the editor */
+  --sidebar-icon: rgba(60, 60, 60, 0.7);
+  --sidebar-row-selected-bg: rgba(0, 0, 0, 0.08);
+  --sidebar-row-active-bg: rgba(10, 96, 255, 0.12);
+  --sidebar-row-active-strong-bg: rgba(10, 96, 255, 0.2);
+  --sidebar-row-active-fg: #0a60ff;
+
+  /* the alias badge drawn over a row icon (upstream's `aliasArrowView`, an
+     `arrow.alias.fill` in the palette [labelColor, controlBackgroundColor]):
+     the arrow in the label color over a halo in the control background */
+  --sidebar-alias-arrow: #272727;
+  --sidebar-alias-halo: #ffffff;
 }
 
 [data-appearance='dark'] {
   color-scheme: dark;
+
+  --mono-font: 'Cascadia Mono', Consolas, 'Segoe UI Mono', monospace;
 
   --chrome-bg: #2d2a2b;
   --window-bg: #2d2a2b;
@@ -96,4 +144,40 @@
   --shadow-window: 0 18px 50px rgba(0, 0, 0, 0.55);
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.45);
   --shadow-menu: 0 6px 18px rgba(0, 0, 0, 0.5);
+
+  /* window tab bar: a recessed band holding raised, rounded tab pills */
+  --tabbar-bg: #252223;
+  --tab-active-bg: #423f40;
+  --tab-hover-bg: rgba(255, 255, 255, 0.07);
+  --tab-active-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+
+  /* settings window: the pane tab strip under the title bar */
+  --settings-tabstrip-bg: #333031;
+  --settings-tab-icon: #a29d9e;
+  --settings-tab-selected-bg: rgba(255, 255, 255, 0.13);
+
+  /* AppKit segmented control (Snippets: Command / File Drop) */
+  --segmented-bg: rgba(0, 0, 0, 0.22);
+  --segmented-selected-bg: #565354;
+
+  /* group box: a titled, recessed frame (Swift: GroupBox) */
+  --groupbox-bg: rgba(255, 255, 255, 0.05);
+
+  /* the green check of a satisfied status row (Swift: StatusImage, .available) */
+  --status-ok: #3fb950;
+
+  /* a traffic light for an action the window does not offer: utility panels
+     (the find panel) can only be closed, so minimize/zoom stay neutral discs */
+  --traffic-light-disabled: #4a4a4a;
+  --traffic-light-disabled-border: #3a3a3a;
+
+  --sidebar-icon: rgba(223, 223, 223, 0.62);
+  --sidebar-row-selected-bg: rgba(255, 255, 255, 0.1);
+  --sidebar-row-active-bg: rgba(47, 123, 246, 0.24);
+  --sidebar-row-active-strong-bg: rgba(47, 123, 246, 0.34);
+  /* the dark accent itself is too dim to read as label text over the fill */
+  --sidebar-row-active-fg: #7fb0ff;
+
+  --sidebar-alias-arrow: #dfdfdf;
+  --sidebar-alias-halo: #1e1c1d;
 }

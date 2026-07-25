@@ -9,6 +9,7 @@ import {
   serializeSettingsArchive,
   settingsDifferingFromDefaults,
 } from '@shared/settings/archive'
+import { migrateStoredSettings } from '@shared/settings/migrate'
 import type { Settings, SettingsKey } from '@shared/settings/types'
 
 const SAVE_DEBOUNCE_MS = 300
@@ -53,7 +54,7 @@ class SettingsService {
       console.error('[settings] failed to read settings.json; starting fresh:', error)
       return
     }
-    const stored = parsed as Record<string, unknown>
+    const stored = migrateStoredSettings(parsed as Record<string, unknown>)
     for (const key of Object.keys(DEFAULT_SETTINGS) as SettingsKey[]) {
       if (!(key in stored)) continue
       const value = stored[key]

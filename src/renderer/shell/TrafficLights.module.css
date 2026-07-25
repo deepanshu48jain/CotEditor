@@ -33,10 +33,24 @@
   border-color: #1e9e33;
 }
 
+/* a light the window does not offer (panels have no minimize/zoom): a neutral
+   disc that never lights up or shows its glyph, exactly as macOS draws it */
+.disabled,
+:global(.window-blurred) .group:not(:hover) .disabled,
+.group:hover .disabled {
+  background: var(--traffic-light-disabled, #dddddd);
+  border-color: var(--traffic-light-disabled-border, #c9c9c9);
+}
+
 .glyph {
   width: 8px;
   height: 8px;
   display: block;
+  opacity: 0;
+}
+
+.disabled .glyph,
+.group:hover .disabled .glyph {
   opacity: 0;
 }
 

@@ -29,8 +29,13 @@ export const editorTheme = EditorView.theme({
   '.cm-activeLine': {
     backgroundColor: 'var(--editor-line-highlight)',
   },
+  // upstream's LineNumberView draws the caret line's number bold and in the
+  // regular text colour, so it stands out from the dimmed neighbours; both
+  // values are theme variables, so this reads correctly in dark mode too.
   '.cm-activeLineGutter': {
     backgroundColor: 'var(--editor-line-highlight)',
+    color: 'var(--editor-text)',
+    fontWeight: '700',
   },
   '.cm-gutters': {
     backgroundColor: 'transparent',

@@ -1,31 +1,36 @@
-/* Floating in-window Multiple Replace panel: macOS utility-panel look
-   (menu material, rounded, draggable header bar). */
+/*
+ * Chrome of the DETACHED Multiple Replace panel window (macOS: the floating
+ * utility NSPanel of MultipleReplacePanelController). The window itself is
+ * frameless and transparent, so this draws the rounded body, and the header
+ * band doubles as the window's drag handle.
+ *
+ * The `.hud` at the foot of this file is still used inside DOCUMENT windows,
+ * where the result of a replacement is shown.
+ */
 
-.panel {
-  /* floating surfaces must not sit under the window drag region (Electron
-     carves no-drag rects out of it geometrically) */
+/* Frameless-window safety net: nothing is draggable by default, so portalled
+   surfaces (menus, popovers) stay clickable; the header opts back in below. */
+:global(body > *) {
   -webkit-app-region: no-drag;
-  position: fixed;
-  z-index: 950;
-  width: 720px;
-  max-width: calc(100vw - 24px);
-  height: 400px;
-  max-height: calc(100vh - 48px);
+}
+
+.window {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  border-radius: 10px;
-  background: var(--menu-bg, rgba(246, 246, 246, 0.9));
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
+  border-radius: var(--window-radius, 10px);
+  background: var(--chrome-bg, #ececec);
   border: 1px solid var(--window-border, rgba(0, 0, 0, 0.18));
-  box-shadow: var(--shadow-popover, 0 8px 24px rgba(0, 0, 0, 0.2));
+  box-shadow: var(--shadow-window, 0 18px 50px rgba(0, 0, 0, 0.35));
   color: var(--text-primary, #272727);
   overflow: hidden;
+  outline: none;
 }
 
 /* MARK: Header (drag handle) */
 
 .header {
+  -webkit-app-region: drag;
   flex: 0 0 auto;
   height: 30px;
   display: flex;
@@ -34,10 +39,11 @@
   padding: 0 10px;
   border-bottom: 1px solid var(--separator, rgba(0, 0, 0, 0.1));
   cursor: default;
-  touch-action: none;
+  user-select: none;
 }
 
 .closeButton {
+  -webkit-app-region: no-drag;
   flex: 0 0 auto;
   width: 13px;
   height: 13px;
@@ -172,7 +178,8 @@
   font-weight: 600;
   text-align: left;
   color: var(--text-secondary, #7c7778);
-  background: var(--menu-bg, rgba(246, 246, 246, 0.9));
+  /* opaque, so scrolled rows do not show through the sticky header */
+  background: var(--chrome-bg, #ececec);
   border-bottom: 1px solid var(--separator, rgba(0, 0, 0, 0.1));
 }
 

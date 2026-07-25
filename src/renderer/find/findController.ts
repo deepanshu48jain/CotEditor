@@ -3,15 +3,16 @@ import { EditorView } from '@codemirror/view'
 import { TextFind } from '@shared/find/textFind'
 import type { FindMatch, Scope } from '@shared/find/types'
 import { RegexCompileError } from '@shared/syntax/regexTranslate'
+import { Invoke } from '@shared/ipc/channels'
 import { getActiveView } from '@renderer/editor/activeView'
-import { getSetting } from '@renderer/app/stores/settingsStore'
+import { cotInvoke } from '@renderer/app/useWindowState'
 import {
   commitFindHistory,
   commitReplaceHistory,
   currentFindOptions,
   useFindStore,
 } from './findStore'
-import { matchesToResultItems, type GoToLineTarget } from './findModel'
+import { matchesToResultItems, type FindResultItem, type GoToLineTarget } from './findModel'
 import {
   clearFindHighlights,
   dispatchFindHighlights,
@@ -26,8 +27,6 @@ import {
  * edits share the document's single undo stack (Replace All is one change set
  * → one undo step). "Beep" feedback is a red flash of the find field.
  */
-
-const INCREMENTAL_DEBOUNCE_MS = 200
 
 interface Prepared {
   view: EditorView
@@ -76,30 +75,17 @@ function selectMatch(view: EditorView, match: FindMatch, focus: boolean): void {
 
 // MARK: Panel
 
-/** Find > Find…: opens the panel (or re-focuses its find field when open). */
+/**
+ * Find > Find…: opens (and focuses) the detached find panel window. The panel
+ * is an app-wide floating window owned by the main process, so this is an IPC
+ * request rather than local UI state.
+ */
 export function openFindPanel(): void {
-  useFindStore.getState().showPanel()
+  void cotInvoke(Invoke.findShowPanel)
 }
 
 /** whether the last all-match highlights came from the incremental search */
 let incrementalMarked = false
-
-/**
- * Called when the panel closes: stop pending searches, drop incremental
- * marks, and hand focus back to the editor.
- */
-export function onFindPanelClosed(): void {
-  if (incrementalTimer !== 0) {
-    window.clearTimeout(incrementalTimer)
-    incrementalTimer = 0
-  }
-  const view = getActiveView()
-  if (incrementalMarked) {
-    incrementalMarked = false
-    if (view !== null) clearFindHighlights(view)
-  }
-  view?.focus()
-}
 
 // MARK: Find
 
@@ -137,10 +123,14 @@ export function findPrevious(focusEditor = true): boolean {
   return findStep(false, focusEditor)
 }
 
-/** Find All: highlight every match and show the result list. */
-export function findAll(): void {
+/**
+ * Find All: highlight every match and return the result rows. The rows travel
+ * to the find panel window, which renders the result list (upstream attaches it
+ * to the find panel, not to the document window).
+ */
+export function findAll(): FindResultItem[] {
   const prepared = prepare()
-  if (prepared === null) return
+  if (prepared === null) return []
   const { view, textFind } = prepared
   const store = useFindStore.getState()
   const matches = textFind.findAll()
@@ -148,11 +138,11 @@ export function findAll(): void {
   commitFindHistory()
   if (matches.length === 0) {
     store.flashNotFound()
-    return
+    return []
   }
   incrementalMarked = false
   dispatchFindHighlights(view, matches)
-  store.showResults(matchesToResultItems(textFind.text, matches), textFind.pattern)
+  return matchesToResultItems(textFind.text, matches)
 }
 
 /** Highlight All: highlight every match without the result list. */
@@ -173,6 +163,7 @@ export function highlightAll(): void {
 }
 
 export function removeHighlights(): void {
+  incrementalMarked = false
   const view = getActiveView()
   if (view !== null) clearFindHighlights(view)
 }
@@ -270,7 +261,7 @@ export function replaceAll(): void {
 
 // MARK: Selection helpers
 
-/** ⌘E: puts the selected text into the find string (and the history). */
+/** ⌘E: puts the selected text into the find string (and the history + panel). */
 export function useSelectionForFind(): void {
   const view = getActiveView()
   if (view === null) return
@@ -279,19 +270,21 @@ export function useSelectionForFind(): void {
     useFindStore.getState().flashNotFound()
     return
   }
-  useFindStore.getState().setFindString(view.state.doc.sliceString(selection.from, selection.to))
+  const value = view.state.doc.sliceString(selection.from, selection.to)
+  useFindStore.getState().setFindString(value)
   commitFindHistory()
+  void cotInvoke(Invoke.findSetFieldString, { find: value })
 }
 
-/** ⇧⌘E: puts the selected text into the replacement string (and the history). */
+/** ⇧⌘E: puts the selected text into the replacement string (and the history + panel). */
 export function useSelectionForReplace(): void {
   const view = getActiveView()
   if (view === null) return
   const selection = view.state.selection.main
-  useFindStore
-    .getState()
-    .setReplaceString(view.state.doc.sliceString(selection.from, selection.to))
+  const value = view.state.doc.sliceString(selection.from, selection.to)
+  useFindStore.getState().setReplaceString(value)
   commitReplaceHistory()
+  void cotInvoke(Invoke.findSetFieldString, { replace: value })
 }
 
 /** ⌘J: scrolls the current selection to the center of the view. */
@@ -331,30 +324,12 @@ export function goToLine(target: GoToLineTarget): boolean {
 
 // MARK: Incremental search
 
-let incrementalTimer = 0
-
 /**
- * Debounced incremental search, invoked on every find-string edit in the
- * panel. Runs only while the panel is open, incremental search is enabled and
- * the scope is not In Selection; an invalid regex is silently ignored while
- * typing. Highlights all matches and selects the first from the caret
- * (without stealing focus or recording history).
+ * One incremental pass: highlights all matches and selects the first from the
+ * caret without stealing focus or recording history; an invalid regex is
+ * silently ignored while typing.
  */
-export function scheduleIncrementalSearch(): void {
-  if (incrementalTimer !== 0) {
-    window.clearTimeout(incrementalTimer)
-    incrementalTimer = 0
-  }
-  if (!useFindStore.getState().panelVisible) return
-  if (!getSetting('findSearchesIncrementally')) return
-  if (getSetting('findInSelection')) return
-  incrementalTimer = window.setTimeout(() => {
-    incrementalTimer = 0
-    runIncrementalSearch()
-  }, INCREMENTAL_DEBOUNCE_MS)
-}
-
-function runIncrementalSearch(): void {
+export function runIncrementalSearch(): void {
   const view = getActiveView()
   if (view === null) return
   const store = useFindStore.getState()

@@ -4,7 +4,13 @@ import type { MenuBarMenu } from '@renderer/shell/MenuBar'
 import { COMMAND_TITLES } from './commandTitles'
 import { Cmd } from './commandIds'
 import { effectiveAccelerator } from './keymap'
-import { commandHasState, commandState, executeCommand, isCommandEnabled } from './registry'
+import {
+  commandHasState,
+  commandState,
+  executeCommand,
+  isCommandEnabled,
+  isCommandVisible,
+} from './registry'
 import { getSetting } from '@renderer/app/stores/settingsStore'
 
 /** Dynamic submenu providers (line endings, encodings, syntaxes, themes, ...) registered per phase. */
@@ -33,7 +39,7 @@ const DYNAMIC_TITLES: Record<DynamicMenuId, string> = {
   unicodeNormalization: 'Unicode Normalizations',
   snippets: 'Insert Snippet',
   multipleReplace: 'Multiple Replace',
-  scripts: 'Scripts',
+  scripts: 'Script',
   windows: 'Window',
 }
 
@@ -55,25 +61,64 @@ function resolveItem(command: string, titleOverride?: string): ResolvedMenuEntry
   }
 }
 
+/**
+ * Drop the separators and group headings left dangling by hidden items: no
+ * leading or trailing separator, never two in a row (Swift: NSMenu hides
+ * adjacent separators), and no heading whose whole group went away.
+ */
+function tidySeparators(entries: ResolvedMenuEntry[]): ResolvedMenuEntry[] {
+  const tidied: ResolvedMenuEntry[] = []
+  for (const entry of entries) {
+    if (entry.kind === 'separator') {
+      let previous = tidied[tidied.length - 1]
+      // a heading directly before this separator labels an empty group
+      if (previous?.kind === 'header') {
+        tidied.pop()
+        previous = tidied[tidied.length - 1]
+      }
+      if (previous === undefined || previous.kind === 'separator') continue
+      tidied.push(entry)
+      continue
+    }
+    // two headings in a row means the first one's group is gone
+    if (entry.kind === 'header' && tidied[tidied.length - 1]?.kind === 'header') tidied.pop()
+    tidied.push(entry)
+  }
+  while (tidied.length > 0) {
+    const last = tidied[tidied.length - 1]!
+    if (last.kind !== 'separator' && last.kind !== 'header') break
+    tidied.pop()
+  }
+  return tidied
+}
+
 function resolveNodes(nodes: MenuNode[]): ResolvedMenuEntry[] {
   const entries: ResolvedMenuEntry[] = []
   for (const node of nodes) {
     switch (node.type) {
       case 'item':
-        entries.push(resolveItem(node.command, node.title))
+        // commands hidden by their handler leave the menu entirely
+        if (isCommandVisible(node.command)) entries.push(resolveItem(node.command, node.title))
         break
       case 'separator':
         entries.push({ kind: 'separator' })
         break
-      case 'submenu':
+      case 'heading':
+        entries.push({ kind: 'header', title: node.title })
+        break
+      case 'submenu': {
+        // resolved eagerly so a submenu emptied by hidden items disappears too
+        const items = resolveNodes(node.items)
+        if (items.length === 0) break
         entries.push({
           kind: 'submenu',
           id: `submenu:${node.title}`,
           title: node.title,
           enabled: true,
-          items: () => resolveNodes(node.items),
+          items: () => items,
         })
         break
+      }
       case 'dynamic': {
         const provider = dynamicProviders.get(node.id)
         if (node.inline) {
@@ -91,7 +136,7 @@ function resolveNodes(nodes: MenuNode[]): ResolvedMenuEntry[] {
       }
     }
   }
-  return entries
+  return tidySeparators(entries)
 }
 
 /** MENU_SPEC -> MenuBar model; entries resolve lazily on every menu open. */

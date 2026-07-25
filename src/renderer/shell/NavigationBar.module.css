@@ -45,6 +45,16 @@
   flex: none;
 }
 
+/* shown in place of the outline controls while a slow parse is still running */
+.extracting {
+  color: var(--text-secondary, rgba(0, 0, 0, 0.5));
+  padding: 0 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
 .outlineNav {
   display: flex;
   align-items: center;

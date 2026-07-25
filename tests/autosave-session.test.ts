@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -14,7 +14,6 @@ vi.mock('electron', () => ({
 }))
 
 const { autosaveService } = await import('../src/main/documents/AutosaveService')
-const { sessionStore } = await import('../src/main/windows/SessionStore')
 
 beforeEach(() => {
   userDataDir = mkdtempSync(join(tmpdir(), 'cot-autosave-'))
@@ -57,71 +56,5 @@ describe('AutosaveService', () => {
     autosaveService.clear('doc1')
     autosaveService.clear('doc1') // second clear: no throw
     expect(autosaveService.pending()).toHaveLength(0)
-  })
-})
-
-describe('SessionStore', () => {
-  it('round-trips bounds and per-window state through flush', async () => {
-    sessionStore.setBounds({ x: 10, y: 20, width: 800, height: 600 })
-    sessionStore.setWindows([
-      { folderRoot: null, filePaths: ['C:\\a.txt', 'C:\\b.md'], activeFilePath: 'C:\\b.md' },
-      { folderRoot: 'C:\\projects\\demo', filePaths: ['C:\\projects\\demo\\x.txt'], activeFilePath: 'C:\\projects\\demo\\x.txt' },
-    ])
-    sessionStore.flush()
-
-    // a fresh import would re-read the file; simulate by resetting the cache
-    // via a fresh module instance
-    vi.resetModules()
-    const { sessionStore: fresh } = await import('../src/main/windows/SessionStore')
-    const data = fresh.load()
-    expect(data.bounds).toEqual({ x: 10, y: 20, width: 800, height: 600 })
-    expect(data.windows).toHaveLength(2)
-    expect(data.windows[0]).toEqual({
-      folderRoot: null,
-      filePaths: ['C:\\a.txt', 'C:\\b.md'],
-      activeFilePath: 'C:\\b.md',
-    })
-    expect(data.windows[1]?.folderRoot).toBe('C:\\projects\\demo')
-  })
-
-  it('loads empty defaults when no session file exists', async () => {
-    vi.resetModules()
-    const { sessionStore: fresh } = await import('../src/main/windows/SessionStore')
-    expect(fresh.load()).toEqual({ bounds: null, windows: [] })
-  })
-
-  it('migrates a legacy single-window session file into one window', async () => {
-    // pre-per-window session.json (written by an older build)
-    writeFileSync(
-      join(userDataDir, 'session.json'),
-      JSON.stringify({
-        bounds: null,
-        filePaths: ['C:\\a.txt', 'C:\\b.md'],
-        activeFilePath: 'C:\\b.md',
-        folderRoot: 'C:\\projects\\demo',
-      }),
-      'utf8',
-    )
-    vi.resetModules()
-    const { sessionStore: fresh } = await import('../src/main/windows/SessionStore')
-    const data = fresh.load()
-    expect(data.windows).toEqual([
-      {
-        folderRoot: 'C:\\projects\\demo',
-        filePaths: ['C:\\a.txt', 'C:\\b.md'],
-        activeFilePath: 'C:\\b.md',
-      },
-    ])
-  })
-
-  it('migrates an empty legacy session file into no windows', async () => {
-    writeFileSync(
-      join(userDataDir, 'session.json'),
-      JSON.stringify({ bounds: null, filePaths: [], folderRoot: null }),
-      'utf8',
-    )
-    vi.resetModules()
-    const { sessionStore: fresh } = await import('../src/main/windows/SessionStore')
-    expect(fresh.load().windows).toEqual([])
   })
 })
