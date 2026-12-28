@@ -63,6 +63,28 @@ describe('parseColorCode', () => {
     expect(parseColorCode('hwb(210 20% 20%)')).toMatchObject({ format: 'hwb' })
   })
 
+  it.each([
+    'hwb(0 0% 0% /)',
+    'hwb(0 0% 0% / 0.5 / 1)',
+    'hwb(0 0% 0% 0.5)',
+    'hwb(0, 0%, 0%)',
+    'hwb(0, 0%, 0% / 0.5)',
+    'rgb(255 0 0 /)',
+    'rgba(255, , 0, 0, .5)',
+    'rgb(255, 0, 0 / 50%)',
+    'rgb(255 0 0 0.5)',
+    'hsl(0 100% 50% / 0.5 / 1)',
+  ])('rejects malformed functional color syntax: %s', (code) => {
+    expect(parseColorCode(code)).toBeNull()
+  })
+
+  it('accepts an explicit alpha without whitespace around the slash', () => {
+    expect(parseColorCode('hwb(120 0% 0%/0.25)')).toEqual({
+      r: 0, g: 255, b: 0, a: 0.25, format: 'hwbWithAlpha',
+    })
+    expect(parseColorCode('rgb(255 0 0/0.5)')).toMatchObject({ a: 0.5, format: 'rgba' })
+  })
+
   it('parses CSS color keywords, case-insensitively', () => {
     expect(parseColorCode('red')).toEqual({ r: 255, g: 0, b: 0, a: 1, format: 'keyword' })
     expect(parseColorCode('RebeccaPurple')).toMatchObject({ r: 0x66, g: 0x33, b: 0x99 })
