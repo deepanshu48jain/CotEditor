@@ -63,18 +63,32 @@ function parseHex(text: string): ParsedColor | null {
 // ---- rgb() / hsl() -------------------------------------------------------------
 
 /** "rgb(1, 2, 3)", "rgba(1 2 3 / 50%)", … — split the functional arguments */
-function functionalArgs(text: string, names: string[]): { args: string[]; hadAlpha: boolean } | null {
+function functionalArgs(
+  text: string,
+  names: string[],
+  allowLegacy = true,
+): { args: string[]; hadAlpha: boolean } | null {
   const match = /^([a-z]+)\(\s*(.+?)\s*\)$/i.exec(text)
   if (!match?.[1] || !match[2] || !names.includes(match[1].toLowerCase())) return null
-  const body = match[2]
-  // modern "1 2 3 / 0.5" or legacy "1, 2, 3, 0.5"
-  const slash = body.split('/')
-  const main = slash[0]!
-  const parts = main.includes(',') ? main.split(',') : main.trim().split(/\s+/)
-  const args = parts.map((part) => part.trim()).filter((part) => part.length > 0)
+  // Modern: three whitespace-separated components with an optional /alpha.
+  // Legacy RGB/HSL: three or four comma-separated components, without slashes.
+  const slash = match[2].split('/')
+  if (slash.length > 2) return null
+  const main = slash[0]!.trim()
   const alphaPart = slash[1]?.trim()
-  if (alphaPart !== undefined && alphaPart.length > 0) args.push(alphaPart)
-  return { args, hadAlpha: slash.length > 1 || args.length === 4 }
+  if (main.includes(',')) {
+    if (!allowLegacy || alphaPart !== undefined) return null
+    const args = main.split(',').map((part) => part.trim())
+    if (args.some((part) => !part) || (args.length !== 3 && args.length !== 4)) return null
+    return { args, hadAlpha: args.length === 4 }
+  }
+  const args = main.split(/\s+/)
+  if (args.length !== 3 || args.some((part) => !part)) return null
+  if (alphaPart !== undefined) {
+    if (!alphaPart || /[\s,]/.test(alphaPart)) return null
+    args.push(alphaPart)
+  }
+  return { args, hadAlpha: alphaPart !== undefined }
 }
 
 /** number or percentage; percent maps [0,100]% -> [0,max] */
@@ -131,7 +145,7 @@ function parseHsl(text: string): ParsedColor | null {
 
 /** modern hwb() only: hue degrees, whiteness/blackness percentages, optional /alpha */
 function parseHwb(text: string): ParsedColor | null {
-  const parsed = functionalArgs(text, ['hwb'])
+  const parsed = functionalArgs(text, ['hwb'], false)
   if (!parsed || parsed.args.length < 3 || parsed.args.length > 4) return null
   const [hText, wText, kText, aText] = parsed.args
   const h = Number(hText!.replace(/deg$/i, ''))
