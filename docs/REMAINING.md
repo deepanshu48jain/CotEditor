@@ -27,10 +27,6 @@ Small, genuinely unfinished items — not deliberate limitations.
   or argv at launch are folded into the primary session-restore window rather
   than routed through the tabbing preference. Second-instance argv opens do use
   the pipeline.
-- **`hwb()` with alpha never parses as `hwbWithAlpha`** — `hwb(… / a)` is
-  tagged `hwb` by the parser; `hwbWithAlpha` is reachable only as a picker and
-  output format. Colors round-trip correctly either way, but the format the
-  panel reports differs from upstream's.
 - **Media and PDF previews in the folder preview pane do not render under
   `npm run dev`** — the dev renderer is served over HTTP, so the `file://`
   sources of `<audio>`, `<video>`, and the PDF frame are cross-origin and the
